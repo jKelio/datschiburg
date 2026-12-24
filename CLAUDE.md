@@ -11,8 +11,12 @@ Unter Windows die Konsolen-Variante benutzen (`Godot_v4.8-stable_win64_console.e
 ```
 godot --headless --path . --import                  # nach dem Klonen und nach neuen Assets
 godot --path . -- --test --bilder=.bilder           # spielt sich selbst durch, Rückgabewert = Anzahl Fehler
-godot --path . -- --fotos --bilder=.bilder          # Bilder von 9 festen Standpunkten
+godot --path . -- --fotos --bilder=.bilder          # Bilder von 21 festen Standpunkten, mit Rechenzeit
 godot --path . -- --fotos --nur=rathausplatz,herkules --bilder=.bilder
+godot --path . -- --fotos "--blick=500,1.8,-33,447,3,-28" --bilder=.bilder   # von Ost,Höhe,Nord nach Ost,Höhe,Nord, mehrere mit ;
+godot --headless --path . --script werkzeuge/gebiet_bauen.gd   # Gelände, Karten, stadt.json neu, danach --import
+cd werkzeuge && python wahrzeichen.py ../assets/wahrzeichen    # Rathaus, Perlachturm, Dom, St. Ulrich, danach --import
+blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen [augustusbrunnen]   # die drei Brunnen, danach --import
 ```
 
 Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du die Bilder in `.bilder/` angesehen hast. `rathausplatz` und `herkules` sind die wichtigsten Ansichten. Neue Spielmechanik bekommt eine Prüfung in `werkzeuge/selbsttest.gd`, neue Orte einen Eintrag in `VIEWS`.
@@ -20,37 +24,52 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 ## Koordinaten
 
 - Spiel: x = Osten, y = oben, z = Süden, 1 Einheit = 1 Meter. Ursprung ist der Rathausplatz (48.36895 N, 10.898 O).
-- Python-Werkzeuge und alle JSON-Daten: x = Osten, y = Norden. `geo.py` rechnet beim Export um.
+- Python-Werkzeuge, alle JSON-Daten, `VIEWS` und `--blick`: Osten, Norden (Nord = -z). `geo.py` rechnet beim Export um, `gebiet_bauen.gd` erst beim Schreiben, intern arbeitet es mit Spielkoordinaten. Höhen in `VIEWS` zählen ab dem Boden.
+- Höhe 0 ist der Rathausplatz, 486,5 m über Normalhöhennull (`Terrain.SEA`). Spielgebiet ist `City.AREA`.
 - UTM32 in Spielkoordinaten: `Lod2Import.to_local`, mit Drehung für die Meridiankonvergenz.
 - Vorne ist immer -Z.
 
 ## Aufbau
 
-- `scripts/main.gd` steuert den Ablauf, `city.gd` baut die Welt, `car.gd` / `player.gd` / `camera_rig.gd` die Steuerung, `tram.gd`, `passerby.gd` und `pigeons.gd` das Leben in der Stadt, `hud.gd` Minikarte und Ortsnamen.
+- `scripts/main.gd` steuert den Ablauf, `city.gd` baut die Welt, `car.gd` / `player.gd` / `camera_rig.gd` die Steuerung, `tram.gd`, `passerby.gd`, `walker.gd` und `pigeons.gd` das Leben in der Stadt, `hud.gd` Minikarte und Ortsnamen.
+- `terrain.gd` liefert Bodennetz, Kollision und die Höhe an jeder Stelle: `Terrain.height` für den Boden, `Terrain.walk` für Fußgänger, die auch über Stege gehen. Alles, was auf dem Boden steht, holt sich seine Höhe dort.
+- `lod2_import.gd` baut aus den amtlichen Kacheln fertige Häuser und legt sie in `assets/stadt/haeuser` ab. Diese Dateien gehören ins Repo, die `.gml` nicht. Fehlen die `.gml`, benutzt das Spiel die abgelegten Häuser. Beide Fälle prüfen.
+- `barriers.gd` stellt Mauern, Hecken, Zäune und Stege auf, `tree_mesh.gd` baut die Bäume.
+- `werkzeuge/gebiet_bauen.gd` erzeugt aus DGM1, LoD2 und OpenStreetMap alles Übrige in `assets/stadt`. Die Quellen in `daten/` liegen nicht im Repo, Download siehe README.
+- Wahrzeichen: `wahrzeichen.py` (Rathaus, Perlachturm, St. Ulrich), `dom.py` (Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, der Rest von Hand) und `brunnen.py` mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt sie auf das Gelände, nur der Dom bringt seine Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
 - Es gibt fast keine Szenendateien. Die Welt entsteht im Code, damit Änderungen als Text im Diff sichtbar sind.
 - Bezeichner in GDScript sind englisch, Kommentare deutsch. Die Python-Werkzeuge und Shader sind deutsch benannt.
 
 ## Regeln und Stolperfallen
 
-- **Erzeugte Dateien nicht von Hand ändern:** `assets/stadt/*` und `assets/wahrzeichen/*` kommen aus `werkzeuge/`. Skript ändern, neu erzeugen, importieren. Ausnahme: Wer ein Wahrzeichen in Blender übernimmt, entfernt es aus `wahrzeichen.py`.
-- **Fassaden haben keine Texturen.** `fassade.gdshader` zeichnet Fenster und Läden aus UV (Meter auf der Wand), UV2 (Wandlänge, Traufhöhe) und COLOR.a (Fassadentyp × 16 + 8).
+- **Erzeugte Dateien nicht von Hand ändern:** `assets/stadt/*` und `assets/wahrzeichen/*` kommen aus `werkzeuge/`, die Häuser aus `lod2_import.gd`. Skript ändern, neu erzeugen, importieren. Ausnahme: Wer ein Wahrzeichen in Blender übernimmt, entfernt es aus `wahrzeichen.py`.
+- **Fassaden haben keine Texturen.** `fassade.gdshader` zeichnet Fenster, Läden und Türen aus UV (Meter auf der Wand), UV2 (Wandlänge, Traufhöhe), COLOR.a (16 × Fassadentyp + 8 × Fenstergröße) und CUSTOM0 bis CUSTOM3. Die Belegung steht oben in der Datei.
+- **Geschosse werden zweimal gerechnet:** in `fassade.gdshader` und in `Lod2Import._storeys`. Weichen sie ab, sitzen Erker neben den Fenstern.
+- **`VERSION` in `lod2_import.gd` erhöhen,** wenn sich das Ergebnis des Imports ändert, sonst bleiben die alten Häuser stehen. Änderungen an `fassaden.json`, `stadt.json`, `boden_sdf.png` und `gelaende.res` erkennt das Spiel selbst.
+- **Bekannte Fassaden** stehen in `daten/fassaden.json`, die Felder erklärt `daten/lod2/LIESMICH.txt`. Vorlage sind freie Fotos von Wikimedia Commons. Google Street View scheidet aus, die Richtlinien verbieten das Ablesen von Daten.
+- **Wasser:** Bäche und Kanäle haben ein Bett im Gelände und darüber ein eigenes Netz (`wasser.res`). `boden.gdshader` malt nur die Brunnenbecken.
+- **Wahrzeichen:** `stein.gdshader` erkennt Glas, Wasser, Ziegel, Backstein und Kupfer oder Bronze am Farbton. Wer dort Farben ändert, prüft das in den Bildern.
+- **Fenster am Dom** mit `an_wand()` setzen, nicht mit `an()`. Die amtlichen Wände stehen leicht schief, sonst flimmern sie oder schweben. `Netz.flaeche` kann nur konvexe Vielecke.
+- **ROUGHNESS ist in allen Shadern 1.0.** Nur Laub hat 0.5, daran erkennt `kontur.gdshader` Baumkronen und zeichnet dort zartere Linien.
+- **Zufall in Shadern** nur mit `zufall()` und `rauschen()` aus `rauschen.gdshaderinc`. Mit der üblichen `sin()`-Formel zerfielen die Wolken in Rechtecke.
+- **Sonnenrichtung:** `main.gd` gibt sie als globalen Shader-Parameter `sonne` weiter, für die Schatten in den Fensterlaibungen. Angelegt ist er in `project.godot` unter `[shader_globals]`.
 - **Kleidung und Gesicht** malt `figur.gdshader` nach der Ruhepose, die `figur_vorbereiten.py` in die UVs geschrieben hat.
 - **Materialnamen in den .glb zählen:** `Fassade`, `Dach`, `Stein`, `Lack`. Danach werden die Shader zugewiesen.
 - **`boden_sdf.png.import` nicht zurücksetzen.** Die Datei ist eine Abstandskarte, kein Bild. „Fix Alpha Border“ und die 3D-Erkennung müssen aus bleiben.
 - **Tuschelinien brauchen Forward+**, im Kompatibilitätsmodus fehlen sie.
 - **Shapely:** `polygon.exterior` liefert bei jedem Zugriff ein neues Objekt, `is`-Vergleiche schlagen fehl. Daran hingen schon einmal alle Hauswände.
 - **Auf Rechnern mit zwei Kernen** kann Godot beim Beenden hängen. Dann hilft eine `override.cfg` mit `[threading]` und `worker_pool/max_threads=8`.
-- **Lizenzen:** Das Repo ist Open Source (Code MIT, Kartendaten ODbL). Der OpenStreetMap-Hinweis im HUD muss sichtbar bleiben. Fremde Assets nur, wenn ihre Lizenz die Weitergabe der Dateien erlaubt (CC0, CC BY, MIT), mit Eintrag in der README. Gekaufte Asset-Pakete gehören nicht ins Repo. Keine echten Automarken, Firmenlogos, Vereinswappen und keine Anspielung auf geschützte Spieltitel im Namen.
+- **Lizenzen:** Das Repo ist Open Source (Code MIT, Kartendaten ODbL). Der OpenStreetMap-Hinweis im HUD muss sichtbar bleiben, mit amtlichen Häusern auch die Bayerische Vermessungsverwaltung (CC BY 4.0). `--test` prüft beides. Fremde Assets nur, wenn ihre Lizenz die Weitergabe der Dateien erlaubt (CC0, CC BY, MIT), mit Eintrag in der README. Gekaufte Asset-Pakete gehören nicht ins Repo. Keine echten Automarken, Firmenlogos, Vereinswappen und keine Anspielung auf geschützte Spieltitel im Namen.
 
 ## Stand und offene Punkte
 
-Geht: laufen, rennen, springen, ein- und aussteigen, fahren, drei Straßenbahnen mit Haltestellen, Passanten, Tauben, Minikarte, Ortsnamen.
+Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, Passanten auf echten Fußwegen, Tauben, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
 
-1. **Amtliche Gebäude (LoD2):** Der Import in `lod2_import.gd` ist nur mit einer selbst erzeugten Datei getestet. Echte `.gml` für Augsburg nach `daten/lod2` legen, prüfen, Fehler beheben.
-2. **Gelände:** Die Stadt ist flach. Mit dem Geländemodell DGM1 bekommt der Perlachberg sein Gefälle. Betrifft Boden, Häuser, Gleise und Passanten.
-3. **Verkehr:** Es gibt nur geparkte Autos. Nötig ist ein Straßennetz mit Fahrspuren.
-4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`.
-5. **Umrisse:** Sie sind aus einem Kartenbild abgelesen. Besser direkt aus OSM-Daten ziehen (Geofabrik-Auszug Schwaben), dann stimmen auch Hausteilungen, Geschosse und Dachformen, soweit eingetragen.
-6. **Danach:** Ton, Missionen, Tag und Nacht, Dom und St. Ulrich genauer, weitere Stadtteile mit Nachladen.
+1. **Fassaden:** 469 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
+2. **Verkehr:** Es gibt nur geparkte Autos. Nötig ist ein Straßennetz mit Fahrspuren, die Wege dafür stehen in `daten/osm`.
+3. **Straßenraum:** Fahrbahnmarkierungen, Zebrastreifen, Bänke, Oberleitung und Züge fehlen, die Daten sind in `daten/osm` schon enthalten.
+4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`. Passanten gehen gebückt und laufen durch Straßenbahnen hindurch.
+5. **Wahrzeichen:** St. Ulrich ist noch vereinfacht. Weg wie beim Dom: Baukörper aus LoD2 (`auszug()` in `dom.py`), Einzelheiten nach Fotos.
+6. **Danach:** Ton, Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
-Ungeprüft: Leistung auf einer echten Grafikkarte, Gamepad, exportierte Version.
+Gemessen auf einer RTX 4090 bei 1600 × 900: 2,0 bis 6,1 ms je Bild, je nach Ansicht. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.

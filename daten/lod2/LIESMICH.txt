@@ -1,8 +1,51 @@
-Hier kommen die amtlichen 3D-Gebaeude hinein (Dateien mit der Endung .gml).
+Amtliche 3D-Gebäude und bekannte Fassaden
 
-1. https://geodaten.bayern.de/opengeodata/ oeffnen, Produkt "3D-Gebaeudemodelle (LoD2)" waehlen.
-2. Augsburg als Gemeinde auswaehlen oder einen eigenen Ausschnitt einzeichnen, herunterladen, entpacken.
-3. Die .gml-Dateien in diesen Ordner legen und das Spiel starten.
+Zum Spielen brauchst du hier nichts: Die Häuser liegen fertig gebaut in assets/stadt/haeuser.
+Die Dateien der Vermessungsverwaltung (Endung .gml) braucht nur, wer Farben ändert, den Import
+umbaut oder die Bodenkarte neu erzeugt. Dann gehören diese vier hierher, zusammen gut 340 MB:
 
-Der erste Start dauert laenger, danach wird der Zwischenspeicher benutzt.
-Bei Veroeffentlichung Quelle nennen: Bayerische Vermessungsverwaltung - www.geodaten.bayern.de
+https://download1.bayernwolke.de/a/lod2/citygml/640_5358.gml
+https://download1.bayernwolke.de/a/lod2/citygml/638_5358.gml
+https://download1.bayernwolke.de/a/lod2/citygml/640_5356.gml
+https://download1.bayernwolke.de/a/lod2/citygml/638_5356.gml
+
+Liegen sie hier, merkt das Spiel beim Start selbst, ob sich etwas geändert hat, und baut die Häuser
+neu. Das dauert auf einem schnellen Rechner etwa 15 Sekunden.
+
+Lizenz CC BY 4.0. Quelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de
+Das Spiel blendet den Hinweis ein.
+
+
+Felder in daten/fassaden.json
+
+Jeder Eintrag unter "haeuser" beschreibt ein Haus. Pflicht ist nur "ort", alles andere wird sonst
+geschätzt. Farben sind sechsstellige Hex-Werte ohne #.
+
+ort               Punkt im Haus: [Ost, Nord] in Metern ab Rathausplatz
+adresse           nur zur Orientierung
+farbe             Putz
+eg                Putz im Erdgeschoss, wenn er anders ist
+rahmen            Putzrahmen um die Fenster, Gesimse und Ecken
+dach              Dachdeckung
+stil              1 Wohnhaus, 2 Ladenzeile, 3 Nachkriegsbau, 4 Arkaden, 5 Kirche, 6 Fuggerei
+geschosse         mit Erdgeschoss, ohne Dach
+achsen            Fenster nebeneinander auf der Schauseite
+fenster           Größe der Fenster, 1 ist üblich
+laeden            Farbe der Klappläden, das Spiel nimmt Grün, Braun oder Rot, je nachdem was näher liegt
+giebel            true, wenn die Schauseite eine Giebelseite ist
+giebelform        "treppe" oder "schweif": Mauer, die über das Dach ragt
+gauben            Zahl der Gauben je Dachseite, 0 für keine
+erker             Zahl der Erker auf der Schauseite
+blick             Richtung, in die die Schauseite zeigt: [Ost, Nord]. Nötig nur, wenn das Spiel die falsche wählt
+quader            Ecken mit Quadern
+verdachung        kleine Dächer über den Fenstern im ersten Stock
+dunkle_fenster    braune statt weiße Fensterrahmen
+tor               Hofeinfahrt mit Rundbogen
+bogen             Rundbögen im Erdgeschoss
+rundbogenfenster  Rundbogenfenster in den Obergeschossen
+lisenen_ab        Wände, die höher sind als so viele Meter, bekommen Wandstreifen statt Fenster
+bild              Dateiname des Fotos auf Wikimedia Commons, von dem abgelesen wurde. Die 14 Einträge ohne
+                  Bild am Rathausplatz haben noch die Farben aus der ersten Fassung des Spiels
+
+Unter "gebiete" stehen Siedlungen mit einheitlichen Häusern. Statt "ort" haben sie einen "umriss"
+aus Punkten [Ost, Nord], sonst gelten dieselben Felder. Ein eigener Eintrag für ein Haus geht vor.

@@ -1,36 +1,38 @@
 class_name Tram
 extends Node3D
-## Strassenbahn auf dem echten Gleisverlauf vom Dom bis zum Ulrichsplatz. Haelt an und bremst vor Hindernissen.
+## Straßenbahn auf dem echten Gleisverlauf ihrer Linie. Sie hält an Haltestellen, bremst vor Hindernissen
+## und lässt anderen Bahnen den Vortritt.
 
 const MODEL := preload("res://assets/fahrzeuge/tram.glb")
 const PARTS := [["Kopf", 0.0], ["Balg", 5.1], ["Mitte", 9.05], ["Balg", 12.95], ["Mitte", 16.9], ["Balg", 20.8], ["Kopf", 25.9]]
 const LENGTH := 26.0
-const STOPS := [Vector2(17, -10), Vector2(24, -186), Vector2(160, -690), Vector2(-34, 300)]
 const CRUISE := 8.5
+const DEPTH := -90.0  # hier warten Wagen, die gerade nicht im Spielgebiet sind
 
 var curve := Curve3D.new()
 var obstacles: Array[Node3D] = []
-var backwards := false
+var fleet: Array[Tram] = []  # alle Bahnen, auch diese
 var offset := 0.0
 var _speed := 0.0
 var _wait := 0.0
 var _stops: Array[float] = []
 var _nodes: Array[Node3D] = []
+var _clear := true
+var _look := 0.0      # bis zum nächsten Blick nach vorn
+var _held := 0.0      # so lange steht schon eine andere Bahn im Weg
+var _patience := 15.0  # danach geht es trotzdem weiter, sonst blockieren sich zwei Bahnen für immer
+var _tick := 0
+var _owed := 0.0  # Zeit, die eine ferne Bahn noch nachzuholen hat
 
-func setup(track: Array, reverse: bool, start: float) -> void:
-	backwards = reverse
-	var points: Array[Vector2] = []
-	for p in track:
-		points.append(Vector2(p[0], p[1]))
-	for i in points.size():
-		var p := points[i]
-		if reverse:  # zweites Gleis 3,1 m weiter oestlich
-			var d := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
-			p += Vector2(-d.y, d.x) * 3.1
-		curve.add_point(Vector3(p.x, 0.02, -p.y))
-	for s in STOPS:
-		_stops.append(curve.get_closest_offset(Vector3(s.x, 0, -s.y)))
+func setup(line: Dictionary, start: float) -> void:
+	for p in line.punkte:
+		curve.add_point(Vector3(p[0], 0, -p[1]))
+	for s in line.halte:
+		_stops.append(curve.get_closest_offset(Vector3(s[0], 0, -s[1])))
 	offset = start * curve.get_baked_length()
+	_tick = randi() % 5
+	_look = randf() * 0.17
+	_patience = randf_range(12.0, 24.0)
 	var source := MODEL.instantiate()
 	for part in PARTS:
 		var body := AnimatableBody3D.new()
@@ -47,7 +49,8 @@ func setup(track: Array, reverse: bool, start: float) -> void:
 			body.add_child(shape)
 		if part[0] == "Kopf":
 			var sign := Label3D.new()
-			sign.text = "2 Augsburg West" if reverse else "2 Haunstetten"
+			var goal: String = line.ziel
+			sign.text = "%s %s" % [line.linie, goal if goal.length() < 21 else goal.get_slice(" ", goal.get_slice_count(" ") - 1)]
 			sign.font_size = 48
 			sign.pixel_size = 0.0034
 			sign.modulate = Color("ffb23e")
@@ -60,7 +63,24 @@ func setup(track: Array, reverse: bool, start: float) -> void:
 	source.free()
 	_place()
 
+## Vor dem Losfahren eine freie Stelle suchen
+func find_room() -> void:
+	for i in 30:
+		if not fleet.any(func(t: Tram): return t != self and _nodes.any(func(n: Node3D): return n.visible and t.touches(n.global_position, 9.0))):
+			return
+		offset = fposmod(offset + 34.0, curve.get_baked_length())
+		_place()
+
 func _physics_process(delta: float) -> void:
+	_tick += 1
+	_owed += delta
+	var eye := get_viewport().get_camera_3d()
+	if _tick % 5 > 0 and eye and _nodes[2].global_position.distance_to(eye.global_position) > 160.0:
+		return
+	_drive(_owed)
+	_owed = 0.0
+
+func _drive(delta: float) -> void:
 	var length := curve.get_baked_length()
 	var want := CRUISE
 	if _wait > 0.0:
@@ -68,34 +88,68 @@ func _physics_process(delta: float) -> void:
 		want = 0.0
 	else:
 		for s in _stops:
-			var d := (offset - s) if backwards else (s - offset)
+			var d := s - offset
 			if d > 0.0 and d < 26.0:
 				want = minf(want, maxf(0.9, d * 0.42))
 			if absf(d) < 0.25 and _speed < 1.4:
-				_wait = 6.0
-				offset += -0.5 if backwards else 0.5
+				_wait = 7.0
+				offset += 0.5
 				_speed = 0.0
-	var front := curve.sample_baked(offset + (-9.0 if backwards else 9.0))
-	for o in obstacles:
-		if is_instance_valid(o) and o.is_visible_in_tree():
-			var gap := o.global_position - front
-			if Vector2(gap.x, gap.z).length() < 6.5:
-				want = 0.0
+	_look -= delta
+	if _look <= 0.0:
+		_look = 0.17
+		_clear = _look_ahead()
+	if not _clear:
+		want = 0.0
 	_speed = move_toward(_speed, want, (5.0 if want < _speed else 1.1) * delta)
-	offset += (-_speed if backwards else _speed) * delta
-	if backwards and offset < -LENGTH: offset = length + LENGTH
-	if not backwards and offset > length + LENGTH: offset = -LENGTH
+	offset += _speed * delta
+	if offset > length + LENGTH + 40.0:
+		offset = -5.0
 	_place()
+
+## Ist das Gleis auf den nächsten Metern frei?
+func _look_ahead() -> bool:
+	var way: Array[Vector3] = []
+	for d in [6.5, 9.5, 12.5, 15.5]:
+		way.append(_rail(offset + d))
+	for o in obstacles:
+		if is_instance_valid(o) and o.is_visible_in_tree() and o.global_position.distance_squared_to(way[1]) < 400.0:
+			for p in way:
+				if o.global_position.distance_to(p) < (1.9 if o is Player else 3.0):
+					return false
+	for t in fleet:
+		if t != self and way.slice(0, 3).any(func(p: Vector3): return t.touches(p, 0.5)):
+			_held += 0.17
+			return _held > _patience
+	_held = 0.0 if _held < _patience or _held > _patience + 6.0 else _held + 0.17
+	return true
+
+## Steht ein Wagen dieser Bahn an der Stelle?
+func touches(at: Vector3, room: float) -> bool:
+	if _nodes[3].global_position.distance_squared_to(at) > 900.0:
+		return false
+	for n in _nodes:
+		if n.visible:
+			var q := n.to_local(at)
+			if absf(q.x) < 1.3 + room and absf(q.z) < 4.2 + room:
+				return true
+	return false
+
+func _rail(s: float) -> Vector3:
+	var p := curve.sample_baked(clampf(s, 0.0, curve.get_baked_length()))
+	return Terrain.on(p.x, p.z, 0.02)
 
 func _place() -> void:
 	var length := curve.get_baked_length()
 	for i in _nodes.size():
-		var s: float = offset + (PARTS[i][1] if backwards else -PARTS[i][1])
-		var a := curve.sample_baked(clampf(s - 2.2, 0, length))
-		var b := curve.sample_baked(clampf(s + 2.2, 0, length))
-		var dir := (a - b if backwards else b - a).normalized()
-		if i == _nodes.size() - 1:
-			dir = -dir  # hinterer Fuehrerstand
+		var s: float = offset - PARTS[i][1]
 		_nodes[i].visible = s > 0.5 and s < length - 0.5
-		if dir.length() > 0.5:
-			_nodes[i].global_transform = Transform3D(Basis.looking_at(dir), (a + b) * 0.5 if _nodes[i].visible else Vector3(0, -50, 0))
+		if not _nodes[i].visible:
+			_nodes[i].position = Vector3(0, DEPTH, 0)
+			continue
+		var a := _rail(s - 2.2)
+		var b := _rail(s + 2.2)
+		var dir := (b - a).normalized()
+		if i == _nodes.size() - 1:
+			dir = -dir  # hinterer Führerstand
+		_nodes[i].global_transform = Transform3D(Basis.looking_at(dir), (a + b) * 0.5)

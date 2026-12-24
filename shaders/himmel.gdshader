@@ -1,28 +1,34 @@
-// Comic-Himmel mit flaechigen Wolken.
+// Comic-Himmel mit flächigen Wolken.
 shader_type sky;
-uniform vec3 oben : source_color = vec3(0.16, 0.46, 0.80);
-uniform vec3 unten : source_color = vec3(0.68, 0.86, 0.95);
+#include "rauschen.gdshaderinc"
+uniform vec3 oben : source_color = vec3(0.22, 0.47, 0.77);
+uniform vec3 unten : source_color = vec3(0.74, 0.86, 0.93);
 
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float n(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+float wolken(vec2 p) {
+	float w = 0.0, staerke = 0.5;
+	for (int i = 0; i < 5; i++) {
+		w += rauschen(p) * staerke;
+		p = p * 2.07 + vec2(3.1, 7.7);
+		staerke *= 0.5;
+	}
+	return w;
 }
-float fbm(vec2 p) { return n(p) * 0.5 + n(p * 2.1 + 3.1) * 0.27 + n(p * 4.3 + 7.7) * 0.15 + n(p * 9.1) * 0.08; }
 
 void sky() {
 	float y = max(EYEDIR.y, 0.0);
 	vec3 c = mix(unten, oben, pow(y, 0.55));
 	if (EYEDIR.y > 0.02) {
-		vec2 p = EYEDIR.xz / (EYEDIR.y + 0.18) * 1.55 + vec2(TIME * 0.004, 2.3);
-		float w = fbm(p), w2 = fbm(p + vec2(0.05, 0.09));
-		float decke = smoothstep(0.545, 0.565, w) * smoothstep(0.02, 0.16, EYEDIR.y);
-		c = mix(c, mix(vec3(1.0), vec3(0.80, 0.88, 0.95), smoothstep(0.0, 0.03, w2 - w + 0.012)), decke * 0.95);
+		vec2 p = EYEDIR.xz / (EYEDIR.y + 0.18) * 1.35 + vec2(TIME * 0.004, 2.3);
+		float w = wolken(p);
+		float decke = smoothstep(0.52, 0.60, w) * smoothstep(0.02, 0.18, EYEDIR.y);
+		// Die sonnenabgewandte Seite jeder Wolke liegt im Schatten
+		float dicke = wolken(p + normalize(vec2(LIGHT0_DIRECTION.xz) + 0.001) * 0.11) - w;
+		vec3 wolke = mix(vec3(0.99, 0.985, 0.97), vec3(0.76, 0.82, 0.89), smoothstep(-0.02, 0.09, dicke + (w - 0.62) * 0.35));
+		c = mix(c, wolke, decke * 0.94);
 	}
 	if (LIGHT0_ENABLED) {
 		float s = dot(EYEDIR, LIGHT0_DIRECTION);
-		c = mix(c, vec3(1.0, 0.97, 0.85), smoothstep(0.9993, 0.9995, s));
+		c = mix(c, vec3(1.0, 0.97, 0.85), smoothstep(0.9993, 0.9995, s) + 0.18 * pow(max(s, 0.0), 24.0));
 	}
 	COLOR = EYEDIR.y < 0.0 ? unten : c;
 }

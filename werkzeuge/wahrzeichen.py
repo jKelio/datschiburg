@@ -1,10 +1,12 @@
-"""Von Hand modellierte Wahrzeichen -> assets/wahrzeichen/*.glb (in Blender weiter bearbeitbar)."""
-import json, math, sys
+"""Von Hand modellierte Wahrzeichen: python wahrzeichen.py ../assets/wahrzeichen
+Der Dom steht in dom.py, die drei Brunnen in brunnen.py (läuft in Blender)."""
+import math, sys
 import shapely
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
 from shapely import affinity
 from geo import *
+from dom import dom, FUSS
 PUTZ,STEIN,GLAS,RAHM,GOLD,PAT,ZIEGEL='#F3ECD8','#BDB294','#2F3F52','#FBF8EE','#E2A52C','#62AD94','#D0532E'
 def fenster(m,R,u,z,w,h,n=.0,dach=None,art='r',stein=STEIN):
     """Fenster mit Rahmen; dach: None | 'gerade' | 'dreieck'"""
@@ -37,12 +39,6 @@ def adler(m,R,u,z,s,n):
     g=unary_union(T)
     for t in shapely.constrained_delaunay_triangles(g).geoms:
         c=list(shapely.geometry.polygon.orient(t).exterior.coords)[:3]; m.flaeche([R.p(u+x*s,n,z+y*s) for x,y in c],'#1F1A17')
-def uhr(m,R,u,z,r,n,blatt='#23262B',ziffer=GOLD):
-    scheibe(m,R,u,z,r*1.12,n,ziffer); scheibe(m,R,u,z,r,n+.04,blatt)
-    for k in range(12):
-        a=math.pi*k/6; x,y=math.cos(a),math.sin(a); q=[(.74,-.05),(.93,-.05),(.93,.05),(.74,.05)]; m.flaeche([R.p(u+r*(i*x-j*y),n+.08,z+r*(i*y+j*x)) for i,j in q],ziffer)
-    for a,l,b in((math.radians(60),.5,.06),(math.radians(-35),.72,.045)):
-        x,y=math.cos(a),math.sin(a); m.flaeche([R.p(u+r*(i*x-j*y),n+.1,z+r*(i*y+j*x)) for i,j in((-.1,-b),(l,-b),(l,b),(-.1,b))],ziffer)
 
 # ---------------------------------------------------------------- Rathaus (Elias Holl, 1615-1624)
 def rathaus():
@@ -153,31 +149,7 @@ def perlach():
     for k in range(4): tafel(m,A,1+k*4,4.2+k*4,.6,2.7,.06,'#F2D58A' if k%2 else GLAS)
     return {'Perlachturm':{'Stein':m}}
 
-# ---------------------------------------------------------------- Prachtbrunnen
-BR='#4E6B5A'
-def figur(m,x,y,z,s,w,pose):
-    c,si=math.cos(w),math.sin(w); P=lambda a,b,h:(x+s*(a*c-b*si),y+s*(a*si+b*c),z+s*h)
-    drehkoerper(m,x,y,[(.42*s,z),(.36*s,z+.5*s),(.3*s,z+1.0*s),(.34*s,z+1.35*s),(.36*s,z+1.6*s),(.16*s,z+1.78*s),(.1*s,z+1.86*s)],8,BR); kugel(m,*P(0,0,2.03),.2*s,BR,8,6,1.2)
-    def arm(a,b,r=.085,r2=None,hand=True):
-        a,b=np.array(P(*a)),np.array(P(*b)); d=b-a; d/=np.linalg.norm(d); q=np.cross(d,[0,0,1.] if abs(d[2])<.9 else [1.,0,0]); q/=np.linalg.norm(q); o=np.cross(d,q); r2=r2 or r*.75; k=7
-        E=lambda c,rr,i:c+rr*s*(math.cos(2*math.pi*i/k)*q+math.sin(2*math.pi*i/k)*o)
-        for i in range(k): m.flaeche([E(a,r,i+1),E(a,r,i),E(b,r2,i),E(b,r2,i+1)],BR)
-        m.flaeche([E(b,r2,i) for i in range(k)][::-1],BR); hand and kugel(m,*b,r2*1.35*s,BR,6,4)
-    if pose=='augustus': arm((.05,-.3,1.55),(.75,-.42,1.95)); arm((.0,.3,1.55),(.12,.45,.95)); arm((-.16,.2,1.5),(-.26,.34,.25),.12,.17,False)
-    elif pose=='merkur': arm((.05,-.3,1.55),(.2,-.62,2.35)); arm((.2,-.62,2.0),(.24,-.68,3.),.035,.035); arm((0,.3,1.55),(.35,.5,1.0))
-    else: arm((.05,-.3,1.55),(-.1,-.6,2.3),.12); arm((-.1,-.6,2.3),(.42,-.42,2.95),.06,.15); arm((0,.3,1.55),(.55,.35,1.3),.12); arm((.55,.1,0),(.7,.25,.9),.2,.14)
-def brunnen(name,x,y,r,h,s,w,pose,eck=8):
-    m=Netz(); S2='#C9BFA6'; dr=math.pi/eck
-    drehkoerper(m,x,y,[(r+.7,0),(r+.7,.22),(r+.1,.22),(r+.15,.95),(r+.3,1.12),(r-.15,1.12),(r-.2,.55)],eck,S2,dr); m.flaeche([(x+(r-.15)*math.cos(dr+2*math.pi*k/eck),y+(r-.15)*math.sin(dr+2*math.pi*k/eck),.8) for k in range(eck)],'#7FC4D6')
-    drehkoerper(m,x,y,[(r*.36,.5),(r*.36,1.5),(r*.25,1.7),(r*.2,h*.55),(r*.26,h*.62),(r*.17,h*.7),(r*.15,h*.95),(r*.22,h)],8,S2,.39); figur(m,x,y,h,s,w,pose)
-    for k in range(4):
-        a=dr+math.pi/4+k*math.pi/2; px,py=x+(r-.1)*math.cos(a),y+(r-.1)*math.sin(a); kugel(m,px,py,1.45,.42,BR,8,5); kugel(m,px+.12*math.cos(a+1.2),py+.12*math.sin(a+1.2),2.0,.22,BR,7,5); kugel(m,px+.5*math.cos(a+1.6),py+.5*math.sin(a+1.6),1.35,.3,BR,7,4)
-        b=a+math.pi/4; drehkoerper(m,x+r*.36*math.cos(b),y+r*.36*math.sin(b),[(.2,1.4),(.28,1.9),(.12,2.5),(0,2.55)],6,BR)
-    for k in range(eck*5):
-        a=dr+2*math.pi*k/(eck*5); ra=(r+.62)*math.cos(math.pi/eck)/math.cos((a-dr)%(2*math.pi/eck)-math.pi/eck); drehkoerper(m,x+ra*math.cos(a),y+ra*math.sin(a),[(.035,.2),(.035,1.35),(0,1.5)],4,'#2B3A35')
-    return {name:{'Stein':m}}
-
-# ---------------------------------------------------------------- Dom
+# ---------------------------------------------------------------- Kirchenschiff
 def schiff(m,R,a,b,n0,n1,h,f,wand,dach,walm0=0,walm1=0,fen=0,fh=6,fz=4,fw=1.7,strebe=True):
     p=R.p; c=(n0+n1)/2; quader(m,R,a,b,n0,n1,0,h,wand,deckel=False)
     m.flaeche([p(a-.3,n1+.5,h-.2),p(b+.3,n1+.5,h-.2),p(b-walm1,c,f),p(a+walm0,c,f)],dach); m.flaeche([p(b+.3,n0-.5,h-.2),p(a-.3,n0-.5,h-.2),p(a+walm0,c,f),p(b-walm1,c,f)],dach)
@@ -188,26 +160,6 @@ def schiff(m,R,a,b,n0,n1,h,f,wand,dach,walm0=0,walm1=0,fen=0,fh=6,fz=4,fw=1.7,st
             for k in range(fen):
                 u=(k+.5)*(b-a)/fen+(a if Rr is R else 0); spitzbogen(m,Rr,u,fw+.6,fz-.3,fz+fh+.4,n+.05,'#D8CDB0'); spitzbogen(m,Rr,u,fw,fz,fz+fh,n+.1,GLAS); tafel(m,Rr,u-.06,u+.06,fz,fz+fh*.8,n+.14,'#D8CDB0')
                 if strebe: quader(m,Rr,u-(b-a)/fen/2-.45,u-(b-a)/fen/2+.45,n-.1,n+1.3,0,h*.82,wand)
-def dom():
-    m=Netz(); u0=json.load(open(sys.argv[1]+'/umrisse.json')); g=next(Polygon(o['p']) for o in u0 if Polygon(o['p']).contains(Point(-100,440)) and Polygon(o['p']).area>3000)
-    e=list(g.minimum_rotated_rectangle.exterior.coords); k=max(range(4),key=lambda i:math.dist(e[i],e[i+1])); d=np.array(e[k+1])-np.array(e[k]); d=d if d[0]>0 else -d; l=np.linalg.norm(d); d/=l; c=np.array(g.minimum_rotated_rectangle.centroid.coords[0]); R=Rahmen(tuple(c-d*l/2),d); W_,D_='#F1EDE2','#C4502F'; BA='#BE947A'
-    schiff(m,R,6,62,-8,8,19,31,W_,D_,0,0,8,5,12,1.6,False); schiff(m,R,6,60,8,20,9,12.5,W_,D_,3,3,7,4,3.2,1.5); schiff(m,R,6,60,-20,-8,9,12.5,W_,D_,3,3,7,4,3.2,1.5)
-    schiff(m,R,60,l-8,-10,10,24,40,W_,D_,0,11,6,14,6,2.0); schiff(m,R,64,l-4,10,19,11,14,W_,D_,2,6,5,5.5,3,1.8); schiff(m,R,64,l-4,-19,-10,11,14,W_,D_,2,6,5,5.5,3,1.8)
-    x,y,_=R.p(l-8,0,0); drehkoerper(m,x,y,[(10,0),(10,23.6)],10,W_,math.atan2(d[1],d[0])); drehkoerper(m,x,y,[(10.6,23.6),(0,39)],10,D_,math.atan2(d[1],d[0]))
-    for s in(1,-1):
-        for F in(Rahmen(tuple(R.p(56,s*13+3.9,0)[:2]),R.u[:2]),):
-            pass
-        b=3.9; zc=R.p(60,s*14,0); Fs=[Rahmen(tuple(R.p(60-b,s*14+b,0)[:2]),R.u[:2]),Rahmen(tuple(R.p(60+b,s*14+b,0)[:2]),-R.n[:2]),Rahmen(tuple(R.p(60+b,s*14-b,0)[:2]),-R.u[:2]),Rahmen(tuple(R.p(60-b,s*14-b,0)[:2]),R.n[:2])]
-        quader(m,Fs[0],0,2*b,-2*b,0,0,40,BA)
-        for F in Fs:
-            for z in(16,22.5,29,35.5): gesims(m,F,0,2*b,z,0,.35,.2,'#E4D8C0')
-            for z in(18,24.5): 
-                for q in(-1.2,1.2): fenster(m,F,b+q,z,1.1,2.6,0,art='b',stein='#E4D8C0')
-            for q in(-1.5,0,1.5): fenster(m,F,b+q,36.3,1.0,2.3,0,art='b',stein='#E4D8C0')
-            uhr(m,F,b,32.3,1.5,.08); m.flaeche([F.p(0,.1,40),F.p(2*b,.1,40),F.p(b,.1,47)],BA); fenster(m,F,b,41.2,.9,2.,.12,art='b',stein='#E4D8C0')
-            m.flaeche([F.p(-.2,.35,39.8),F.p(b,.35,47.3),F.p(b,-b,52.5)][::-1],PAT); m.flaeche([F.p(b,.35,47.3),F.p(2*b+.2,.35,39.8),F.p(b,-b,52.5)][::-1],PAT)
-        drehkoerper(m,zc[0],zc[1],[(3.7,44.5),(.12,64.5)],8,PAT,math.atan2(d[1],d[0])+math.pi/8); kugel(m,zc[0],zc[1],64.9,.45,GOLD,8,5); drehkoerper(m,zc[0],zc[1],[(.06,65.2),(.05,67.2),(0,67.3)],4,GOLD)
-    return {'Dom':{'Stein':m}}
 
 # ---------------------------------------------------------------- St. Ulrich und Afra
 def ulrich():
@@ -245,5 +197,5 @@ def ulrich():
     for k in range(4): w=k*math.pi/2; F=Rahmen((cx+2.31*math.cos(w),cy+2.31*math.sin(w)),(-math.sin(w),math.cos(w))); fenster(m,F,0,25.6,1.1,2.8,0,art='b',stein=RAHM)
     return {'St_Ulrich_und_Afra':{'Stein':m}}
 if __name__=='__main__':
-    z=sys.argv[2]
-    for n,t in {'rathaus':rathaus(),'perlachturm':perlach(),'augustusbrunnen':brunnen('Augustusbrunnen',-5.2,9.9,4.6,5.2,1.45,math.radians(180),'augustus'),'merkurbrunnen':brunnen('Merkurbrunnen',36.8,-190.4,3.7,4.6,1.3,math.radians(120),'merkur',10),'herkulesbrunnen':brunnen('Herkulesbrunnen',114.1,-433.5,5.2,5.6,1.7,math.radians(100),'herkules',6),'dom':dom(),'st_ulrich':ulrich()}.items(): print(n,schreibe_glb(f'{z}/{n}.glb',t),'Dreiecke')
+    z=sys.argv[1]
+    for n,t in {'rathaus':rathaus(),'perlachturm':perlach(),'dom':dom(),'st_ulrich':ulrich()}.items(): print(n,schreibe_glb(f'{z}/{n}.glb',t,hoehe=FUSS if n=='dom' else 0.),'Dreiecke')

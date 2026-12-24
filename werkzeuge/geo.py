@@ -76,8 +76,16 @@ def drehkoerper(m,cx,cy,profil,seg,col,dreh=0.,cols=None):
 def kugel(m,cx,cy,cz,r,col,seg=10,ring=6,sz=1.):
     drehkoerper(m,cx,cy,[(max(0.,r*math.sin(math.pi*k/ring)),cz-r*sz*math.cos(math.pi*k/ring)) for k in range(ring+1)],seg,col)
 
-def schreibe_glb(pfad,netze):
-    """netze = {knotenname: {materialname: Netz}}"""
+def uhr(m,R,u,z,r,n,blatt='#23262B',ziffer='#E2A52C'):
+    scheibe(m,R,u,z,r*1.12,n,ziffer); scheibe(m,R,u,z,r,n+.04,blatt)
+    for k in range(12):
+        a=math.pi*k/6; x,y=math.cos(a),math.sin(a); q=[(.74,-.05),(.93,-.05),(.93,.05),(.74,.05)]; m.flaeche([R.p(u+r*(i*x-j*y),n+.08,z+r*(i*y+j*x)) for i,j in q],ziffer)
+    for a,l,b in((math.radians(60),.5,.06),(math.radians(-35),.72,.045)):
+        x,y=math.cos(a),math.sin(a); m.flaeche([R.p(u+r*(i*x-j*y),n+.1,z+r*(i*y+j*x)) for i,j in((-.1,-b),(l,-b),(l,b),(-.1,b))],ziffer)
+
+def schreibe_glb(pfad,netze,raster=200,hoehe=0.):
+    """netze = {knotenname: {materialname: Netz}}; Ecken, die auf 1/raster m und in allem anderen gleich sind, werden eine.
+    hoehe = Höhe über dem Rathausplatz, falls sie feststeht. Sonst stellt city.gd das Modell auf das Gelände."""
     bin_=bytearray(); views=[];acc=[];meshes=[];nodes=[];mats=[];mi={}
     def add(arr,ct,typ,ziel,norm=False,mm=False):
         while len(bin_)%4: bin_.append(0)
@@ -93,12 +101,12 @@ def schreibe_glb(pfad,netze):
             if mat not in mi: mi[mat]=len(mats); mats.append({'name':mat,'pbrMetallicRoughness':{'metallicFactor':0,'roughnessFactor':1}})
             v=np.array(n.v,np.float32);no=np.array(n.n,np.float32);u=np.array(n.u,np.float32);w=np.array(n.w,np.float32);c=np.clip(np.array(n.c)*255+.5,0,255).astype(np.uint8)
             # gleiche Ecken zusammenfassen
-            k=np.concatenate([np.round(v*200),np.round(no*100),np.round(u*100),np.round(w*100),c],1).astype(np.int32)
+            k=np.concatenate([np.round(v*raster),np.round(no*100),np.round(u*100),np.round(w*100),c],1).astype(np.int32)
             _,erst,inv=np.unique(k,axis=0,return_index=True,return_inverse=True); ix=inv.reshape(-1)[np.array(n.i)].astype(np.uint32)
             at={'POSITION':add(v[erst],5126,'VEC3',34962,mm=True),'NORMAL':add(no[erst],5126,'VEC3',34962),'COLOR_0':add(c[erst],5121,'VEC4',34962,norm=True)}
             if np.abs(u).max()>0: at['TEXCOORD_0']=add(u[erst],5126,'VEC2',34962); at['TEXCOORD_1']=add(w[erst],5126,'VEC2',34962)
             prim.append({'attributes':at,'indices':add(ix,5125,'SCALAR',34963),'material':mi[mat]})
-        if prim: meshes.append({'name':name,'primitives':prim}); nodes.append({'name':name,'mesh':len(meshes)-1})
+        if prim: meshes.append({'name':name,'primitives':prim}); nodes.append({'name':name,'mesh':len(meshes)-1,**({'translation':[0,hoehe,0]} if hoehe else {})})
     g={'asset':{'version':'2.0','generator':'augsburg-spiel'},'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],'nodes':nodes,'meshes':meshes,'materials':mats,'accessors':acc,'bufferViews':views,'buffers':[{'byteLength':len(bin_)}]}
     j=json.dumps(g,separators=(',',':')).encode(); j+=b' '*(-len(j)%4); bin_+=b'\0'*(-len(bin_)%4)
     with open(pfad,'wb') as f:

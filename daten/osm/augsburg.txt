@@ -1,0 +1,8 @@
+[out:json][timeout:120][bbox:48.3594,10.8837,48.3749,10.9069];
+(
+  way[highway]; way["area:highway"]; way[railway]; way[waterway]; way[barrier]; way[man_made=bridge]; way[man_made=embankment];
+  way[landuse]; way[leisure]; way[natural]; way[place]; way[amenity~"^(parking|fountain|marketplace|bicycle_parking)$"]; way[building=roof]; way[public_transport=platform];
+  relation[type=multipolygon][~"^(landuse|leisure|natural|place|highway|area:highway|amenity|waterway)$"~"."];
+  node[natural=tree]; node[highway~"^(street_lamp|crossing|bus_stop|traffic_signals)$"]; node[railway=tram_stop]; node[amenity~"^(fountain|bench|clock|cafe|restaurant)$"]; node[barrier=bollard]; node[historic]; node[tourism=artwork];
+);
+out geom qt;

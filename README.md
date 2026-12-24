@@ -1,6 +1,6 @@
 # Datschiburg
 
-Open-World-Spiel im Comic-Look, spielt in Augsburg. Bisher ist es ein Third-Person-Prototyp in Godot 4.8. Du läufst über den Rathausplatz, steigst ins Auto und fährst die Achse vom Dom über die Maximilianstraße bis St. Ulrich.
+Open-World-Spiel im Comic-Look, spielt in Augsburg. Bisher ist es ein Third-Person-Prototyp in Godot 4.8. Du läufst über den Rathausplatz, steigst ins Auto und fährst durch die ganze Innenstadt: vom Hauptbahnhof über Königsplatz und Staatstheater zum Dom, den Perlachberg hinunter ins Lechviertel, zur Fuggerei und hinauf nach St. Ulrich.
 
 ## Starten
 
@@ -17,40 +17,61 @@ Open-World-Spiel im Comic-Look, spielt in Augsburg. Bisher ist es ein Third-Pers
 | Rennen | Umschalt | linken Stick drücken |
 | Springen, Handbremse | Leertaste | A |
 | Ein- und Aussteigen | E | Y |
-| Auto aufrichten | R | Zurück |
+| Auto aufrichten, sonst zurück auf die nächste Straße | R | Zurück |
 | Maus freigeben | Esc | Start |
 | Bild speichern | F12 | |
 
 ## Was echt ist und was geschätzt
 
+Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, die man nur sieht.
+
 | | Stand |
 |---|---|
-| Grundrisse, Straßen, Plätze, Tramverlauf, Bäume, Laternen | aus einer gerenderten OpenStreetMap-Karte abgelesen, etwa auf einen Meter genau |
-| Aufteilung langer Häuserzeilen in einzelne Häuser | teilweise geschätzt |
-| Rathaus, Perlachturm mit St. Peter, Brunnen, Dom, St. Ulrich | von Hand modelliert, Dom und St. Ulrich vereinfacht |
-| Höhe, Dachform und Farbe der übrigen Häuser | geschätzt, am Rathausplatz nach Fotos |
-| Häuser am Horizont | frei erfundene Kulisse |
-| Gelände | noch flach, der Perlachberg fehlt |
+| Gelände | echt, aus dem amtlichen Höhenmodell mit einem Messpunkt je Meter; Baugruben sind zugeschüttet, Kanalbetten nachgezogen |
+| Häuser | Grundriss, Höhe und Dachform echt, 11.902 amtliche Gebäude |
+| Fassaden von 469 Häusern und der Fuggerei | Farbe, Geschosse, Fensterachsen, Giebel und Erker von Fotos abgelesen; die Fotos sind von 2002 bis 2022, ein neuer Anstrich kann fehlen |
+| Fassaden aller anderen Häuser | geschätzt, die Anteile stammen aus den abgelesenen |
+| Straßen, Plätze, Gleise, Haltestellen, Bäume, Laternen, Läden, Mauern, Stege, Kanäle | aus OpenStreetMap; Breiten sind geschätzt, wo sie dort fehlen |
+| Dom | Baukörper aus dem amtlichen 3D-Modell; Türme, Portale, Pfeiler und Fenster von Hand nach freien Fotos |
+| Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
+| Rathaus, Perlachturm mit St. Peter, St. Ulrich | von Hand modelliert, St. Ulrich vereinfacht |
 
-## Amtliche Häuser einsetzen
+## Häuser und Gelände neu erzeugen
 
-Lege die LoD2-Dateien der Bayerischen Vermessungsverwaltung (`.gml`) in `daten/lod2`. Beim Start ersetzt das Spiel dort die geschätzten Häuser durch die echten Höhen und Dachformen. Die Anleitung liegt in dem Ordner. Getestet ist der Import mit einer selbst erzeugten Datei im gleichen Aufbau, nicht mit den Originaldaten.
+Zum Spielen ist das nicht nötig, alles liegt fertig im Repo. Wer Hausfarben ändert oder die Karte auffrischen will, braucht die Quellen. Sie sind zu groß fürs Repo, zusammen rund 400 MB. Im Projektordner in PowerShell:
+
+```powershell
+$amt = "https://download1.bayernwolke.de/a"
+foreach ($k in "640_5358", "638_5358", "640_5356", "638_5356") { curl.exe --fail -o "daten/lod2/$k.gml" "$amt/lod2/citygml/$k.gml" }
+foreach ($e in 638..641) { foreach ($n in 5357..5360) { curl.exe --fail --create-dirs -o "daten/dgm1/${e}_$n.tif" "$amt/dgm/dgm1/${e}_$n.tif" } }
+foreach ($q in "augsburg", "linien", "laeden") { curl.exe --fail -A "osm-abruf/1.0" --data-urlencode "data@daten/osm/$q.txt" -o "daten/osm/$q.json" https://overpass-api.de/api/interpreter }
+```
+
+- **Farben und Bauart eines Hauses:** `daten/fassaden.json` ändern und das Spiel starten. Es baut die Häuser dann neu, auf einem schnellen Rechner in etwa 15 Sekunden. Alle Felder erklärt `daten/lod2/LIESMICH.txt`. Dafür reichen die vier `.gml`-Dateien.
+- **Gelände, Straßen, Bäume, Ortsnamen, Minikarte:** `godot --headless --path . --script werkzeuge/gebiet_bauen.gd` und danach `godot --headless --path . --import`. Dauert zusammen etwa eine Minute.
 
 ## Aufbau
 
 | Ordner | Inhalt |
 |---|---|
-| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `city.gd`, `tram.gd`, `passerby.gd`, `hud.gd`, `lod2_import.gd` |
-| `shaders/` | Comic-Look: Fassaden, Dächer, Boden, Figuren, Tuschelinien, Himmel |
+| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `tram.gd`, `passerby.gd`, `walker.gd`, `hud.gd`; Stadt: `city.gd`, `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `tree_mesh.gd` |
+| `shaders/` | Comic-Look: Fassaden, Dächer, Boden, Wasser, Laub, Figuren, Tuschelinien, Himmel |
+| `daten/` | bekannte Fassaden (`fassaden.json`), Abfragen für OpenStreetMap und Ablage für die amtlichen Dateien |
+| `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
 | `assets/wahrzeichen/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
-| `werkzeuge/` | Python-Skripte, die Stadt und Modelle erzeugen, und der Selbsttest |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, Python-Skripte für die Wahrzeichen (`wahrzeichen.py`, `dom.py`, für Blender `brunnen.py` und `statuen.py`), Selbsttest |
 
-Stadt oder Wahrzeichen neu erzeugen:
+Wahrzeichen neu erzeugen:
 
     cd werkzeuge
-    pip install numpy shapely opencv-python-headless
-    python stadt_bauen.py daten ../assets/stadt
-    python wahrzeichen.py daten ../assets/wahrzeichen
+    pip install numpy shapely
+    python wahrzeichen.py ../assets/wahrzeichen
+
+Die drei Brunnen entstehen in Blender (gebaut mit 5.3), das dauert etwa anderthalb Minuten. Im Projektordner:
+
+    blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen
+
+Danach in beiden Fällen `godot --headless --path . --import`.
 
 Selbsttest und Vergleichsbilder:
 
@@ -70,6 +91,8 @@ Das Skelett passt zu den kostenlosen Universal Base Characters von Quaternius (h
 | Code, Shader und Werkzeuge | MIT, siehe `LICENSE` |
 | Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten, Frisuren) | MIT |
 | Kartendaten in `werkzeuge/daten` und `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
-| Figur und Animationen (`assets/figur/figur.glb`) | Universal Animation Library von Quaternius, CC0 |
+| Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
+| Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos aus den Denkmallisten der Wikipedia, der Dateiname auf Wikimedia Commons steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
+| Figur und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren | Universal Animation Library von Quaternius, CC0 |
 
-Der OpenStreetMap-Hinweis im Spiel muss sichtbar bleiben. Neue Assets nur aufnehmen, wenn ihre Lizenz die Weitergabe der Dateien erlaubt, und hier eintragen.
+Die Hinweise auf OpenStreetMap und die Vermessungsverwaltung im Spiel müssen sichtbar bleiben. Neue Assets nur aufnehmen, wenn ihre Lizenz die Weitergabe der Dateien erlaubt, und hier eintragen.

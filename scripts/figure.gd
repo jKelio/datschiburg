@@ -12,6 +12,9 @@ const PANTS := ["34496f", "3a3a3f", "6b5a45", "4f5d4a", "23283a", "8a8f98"]
 const STYLES := ["kurz", "tolle", "lang", "dutt", "zopf", "cap", "muetze"]
 
 var animation: AnimationPlayer
+var manual := false  # Bewegung nur auf Zuruf über advance(), spart bei vielen Passanten viel Rechenzeit
+var _late := 0.0
+var _skeleton: Skeleton3D
 var _current := ""
 
 ## look: Dictionary mit skin, hair, top, accent, pants, shoes, cut (0 Hoodie, 1 T-Shirt, 2 Jacke), style
@@ -20,6 +23,7 @@ func setup(look: Dictionary) -> void:
 	body.rotation.y = PI  # Modell blickt nach +Z, Godot rechnet mit -Z
 	add_child(body)
 	var skeleton: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
+	_skeleton = skeleton
 	animation = body.find_children("*", "AnimationPlayer", true, false)[0]
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/figur.gdshader")
@@ -42,6 +46,18 @@ func setup(look: Dictionary) -> void:
 	var head := HeadScale.new()
 	skeleton.add_child(head)
 	play("Idle")
+
+## Bewegung weiterrechnen, aber nur jedes soundsovielte Bild
+func advance(delta: float, now: bool) -> void:
+	if not manual:
+		manual = true
+		animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+	_late += delta
+	if now:
+		animation.advance(_late)
+		_skeleton.advance(_late)
+		_late = 0.0
 
 static func random_look(rng: RandomNumberGenerator) -> Dictionary:
 	var pick := func(a: Array): return a[rng.randi() % a.size()]

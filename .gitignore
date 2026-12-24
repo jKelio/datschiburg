@@ -5,3 +5,6 @@ __pycache__/
 *.tmp
 daten/lod2/*.gml
 daten/lod2/*.import
+daten/dgm1/
+daten/osm/*.json
+daten/osm/*.import

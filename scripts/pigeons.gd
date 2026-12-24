@@ -33,7 +33,7 @@ func setup(props: Node, count: int, material: Material) -> void:
 		_birds.append({node = bird, wings = wings, fly = 0.0, from = Vector3.ZERO, to = Vector3.ZERO, time = _rng.randf() * 9.0, dur = 1.0})
 
 func _spot() -> Vector3:
-	return home + Vector3(_rng.randf_range(-7, 7), 0, _rng.randf_range(-6, 6))
+	return Terrain.on(home.x + _rng.randf_range(-7, 7), home.z + _rng.randf_range(-6, 6))
 
 func _process(delta: float) -> void:
 	for b in _birds:
@@ -50,7 +50,8 @@ func _process(delta: float) -> void:
 			for d in disturbers:
 				if d.is_visible_in_tree() and d.global_position.distance_to(node.global_position) < 3.4:
 					b.from = node.position
-					b.to = _spot() + (node.global_position - d.global_position).normalized() * Vector3(9, 0, 9)
+					var away: Vector3 = _spot() + (node.global_position - d.global_position).normalized() * 9.0
+					b.to = Terrain.on(away.x, away.z)
 					b.dur = _rng.randf_range(2.2, 3.6)
 					b.height = _rng.randf_range(2.5, 6.0)
 					b.fly = b.dur

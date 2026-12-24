@@ -10,6 +10,7 @@ var driven := false
 var plate := "A UX 955"
 var color := Color("e8a020")
 var _wheels: Array[VehicleWheel3D] = []
+var _calm := 0.0
 
 func _ready() -> void:
 	mass = 1150.0
@@ -71,11 +72,22 @@ func _material(c: Color) -> ShaderMaterial:
 func forward_speed() -> float:
 	return -linear_velocity.dot(global_basis.z)
 
+## Geparkte Autos schlafen, sonst rechnen über hundert Wagen ständig ihre Federung. Wach werden sie,
+## wenn jemand einsteigt oder angefahren kommt.
+func wake() -> void:
+	_calm = 0.0
+	freeze = false
+	set_physics_process(true)
+
 func _physics_process(delta: float) -> void:
 	var v := forward_speed()
 	if not driven:
 		engine_force = 0.0
 		brake = 40.0
+		_calm = _calm + delta if linear_velocity.length() < 0.35 else 0.0  # die Federung zittert immer ein wenig
+		if _calm > 1.0:
+			freeze = true
+			set_physics_process(false)
 		return
 	var gas := Input.get_axis("zurueck", "vor")
 	var steer_max := lerpf(0.62, 0.10, clampf(absf(v) / 30.0, 0.0, 1.0))
