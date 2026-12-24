@@ -90,7 +90,7 @@ Das Skelett passt zu den kostenlosen Universal Base Characters von Quaternius (h
 |---|---|
 | Code, Shader und Werkzeuge | MIT, siehe `LICENSE` |
 | Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten, Frisuren) | MIT |
-| Kartendaten in `werkzeuge/daten` und `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
+| Kartendaten in `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
 | Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
 | Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos aus den Denkmallisten der Wikipedia, der Dateiname auf Wikimedia Commons steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
 | Figur und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren | Universal Animation Library von Quaternius, CC0 |
