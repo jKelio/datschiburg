@@ -34,7 +34,8 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Straßen, Plätze, Gleise, Haltestellen, Bäume, Laternen, Läden, Mauern, Stege, Kanäle | aus OpenStreetMap; Breiten sind geschätzt, wo sie dort fehlen |
 | Dom | Baukörper aus dem amtlichen 3D-Modell; Türme, Portale, Pfeiler und Fenster von Hand nach freien Fotos |
 | Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
-| Rathaus, Perlachturm mit St. Peter, St. Ulrich | von Hand modelliert, St. Ulrich vereinfacht |
+| Rathaus, Perlachturm mit St. Peter | von Hand modelliert |
+| St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos |
 
 ## Häuser und Gelände neu erzeugen
 
@@ -59,7 +60,7 @@ foreach ($q in "augsburg", "linien", "laeden") { curl.exe --fail -A "osm-abruf/1
 | `daten/` | bekannte Fassaden (`fassaden.json`), Abfragen für OpenStreetMap und Ablage für die amtlichen Dateien |
 | `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
 | `assets/wahrzeichen/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
-| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, Python-Skripte für die Wahrzeichen (`wahrzeichen.py`, `dom.py`, für Blender `brunnen.py` und `statuen.py`), Selbsttest |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, Python-Skripte für die Wahrzeichen (`wahrzeichen.py`, `dom.py`, `ulrich.py`, gemeinsame Helfer in `kirche.py`, für Blender `brunnen.py` und `statuen.py`), Selbsttest |
 
 Wahrzeichen neu erzeugen:
 
@@ -91,7 +92,7 @@ Das Skelett passt zu den kostenlosen Universal Base Characters von Quaternius (h
 | Code, Shader und Werkzeuge | MIT, siehe `LICENSE` |
 | Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten, Frisuren) | MIT |
 | Kartendaten in `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
-| Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
+| Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`) und der beiden Ulrichskirchen (`werkzeuge/ulrich.py`, `st_ulrich.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2, Oberflächenmodell DOM20 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
 | Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos aus den Denkmallisten der Wikipedia, der Dateiname auf Wikimedia Commons steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
 | Figur und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren | Universal Animation Library von Quaternius, CC0 |
 

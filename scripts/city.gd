@@ -66,7 +66,7 @@ func _landmark(id: String) -> void:
 	ground.sort()
 	var level := ground[ground.size() * 2 / 3]  # eher etwas höher, damit kein Portal im Boden versinkt
 	if parts[0].position.y != 0.0:
-		level = parts[0].position.y  # der Dom bringt seine amtliche Höhe mit
+		level = parts[0].position.y  # Dom und St. Ulrich bringen ihre amtliche Höhe mit
 	for n in parts.size():
 		var part: MeshInstance3D = parts[n]
 		var mesh := ArrayMesh.new()

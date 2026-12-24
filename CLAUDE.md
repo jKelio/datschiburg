@@ -36,7 +36,7 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - `lod2_import.gd` baut aus den amtlichen Kacheln fertige Häuser und legt sie in `assets/stadt/haeuser` ab. Diese Dateien gehören ins Repo, die `.gml` nicht. Fehlen die `.gml`, benutzt das Spiel die abgelegten Häuser. Beide Fälle prüfen.
 - `barriers.gd` stellt Mauern, Hecken, Zäune und Stege auf, `tree_mesh.gd` baut die Bäume.
 - `werkzeuge/gebiet_bauen.gd` erzeugt aus DGM1, LoD2 und OpenStreetMap alles Übrige in `assets/stadt`. Die Quellen in `daten/` liegen nicht im Repo, Download siehe README.
-- Wahrzeichen: `wahrzeichen.py` (Rathaus, Perlachturm, St. Ulrich), `dom.py` (Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, der Rest von Hand) und `brunnen.py` mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt sie auf das Gelände, nur der Dom bringt seine Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
+- Wahrzeichen: `wahrzeichen.py` (Rathaus, Perlachturm), `dom.py` (Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, der Rest von Hand), `ulrich.py` (beide Ulrichskirchen, die amtlichen Maße stehen im Skript), gemeinsame Helfer in `kirche.py` und `brunnen.py` mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt sie auf das Gelände, nur Dom und St. Ulrich bringen ihre Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
 - Es gibt fast keine Szenendateien. Die Welt entsteht im Code, damit Änderungen als Text im Diff sichtbar sind.
 - Bezeichner in GDScript sind englisch, Kommentare deutsch. Die Python-Werkzeuge und Shader sind deutsch benannt.
 
@@ -49,7 +49,7 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Bekannte Fassaden** stehen in `daten/fassaden.json`, die Felder erklärt `daten/lod2/LIESMICH.txt`. Vorlage sind freie Fotos von Wikimedia Commons. Google Street View scheidet aus, die Richtlinien verbieten das Ablesen von Daten.
 - **Wasser:** Bäche und Kanäle haben ein Bett im Gelände und darüber ein eigenes Netz (`wasser.res`). `boden.gdshader` malt nur die Brunnenbecken.
 - **Wahrzeichen:** `stein.gdshader` erkennt Glas, Wasser, Ziegel, Backstein und Kupfer oder Bronze am Farbton. Wer dort Farben ändert, prüft das in den Bildern.
-- **Fenster am Dom** mit `an_wand()` setzen, nicht mit `an()`. Die amtlichen Wände stehen leicht schief, sonst flimmern sie oder schweben. `Netz.flaeche` kann nur konvexe Vielecke.
+- **Fenster am Dom** mit `an_wand()` setzen, nicht mit `an()`. Die amtlichen Wände stehen leicht schief, sonst flimmern sie oder schweben. `Netz.flaeche` kann nur konvexe Vielecke und zeigt nur ihre Vorderseite. Überstände und freistehende Giebel brauchen deshalb Unter- und Rückseiten, sonst scheint der Himmel durch.
 - **ROUGHNESS ist in allen Shadern 1.0.** Nur Laub hat 0.5, daran erkennt `kontur.gdshader` Baumkronen und zeichnet dort zartere Linien.
 - **Zufall in Shadern** nur mit `zufall()` und `rauschen()` aus `rauschen.gdshaderinc`. Mit der üblichen `sin()`-Formel zerfielen die Wolken in Rechtecke.
 - **Sonnenrichtung:** `main.gd` gibt sie als globalen Shader-Parameter `sonne` weiter, für die Schatten in den Fensterlaibungen. Angelegt ist er in `project.godot` unter `[shader_globals]`.
@@ -69,7 +69,7 @@ Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen a
 2. **Verkehr:** Es gibt nur geparkte Autos. Nötig ist ein Straßennetz mit Fahrspuren, die Wege dafür stehen in `daten/osm`.
 3. **Straßenraum:** Fahrbahnmarkierungen, Zebrastreifen, Bänke, Oberleitung und Züge fehlen, die Daten sind in `daten/osm` schon enthalten.
 4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`. Passanten gehen gebückt und laufen durch Straßenbahnen hindurch.
-5. **Wahrzeichen:** St. Ulrich ist noch vereinfacht. Weg wie beim Dom: Baukörper aus LoD2 (`auszug()` in `dom.py`), Einzelheiten nach Fotos.
+5. **Wahrzeichen:** Rathaus und Perlachturm stammen noch aus dem ersten Prototyp. Dom, beide Ulrichskirchen und die Brunnen sind schon nach amtlichen Daten oder freien Fotos neu gebaut.
 6. **Danach:** Ton, Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
 Gemessen auf einer RTX 4090 bei 1600 × 900: 2,0 bis 6,1 ms je Bild, je nach Ansicht. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.

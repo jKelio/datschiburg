@@ -1,12 +1,12 @@
 """Von Hand modellierte Wahrzeichen: python wahrzeichen.py ../assets/wahrzeichen
-Der Dom steht in dom.py, die drei Brunnen in brunnen.py (läuft in Blender)."""
+Der Dom steht in dom.py, St. Ulrich in ulrich.py, die drei Brunnen in brunnen.py (läuft in Blender)."""
 import math, sys
 import shapely
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
 from shapely import affinity
 from geo import *
-from dom import dom, FUSS
+import dom, ulrich
 PUTZ,STEIN,GLAS,RAHM,GOLD,PAT,ZIEGEL='#F3ECD8','#BDB294','#2F3F52','#FBF8EE','#E2A52C','#62AD94','#D0532E'
 def fenster(m,R,u,z,w,h,n=.0,dach=None,art='r',stein=STEIN):
     """Fenster mit Rahmen; dach: None | 'gerade' | 'dreieck'"""
@@ -149,53 +149,6 @@ def perlach():
     for k in range(4): tafel(m,A,1+k*4,4.2+k*4,.6,2.7,.06,'#F2D58A' if k%2 else GLAS)
     return {'Perlachturm':{'Stein':m}}
 
-# ---------------------------------------------------------------- Kirchenschiff
-def schiff(m,R,a,b,n0,n1,h,f,wand,dach,walm0=0,walm1=0,fen=0,fh=6,fz=4,fw=1.7,strebe=True):
-    p=R.p; c=(n0+n1)/2; quader(m,R,a,b,n0,n1,0,h,wand,deckel=False)
-    m.flaeche([p(a-.3,n1+.5,h-.2),p(b+.3,n1+.5,h-.2),p(b-walm1,c,f),p(a+walm0,c,f)],dach); m.flaeche([p(b+.3,n0-.5,h-.2),p(a-.3,n0-.5,h-.2),p(a+walm0,c,f),p(b-walm1,c,f)],dach)
-    for u,w,q in((a-.3,walm0,1),(b+.3,walm1,-1)):
-        P=[p(u,n0-.5 if w else n0,h-.2),p(u,n1+.5 if w else n1,h-.2),p(a+walm0 if q>0 else b-walm1,c,f)]; m.flaeche(P if q>0 else P[::-1],dach if w else wand)
-    if fen:
-        for Rr,n in((R,n1),(Rahmen(tuple(p(b,0,0)[:2]),-R.u[:2]),-n0)):
-            for k in range(fen):
-                u=(k+.5)*(b-a)/fen+(a if Rr is R else 0); spitzbogen(m,Rr,u,fw+.6,fz-.3,fz+fh+.4,n+.05,'#D8CDB0'); spitzbogen(m,Rr,u,fw,fz,fz+fh,n+.1,GLAS); tafel(m,Rr,u-.06,u+.06,fz,fz+fh*.8,n+.14,'#D8CDB0')
-                if strebe: quader(m,Rr,u-(b-a)/fen/2-.45,u-(b-a)/fen/2+.45,n-.1,n+1.3,0,h*.82,wand)
-
-# ---------------------------------------------------------------- St. Ulrich und Afra
-def ulrich():
-    m=Netz(); W_,D_,SA='#F7F4EB','#CF5530','#CDBF9E'; R=Rahmen((112.5,-847.),(1,0.0))
-    schiff(m,R,0,62,-23,-9.5,24,37,W_,D_,0,0,9,7,15,2.); schiff(m,R,0,60,-9.5,0,14,17.5,W_,D_,2,2,8,8,3.5,2.2); schiff(m,R,0,60,-32.5,-23,14,17.5,W_,D_,2,2,8,8,3.5,2.2)
-    schiff(m,R,60,84,-24,-8.5,27,41,W_,D_,0,9,5,17,6,2.4); x,y,_=R.p(84,-16.2,0); drehkoerper(m,x,y,[(7.8,0),(7.8,26.6)],8,W_,math.pi/8); drehkoerper(m,x,y,[(8.4,26.6),(0,41)],8,D_,math.pi/8)
-    x,y=187.3,-818.; Fs=[Rahmen((x-5.6,y-5.6),(1,0)),Rahmen((x+5.6,y-5.6),(0,1)),Rahmen((x+5.6,y+5.6),(-1,0)),Rahmen((x-5.6,y+5.6),(0,-1))]; b=5.6
-    quader(m,Fs[0],0,2*b,-2*b,0,0,46,W_)
-    for F in Fs:
-        for a in(0,2*b-1.2): tafel(m,F,a,a+1.2,0,46,.08,SA)
-        for z in(20,33,45.2): quader(m,F,-.4,2*b+.4,-.2,.5,z,z+.8,SA,boden=True)
-        for z in(24,37): 
-            for q in(-1.6,1.6): fenster(m,F,b+q,z,1.5,4,0,art='b',stein=SA)
-    dr=math.pi/8; drehkoerper(m,x,y,[(5.5,46),(5.5,60.5),(6.2,61),(6.2,61.8),(4.9,62),(4.9,71.5),(5.6,72),(5.6,72.8)],8,W_,dr,cols=[W_,SA,SA,SA,W_,SA,SA])
-    for k in range(8):
-        w=k*math.pi/4+math.pi/4*0; ap=5.5*math.cos(math.pi/8); F=Rahmen((x+ap*math.cos(w),y+ap*math.sin(w)),(-math.sin(w),math.cos(w))); 
-        for q in(-1,1): tafel(m,F,q*2.0-.28,q*2.0+.28,46,60.5,.05,SA)
-        fenster(m,F,0,48.2,1.3,3.4,0,art='b',stein=SA)
-        if k%2==0: uhr(m,F,0,56.6,1.75,.08,'#8E2F26')
-        else: fenster(m,F,0,55.6,1.2,1.8,0,art='o',stein=SA)
-        ap=4.9*math.cos(math.pi/8); F=Rahmen((x+ap*math.cos(w),y+ap*math.sin(w)),(-math.sin(w),math.cos(w))); fenster(m,F,0,63.8,1.3,3.4,0,art='b',stein=SA); fenster(m,F,0,69,.9,.9,0,art='o',stein=SA)
-        for q in(-1,1): tafel(m,F,q*1.78-.24,q*1.78+.24,62,71.5,.05,SA)
-    zwiebel(m,x,y,72.8,5.,h=1.0)
-    # evangelisch St. Ulrich davor
-    E='#EBD9A8'; U=Rahmen((166.5,-775.2),(-1,0.)); l,t=17.,38.
-    q=Rahmen((149.5,-813.),(0,1)); q=Rahmen((166.5,-813),(0,1)); schiff(m,q,0,37,-17,0,14,23,E,D_,0,0,6,6.5,4,1.9,False)
-    p=U.p; P=[(0,0),(l,0),(l,14),(l-1.2,15.2),(l-2.2,18.2),(l-4.6,19.6),(l-5.2,23.5),(l/2,26),(5.2,23.5),(4.6,19.6),(2.2,18.2),(1.2,15.2),(0,14)]
-    for tt in shapely.constrained_delaunay_triangles(Polygon(P)).geoms:
-        c=list(shapely.geometry.polygon.orient(tt).exterior.coords)[:3]; m.flaeche([p(a,1.2,b) for a,b in c],E); m.flaeche([p(a,.2,b) for a,b in c[::-1]],E)
-    for a in(.0,4.2,l-5.2,l-1.0): tafel(m,U,a,a+1.0,0,13.6,1.3,RAHM)
-    gesims(m,U,-.2,l+.2,13.6,1.2,.6,.4,RAHM); gesims(m,U,2,l-2,18.6,1.2,.4,.3,RAHM); bogen(m,U,l/2,3.4,.2,6.4,1.32,RAHM); bogen(m,U,l/2,2.6,.2,5.8,1.38,'#5A3B28')
-    for a in(2.7,l-2.7): fenster(m,U,a,4,1.6,5,1.2,art='b',stein=RAHM)
-    fenster(m,U,l/2,8.3,2.2,3.6,1.2,art='b',stein=RAHM); fenster(m,U,l/2,15.,1.8,1.8,1.2,art='o',stein=RAHM)
-    cx,cy,_=p(l/2,-3.2,0); drehkoerper(m,cx,cy,[(2.5,22),(2.5,29.5),(2.9,29.8),(2.9,30.4)],8,E,dr); zwiebel(m,cx,cy,30.4,2.4,h=1.05)
-    for k in range(4): w=k*math.pi/2; F=Rahmen((cx+2.31*math.cos(w),cy+2.31*math.sin(w)),(-math.sin(w),math.cos(w))); fenster(m,F,0,25.6,1.1,2.8,0,art='b',stein=RAHM)
-    return {'St_Ulrich_und_Afra':{'Stein':m}}
 if __name__=='__main__':
     z=sys.argv[1]
-    for n,t in {'rathaus':rathaus(),'perlachturm':perlach(),'dom':dom(),'st_ulrich':ulrich()}.items(): print(n,schreibe_glb(f'{z}/{n}.glb',t,hoehe=FUSS if n=='dom' else 0.),'Dreiecke')
+    for n,t,h in(('rathaus',rathaus(),0.),('perlachturm',perlach(),0.),('dom',dom.dom(),dom.FUSS),('st_ulrich',ulrich.ulrich(),ulrich.FUSS)): print(n,schreibe_glb(f'{z}/{n}.glb',t,hoehe=h),'Dreiecke')
