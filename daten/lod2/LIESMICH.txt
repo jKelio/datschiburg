@@ -1,0 +1,8 @@
+Hier kommen die amtlichen 3D-Gebaeude hinein (Dateien mit der Endung .gml).
+
+1. https://geodaten.bayern.de/opengeodata/ oeffnen, Produkt "3D-Gebaeudemodelle (LoD2)" waehlen.
+2. Augsburg als Gemeinde auswaehlen oder einen eigenen Ausschnitt einzeichnen, herunterladen, entpacken.
+3. Die .gml-Dateien in diesen Ordner legen und das Spiel starten.
+
+Der erste Start dauert laenger, danach wird der Zwischenspeicher benutzt.
+Bei Veroeffentlichung Quelle nennen: Bayerische Vermessungsverwaltung - www.geodaten.bayern.de

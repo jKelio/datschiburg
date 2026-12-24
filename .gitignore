@@ -1,0 +1,7 @@
+.godot/
+.bilder/
+override.cfg
+__pycache__/
+*.tmp
+daten/lod2/*.gml
+daten/lod2/*.import
