@@ -6,6 +6,7 @@ extends Node3D
 const AREA := Rect2(-1000, -600, 1600, 1600)  # quadratisch, das verlangt die Kollision des Geländes
 const LANDMARKS := ["rathaus", "perlachturm", "augustusbrunnen", "merkurbrunnen", "herkulesbrunnen", "dom", "st_ulrich"]
 const CAFES := [[Vector2(-51, -31), "Schirm_gruen"], [Vector2(-43, 13), "Schirm_hell"]]
+const TABLE := Vector2(0.95, -0.2)  # so weit (Ost, Süd) steht der Tisch neben seinem Schirm, die Stühle reichen einen Meter um ihn herum
 const CELL := 160.0  # Bäume und Laternen sind je Feld zusammengefasst, gezeichnet werden nur sichtbare Felder
 
 var data: Dictionary
@@ -38,14 +39,19 @@ func build() -> void:
 		_scatter("Baum%d" % kind, spots, 0.28, 3.0, 0.0, TreeMesh.build(kind, materials.Requisite, materials.Laub))
 	_scatter("Laterne", data.laternen, 0.13, 4.0)
 	Barriers.build(self)
+	var street: Dictionary = (load("res://assets/stadt/strassenraum.json") as JSON).data
+	RoadMarks.build(self, street)
+	Overhead.build(self, street)
+	Furniture.build(self, street)
 	for steps: Array in STEPS:
 		for i in range(1, steps.size() - 1):
 			Terrain.add_deck(steps[i], steps[i + 1], steps[0])
 	for cafe in CAFES:
-		var spots := []
-		for i in 9:
-			spots.append([cafe[0].x + (i % 3 - 1) * 4.7, cafe[0].y + (i / 3 - 1) * 4.7])
-		_scatter(cafe[1], spots, 0.5, 1.0, 0.25)
+		_scatter(cafe[1], umbrellas(cafe), 0.5, 1.0, 0.25)
+
+## Standorte der neun Sonnenschirme eines Straßencafés (Ost, Nord)
+static func umbrellas(cafe: Array) -> Array:
+	return range(9).map(func(i: int): return [cafe[0].x + (i % 3 - 1) * 4.7, cafe[0].y + (i / 3 - 1) * 4.7])
 
 func paint(part: MeshInstance3D) -> void:
 	for i in part.mesh.get_surface_count():

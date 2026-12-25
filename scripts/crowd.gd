@@ -62,7 +62,7 @@ func setup(data: Dictionary) -> void:
 	for query in [_probe, _touch]:
 		query.shape = SphereShape3D.new()
 		query.shape.radius = 0.22 if query == _probe else ELBOW
-		query.collision_mask = 1
+		query.collision_mask = 1 | Furniture.SHY
 	Walker.load_paths(data.fusswege)
 	var party := 0
 	for place: Array in PLACES + STOPS:

@@ -1,0 +1,8 @@
+[out:json][timeout:60][bbox:48.3595,10.8830,48.3760,10.9080];
+(
+  nw["amenity"~"^(bench|waste_basket|bicycle_parking|shelter|post_box)$"];
+  nw["barrier"~"^(bollard|block)$"];
+  node["advertising"="column"];
+  node["man_made"="street_cabinet"];
+);
+out tags geom;

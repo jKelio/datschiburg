@@ -50,6 +50,11 @@ func setup(line: Dictionary, start: float) -> void:
 		shape.shape.size = SIZES[part[0]]
 		shape.position.y = 1.85
 		body.add_child(shape)
+		if _nodes.size() == 2:  # der Stromabnehmer sitzt auf dem dritten Wagenteil
+			var arm: MeshInstance3D = source.get_node("Buegel").duplicate()
+			arm.material_override = mesh.material_override
+			arm.visibility_range_end = 220.0
+			body.add_child(arm)
 		if part[0] == "Kopf":
 			var sign := Label3D.new()
 			var goal: String = line.ziel
