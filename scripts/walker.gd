@@ -1,7 +1,7 @@
 class_name Walker
 extends Passerby
 ## Passant, der den echten Fußwegen folgt. Wer dem Spieler zu fern ist, taucht in seiner Nähe wieder auf,
-## so ist überall in der Stadt jemand unterwegs.
+## so ist überall in der Stadt jemand unterwegs. An Ampeln geht er bis zum Bordstein und dann gerade hinüber.
 
 const GRID := 40.0
 const CLOSE := 45.0
@@ -11,6 +11,7 @@ const AWAY := Vector3(0, -1000, 0)  # hier warten alle, die gerade nicht gebrauc
 static var _paths: Array[PackedVector2Array] = []
 static var _ends := {}   # Endpunkt -> Nummern der Wege, die dort beginnen oder enden
 static var _cells := {}  # Feld -> [[Weg, Punkt davor, Stelle], ...], alle vier Meter eine
+static var _lit := {}    # [Weg, Punkt davor] -> Überweg mit Ampel, über den dieses Stück führt
 
 var _path := 0
 var _step := 0
@@ -18,17 +19,25 @@ var _dir := 1
 var _aside := 0.0  # so weit rechts der Wegmitte geht man am liebsten
 var _tired := 0.0
 var _lost := 0     # so oft ging es zuletzt nicht weiter
+var _over: Signals.Group      # dieser Überweg liegt vor ihm oder wird gerade begangen
+var _far := Vector2.INF       # Ziel am Bordstein gegenüber, solange er noch auf seiner Seite ist
 
 static func load_paths(list: Array) -> void:
 	_paths.clear()
 	_ends.clear()
 	_cells.clear()
+	_lit.clear()
+	Signals.prepare()
 	for flat: Array in list:
 		var line := PackedVector2Array()
 		for i in range(0, flat.size(), 2):
 			line.append(Vector2(flat[i], -flat[i + 1]))
 		for p in [line[0], line[-1]]:
 			_ends.get_or_add(Vector2i(p * 10.0), []).append(_paths.size())
+		for i in line.size() - 1:
+			var g := Signals.walk_along(line[i], line[i + 1])
+			if g:
+				_lit[Vector2i(_paths.size(), i)] = g
 		_paths.append(line)
 	var done := {}
 	for id in _paths.size():  # zusammenhängende Netze, auf kleinen Inseln ginge man nur im Kreis
@@ -99,13 +108,14 @@ func _appear(closest: float) -> void:
 		var gap := spot.distance_to(viewer)
 		if gap < closest or gap > FAR or closest >= CLOSE and eye and i < 9 and gap < 95.0 and eye.is_position_in_frustum(spot + Vector3.UP):
 			continue
-		if Crowd.is_wet(p) or Crowd.fountain(p, 0.5) or not Crowd.is_free(spot) or not Crowd.is_outside(spot) or not Crowd.near(p, 1.5, self).is_empty():
+		if Crowd.is_wet(p) or Crowd.fountain(p, 0.5) or not Crowd.is_free(spot) or not Crowd.is_outside(spot) or not Crowd.near(p, 1.5, self).is_empty() or Signals.walk_at(p):
 			continue
 		_lost = 0
+		_over = null
 		_path = pick[0]
 		_dir = way
 		_step = pick[1] + maxi(way, 0)
-		_pause = rng.randf_range(8.0, 40.0) if not mates.is_empty() and rng.randf() < 0.3 and not Crowd.on_road(p) else 0.0
+		_pause = rng.randf_range(8.0, 40.0) if not mates.is_empty() and rng.randf() < 0.3 and not Crowd.on_road(p) and Crowd.track(p) > OFF_TRACK + 2.0 * _round() else 0.0
 		stand(p, along)
 		_head_for()
 		return
@@ -117,13 +127,17 @@ func _leave() -> void:
 		p.here = Vector2(AWAY.x, AWAY.z)
 
 func _arrive() -> void:
+	if _far != Vector2.INF:
+		_goal = _far
+		_far = Vector2.INF
+		return
 	for i in 5:  # mitten im Gleis bleibt niemand stehen, solche Punkte überspringt man
 		_advance()
 		if Crowd.track(_goal) > 1.9:
 			break
 	if _stuck <= 0.0:
 		_lost = 0
-	if rng.randf() < 0.03 and not Crowd.on_road(here):
+	if rng.randf() < 0.03 and not Crowd.on_road(here) and Crowd.track(here) > OFF_TRACK + 2.0 * _round():
 		_rest(rng.randf_range(2.0, 6.0) if mates.is_empty() else rng.randf_range(10.0, 30.0))
 
 func _advance() -> void:
@@ -172,18 +186,45 @@ func _head_for() -> void:
 	var line := _paths[_path]
 	var along := (line[_step] - line[_step - _dir]).normalized()
 	_goal = line[_step] + Vector2(-along.y, along.x) * _beside_path(line[_step], along)
+	_far = Vector2.INF
+	var g: Signals.Group = _lit.get(Vector2i(_path, mini(_step, _step - _dir)))
+	if g and g != _over:
+		var over := (g.b - g.a).normalized() * signf((g.b - g.a).dot(along))
+		var near := g.a if (g.b - g.a).dot(along) > 0.0 else g.b
+		if (here - near).dot(over) < (0.3 if g.state == Signals.GREEN else Signals.BARELY):  # sonst ist er schon darauf
+			var side := Vector2(-over.y, over.x) * clampf(_aside * 0.4, -1.5, 1.5)
+			if Crowd.on_road(near - over * 0.55 + side):  # an engen Ecken beginnt dort schon die nächste Fahrbahn
+				side = Vector2.ZERO if Crowd.on_road(near - over * 0.55 - side) else -side
+			_goal = near - over * 0.55 + side
+			_far = near + over * (g.a.distance_to(g.b) + 0.6) + side
+	_over = g
 
-## Seitlicher Abstand zur Wegmitte. In breiten Fußgängerzonen verteilen sich die Leute, auf schmalen Gehwegen rücken sie
-## zusammen. Wo Gleise in der Mitte liegen, geht man daneben.
+## Vor der Ampel stehen schon andere: Dann wartet man daneben oder dahinter. Auf der Fahrbahn trödelt man nicht.
+func _decide() -> void:
+	if _far != Vector2.INF and _over.state != Signals.GREEN and here.distance_to(_goal) < 1.8 and not Crowd.near(_goal, 0.8, self).is_empty():
+		_arrive()
+	var usual := _speed
+	if _over and _far == Vector2.INF and Crowd.on_road(here):
+		_speed = maxf(_speed, 1.3)
+	super()
+	_speed = usual
+
+## Wer am Bordstein wartet, geht noch nicht hinüber, auch wenn er mit einem Fuß auf der Fahrbahn steht
+func _is_crossing() -> bool:
+	return super() and _far == Vector2.INF
+
+## Seitlicher Abstand zur Wegmitte. In breiten Fußgängerzonen verteilen sich die Leute, auf schmalen Gehwegen und vor
+## Ampeln rücken sie zusammen. Wo Gleise in der Mitte liegen, geht man daneben.
 func _beside_path(at: Vector2, along: Vector2) -> float:
 	var right := Vector2(-along.y, along.x)
 	var road := Crowd.on_road(at)
 	var middle := Terrain.walk(at.x, at.y)
 	if middle.y > Terrain.height(at.x, at.y) + 0.1:
 		return clampf(_aside, -0.4, 0.4)  # auf einem Steg
+	var most := 1.5 if road and Signals.walk_at(at) else 8.0
 	for i in 14:
 		var d := _aside + (i + 1) / 2 * (1.0 if i % 2 else -1.0) * (-1.0 if _aside < 0.0 else 1.0)
-		if absf(d) > 8.0:
+		if absf(d) > most:
 			continue
 		var p := at + right * d
 		if Crowd.track(p) < 2.3 or Crowd.on_road(p) and not road or Crowd.is_wet(p) or Crowd.fountain(p, 0.5) or absf(Terrain.height(p.x, p.y) - middle.y) > 0.35:

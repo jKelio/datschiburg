@@ -19,7 +19,7 @@ func _ready() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 	add_child(figure)
-	figure.setup({skin = "eebd99", hair = "3a261b", top = "c4312b", accent = "f4f1e6", pants = "2f4468", shoes = "f3f2ee", cut = 0, style = "tolle"})
+	figure.setup({skin = "eebd99", hair = "3a261b", top = "c4312b", accent = "f4f1e6", pants = "2f4468", shoes = "f3f2ee"})
 	floor_snap_length = 0.35
 	collision_mask = 1 | Passerby.LAYER
 	platform_floor_layers = 1  # auf dem Kopf eines Passanten fährt man nicht mit
@@ -59,11 +59,11 @@ func _physics_process(delta: float) -> void:
 	elif flat < 0.3:
 		figure.play("Idle")
 	elif flat < 2.4:
-		figure.play("Walk", flat / 1.5)
+		figure.play("Walk", flat / Figure.PACE.Walk)
 	elif flat < 5.6:
-		figure.play("Jog_Fwd", flat / 4.2)
+		figure.play("Jog_Fwd", flat / Figure.PACE.Jog_Fwd)
 	else:
-		figure.play("Sprint", flat / 7.4)
+		figure.play("Sprint", flat / Figure.PACE.Sprint)
 
 func set_active(on: bool) -> void:
 	active = on

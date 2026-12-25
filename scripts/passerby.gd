@@ -10,6 +10,7 @@ const ROOM := 0.62         # Abstand von Mitte zu Mitte, den zwei Leute wahren
 const PLAYER_ROOM := 0.64  # dasselbe zur Spielfigur, etwas mehr als beide Körper zusammen
 const SIGHT := 170.0       # weiter weg sieht man sie nicht mehr
 const RUN := 5.2
+const OFF_TRACK := 2.1     # so weit von der Gleismitte hält man keine Bahn auf
 const TURNS := [0.0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9]  # Umwege im Bogenmaß, plus ist rechts
 const FORESIGHT := 2.0     # so viele Sekunden schaut man voraus
 
@@ -37,6 +38,8 @@ var _pause := 0.0
 var _panic := 0.0
 var _yield := Vector2.ZERO  # jemand drängelt: so geht es zur Seite
 var _yielding := 0.0
+var _exit := Vector2.ZERO   # in dieser Richtung geht es gerade aus dem Gleis
+var _held := false          # wartet am Bordstein auf Grün
 var _stuck := 0.0           # so lange kommt man dem Ziel schon nicht mehr näher
 var _aim := Vector2.ZERO    # für dieses Ziel gilt _nearest
 var _nearest := INF
@@ -72,7 +75,7 @@ func _ready() -> void:
 	add_child(_shape_node)
 	add_child(figure)
 	figure.setup(Figure.random_look(rng))
-	figure.scale = Vector3.ONE * rng.randf_range(0.92, 1.05)
+	figure.scale = Vector3.ONE * rng.randf_range(0.97, 1.03)
 	figure.advance(rng.randf() * 2.0, true)
 	_speed = rng.randf_range(1.05, 1.45)
 	_gait = "Walk_Formal" if rng.randf() < 0.5 else "Walk"
@@ -164,7 +167,7 @@ func _put(at: Vector2, ahead: Vector2) -> void:
 func _spot(from: Vector2) -> Vector2:
 	for i in 24 if _placed else 80:
 		var p := center + Vector2.from_angle(rng.randf() * TAU) * radius * sqrt(rng.randf())
-		if Crowd.track(p) < 2.6 or Crowd.on_road(p) or Crowd.is_wet(p) or not Crowd.is_free(Terrain.walk(p.x, p.y)) or not Crowd.near(p, 1.3, self).is_empty():
+		if Crowd.track(p) < (2.6 if mates.is_empty() else OFF_TRACK + 2.0 * _round()) or Crowd.on_road(p) or Crowd.is_wet(p) or not Crowd.is_free(Terrain.walk(p.x, p.y)) or not Crowd.near(p, 1.3, self).is_empty():
 			continue
 		if _placed and Crowd.clear(position, p - from, from.distance_to(p)) < from.distance_to(p) * 0.98:
 			continue
@@ -181,7 +184,8 @@ func _spot(from: Vector2) -> Vector2:
 func _round() -> float:
 	return 0.52 + 0.08 * mates.size()
 
-## Platz eines Begleiters: im Stehen im Kreis, im Gehen daneben und wo es eng wird dahinter
+## Platz eines Begleiters: im Stehen im Kreis, im Gehen daneben und wo es eng wird dahinter. Wartet der Anführer an einer
+## Ampel, dann nicht auf der Fahrbahn und nicht so nah am Gleis, dass eine Bahn hält.
 func _beside(mate: Passerby) -> Vector2:
 	var n := mates.find(mate) + 1
 	if _pause > 0.0:
@@ -189,9 +193,19 @@ func _beside(mate: Passerby) -> Vector2:
 	var aside: float = [0.82, -0.82, 1.64][n - 1]
 	var side := Vector2(-_ahead.y, _ahead.x) * aside
 	aside = absf(aside) + 0.2
-	if Crowd.track(here + side) < 1.9 and Crowd.track(here) > 1.9 or Crowd.is_wet(here + side * 1.3) or Crowd.clear(position, side, aside) < aside * 0.98:
+	if Crowd.track(here + side) < 1.9 and Crowd.track(here) > 1.9 or Crowd.on_road(here + side) and not _is_crossing() or Crowd.is_wet(here + side * 1.3) or Crowd.clear(position, side, aside) < aside * 0.98:
 		side = -_ahead * 0.85 * n
-	return here + side + pace * 0.35
+	var spot := here + side + pace * 0.35
+	if pace.length_squared() < 0.1 and not _is_crossing() and (Crowd.track(spot) < OFF_TRACK or Crowd.on_road(spot)):
+		for i in 8:
+			var p := here + Vector2.from_angle(PI / 4.0 * (i + 3 * n)) * 0.85
+			if Crowd.track(p) >= OFF_TRACK and not Crowd.on_road(p) and not Crowd.is_wet(p) and Crowd.clear(position, p - here, 1.0) > 0.98:
+				return p
+		return here
+	return spot
+
+func _is_crossing() -> bool:
+	return Crowd.on_road(here)
 
 ## Stehen bleiben
 func wait(time: float) -> void:
@@ -242,7 +256,7 @@ func _decide() -> void:
 	if leader:
 		_goal = leader._beside(self)
 		var behind := here.distance_to(_goal)
-		if behind > 7.0 and not _seen and not leader._seen:  # an einer Ecke hängen geblieben
+		if behind > 7.0 and not _held and not _seen and not leader._seen:  # an einer Ecke hängen geblieben
 			_join(leader._beside(self))
 		speed = maxf(leader.pace.length(), 0.9) * clampf(0.75 + behind * 0.5, 0.5, 1.9)
 	var way := _goal - here
@@ -256,8 +270,12 @@ func _decide() -> void:
 			_arrive()
 		return
 	var dir := way / left
+	if _is_red(dir, speed):
+		return
 	var coming := _coming_at(here + dir * 1.5)
 	_want = Vector2.ZERO if coming else _find_way(dir, minf(speed, left / _span()), left) + _off_wall  # erst vorbeilassen
+	if not Crowd.on_road(here) and Signals.barrier(here, _want.normalized(), _want.length() * _span()):
+		_want = Vector2.ZERO  # auch beim Ausweichen gerät man bei Rot nicht auf die Fahrbahn
 	if leader:
 		return
 	if _aim != _goal or left < _nearest - 0.2:
@@ -269,6 +287,23 @@ func _decide() -> void:
 	if _stuck > 4.0:
 		_give_up()
 		_stuck = 0.0
+
+## An einer roten Fußgängerampel am Bordstein stehen bleiben. Wer schon auf der Fahrbahn ist, geht weiter und wartet
+## drüben auf seine Begleiter.
+func _is_red(dir: Vector2, speed: float) -> bool:
+	var early := 0.6 + number % 4 * 0.25 if Crowd.track(here) > OFF_TRACK else 0.3
+	var g := Signals.barrier(here, dir, early + speed * _span())  # so weit käme er bis zum nächsten Blick
+	_held = g != null
+	if g:
+		g.quiet = 0.0
+	elif not mates.any(func(m): return m.visible and m._held) or Crowd.on_road(here) or Crowd.track(here) < OFF_TRACK:
+		return false
+	_want = _off_wall
+	if g and g.depth(here, dir) > 0.2:
+		_want = (g.a - g.b).normalized() * signf(dir.dot(g.b - g.a)) * 0.9  # zurück zum Bordstein
+	_watch = here + dir * 5.0
+	_stuck = 0.0
+	return true
 
 ## So lange dauert es bis zur nächsten Entscheidung
 func _span() -> float:
@@ -326,15 +361,27 @@ func _coming_at(at: Vector2) -> Node3D:
 			return t
 	return null
 
-## Kommt eine Bahn oder ein Auto, geht man aus dem Weg
+## Kommt eine Bahn oder ein Auto, geht man aus dem Weg. Die Seite wechselt nur, wer dort nicht hinauskommt, sonst pendelt
+## man zwischen Wand und Gleis.
 func _leave_track() -> bool:
 	var coming := _coming_at(here)
 	if coming == null:
+		_exit = Vector2.ZERO
 		return false
-	_want = coming.way_out(here) * 2.4
-	if Crowd.clear(position, _want, 2.0) < 1.2 and Crowd.clear(position, -_want, 3.0) > 2.9:
-		_want = -_want
+	if _exit == Vector2.ZERO:
+		_exit = coming.way_out(here)
+	if not _leads_out(_exit) and _leads_out(-_exit):
+		_exit = -_exit
+	_want = _exit * 2.4
+	_safe = here
 	return true
+
+## Ist in dieser Richtung bis zur ersten Stelle, an der nichts vorbeikommt, der Weg frei?
+func _leads_out(way: Vector2) -> bool:
+	for i in range(1, 11):
+		if _coming_at(here + way * i * 0.4) == null:
+			return Crowd.clear(position, way, i * 0.4) > i * 0.4 - 0.05
+	return false
 
 ## Beim Ausweichen in eine Hecke, an eine Hauswand oder ins Wasser geraten? Dann erst einmal zurück.
 func _back_out() -> bool:
@@ -480,7 +527,7 @@ func _look(delta: float) -> void:
 			_ahead = (at - here).normalized()
 	rotation.y = lerp_angle(rotation.y, atan2(-_ahead.x, -_ahead.y), 1.0 - exp(-(12.0 if _panic > 0.0 else 7.0) * delta))
 	if fast > 2.6:
-		figure.play("Jog_Fwd", fast / Figure.PACE.Jog_Fwd)
+		figure.play("Jog_Fwd", fast / Figure.PACE.Jog_Fwd / figure.scale.x)
 	elif fast > 0.2:
 		figure.play(_gait, fast / Figure.PACE[_gait] / figure.scale.x)
 	elif _talking():

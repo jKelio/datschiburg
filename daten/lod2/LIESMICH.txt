@@ -18,23 +18,28 @@ Das Spiel blendet den Hinweis ein.
 
 Felder in daten/fassaden.json
 
-Jeder Eintrag unter "haeuser" beschreibt ein Haus. Pflicht ist nur "ort", alles andere wird sonst
-geschätzt. Farben sind sechsstellige Hex-Werte ohne #.
+Jeder Eintrag unter "haeuser" beschreibt ein Haus. Pflicht ist nur "ort". Was fehlt, kommt aus
+assets/stadt/daecher.json: Dachfarben, Gauben und Kamine sind im amtlichen Luftbild vermessen, manche
+Geschosszahl und Putzfarbe ist von OpenStreetMap (siehe werkzeuge/dachdaten.py). Der Rest wird geschätzt.
+Was hier steht, geht immer vor. Farben sind sechsstellige Hex-Werte ohne #.
 
 ort               Punkt im Haus: [Ost, Nord] in Metern ab Rathausplatz
 adresse           nur zur Orientierung
 farbe             Putz
 eg                Putz im Erdgeschoss, wenn er anders ist
 rahmen            Putzrahmen um die Fenster, Gesimse und Ecken
-dach              Dachdeckung
+dach              Dachfarbe der größten steilen Fläche. Anders gedeckte Anbauten behalten die gemessene. Nur
+                  eintragen, wenn das Dach auf dem Foto gut zu sehen ist: Rote Dächer wirken von unten oft grau
 stil              1 Wohnhaus, 2 Ladenzeile, 3 Nachkriegsbau, 4 Arkaden, 5 Kirche, 6 Fuggerei
-geschosse         mit Erdgeschoss, ohne Dach
+geschosse         mit Erdgeschoss, ohne Dach, höchstens 7. Höhere Häuser werden nach der Traufhöhe geschätzt
 achsen            Fenster nebeneinander auf der Schauseite
 fenster           Größe der Fenster, 1 ist üblich
 laeden            Farbe der Klappläden, das Spiel nimmt Grün, Braun oder Rot, je nachdem was näher liegt
 giebel            true, wenn die Schauseite eine Giebelseite ist
 giebelform        "treppe" oder "schweif": Mauer, die über das Dach ragt
-gauben            Zahl der Gauben je Dachseite, 0 für keine
+gauben            Zahl der Gauben auf der Schauseite, bei Giebelhäusern je Dachseite, 0 für keine. Stimmt sie
+                  mit dem Luftbild überein, stehen sie dort, wo sie gemessen sind, sonst gleichmäßig verteilt.
+                  Die übrigen Seiten kommen immer aus dem Luftbild
 erker             Zahl der Erker auf der Schauseite
 blick             Richtung, in die die Schauseite zeigt: [Ost, Nord]. Nötig nur, wenn das Spiel die falsche wählt
 quader            Ecken mit Quadern
@@ -44,8 +49,9 @@ tor               Hofeinfahrt mit Rundbogen
 bogen             Rundbögen im Erdgeschoss
 rundbogenfenster  Rundbogenfenster in den Obergeschossen
 lisenen_ab        Wände, die höher sind als so viele Meter, bekommen Wandstreifen statt Fenster
-bild              Dateiname des Fotos auf Wikimedia Commons, von dem abgelesen wurde. Die 14 Einträge ohne
-                  Bild am Rathausplatz haben noch die Farben aus der ersten Fassung des Spiels
+bild              Foto, von dem abgelesen wurde: Dateiname auf Wikimedia Commons oder "panoramax:" und die
+                  Kennung der Aufnahme (https://api.panoramax.xyz/api/pictures/KENNUNG/sd.jpg). Die 14 Einträge
+                  ohne Bild am Rathausplatz haben noch die Farben aus der ersten Fassung des Spiels
 
 Unter "gebiete" stehen Siedlungen mit einheitlichen Häusern. Statt "ort" haben sie einen "umriss"
 aus Punkten [Ost, Nord], sonst gelten dieselben Felder. Ein eigener Eintrag für ein Haus geht vor.

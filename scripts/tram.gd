@@ -1,13 +1,16 @@
 class_name Tram
 extends Node3D
 ## Straßenbahn auf dem echten Gleisverlauf ihrer Linie. Sie hält an Haltestellen, bremst vor Hindernissen
-## und lässt anderen Bahnen den Vortritt.
+## und lässt anderen Bahnen den Vortritt. An Ampeln hat sie Vorrang, siehe signals.gd.
 
 const MODEL := preload("res://assets/fahrzeuge/tram.glb")
 const PARTS := [["Kopf", 0.0], ["Balg", 5.1], ["Mitte", 9.05], ["Balg", 12.95], ["Mitte", 16.9], ["Balg", 20.8], ["Kopf", 25.9]]
 const SIZES := {Kopf = Vector3(2.3, 3.1, 8.6), Mitte = Vector3(2.3, 3.1, 7.0), Balg = Vector3(2.0, 3.1, 1.5)}
 const LENGTH := 26.0
+const NOSE := 4.3     # vom Bezugspunkt bis zur Stoßstange
 const CRUISE := 8.5
+const PULL := 1.1     # Beschleunigung in m/s²
+const STOP := 7.0     # Aufenthalt an einer Haltestelle in Sekunden
 const DEPTH := -90.0  # hier warten Wagen, die gerade nicht im Spielgebiet sind
 
 var curve := Curve3D.new()
@@ -24,6 +27,7 @@ var _look := 0.0      # bis zum nächsten Blick nach vorn
 var _held := 0.0      # so lange steht schon eine andere Bahn im Weg
 var _patience := 15.0  # danach geht es trotzdem weiter, sonst blockieren sich zwei Bahnen für immer
 var _tick := 0
+var _still := 0.0     # so lange steht sie schon, ohne an einer Haltestelle zu sein
 var _circles := PackedVector2Array()
 var _drawn := -1
 var _owed := 0.0  # Zeit, die eine ferne Bahn noch nachzuholen hat
@@ -100,7 +104,7 @@ func _drive(delta: float) -> void:
 			if d > 0.0 and d < 26.0:
 				want = minf(want, maxf(0.9, d * 0.42))
 			if absf(d) < 0.25 and _speed < 1.4:
-				_wait = 7.0
+				_wait = STOP
 				offset += 0.5
 				_speed = 0.0
 	_look -= delta
@@ -109,7 +113,8 @@ func _drive(delta: float) -> void:
 		_clear = _look_ahead()
 	if not _clear:
 		want = 0.0
-	_speed = move_toward(_speed, want, (5.0 if want < _speed else 1.1) * delta)
+	_speed = move_toward(_speed, want, (5.0 if want < _speed else PULL) * delta)
+	_still = _still + delta if _speed < 0.1 and _wait <= 0.0 else 0.0
 	offset += _speed * delta
 	if offset > length + LENGTH + 40.0:
 		offset = -5.0
@@ -156,6 +161,27 @@ func is_bound_for(at: Vector2, room: float) -> bool:
 		if p.distance_squared_to(at) < room * room:
 			return true
 	return false
+
+## Sekunden, bis der Bug diese Stelle der Strecke erreicht, wenn nichts dazwischenkommt
+func time_to(at: float) -> float:
+	var way := at - offset - NOSE
+	if way <= 0.0:
+		return 0.0
+	var time := maxf(_wait, 0.0)
+	for s in _stops:
+		if s > offset - 0.25 and s < at - NOSE:  # bis sie hält, siehe _drive
+			time += STOP + 4.0  # dazu das Bremsen und Anfahren
+	var grow := (CRUISE - _speed) / PULL  # so lange dauert es bis zum vollen Tempo
+	var far := (_speed + CRUISE) / 2.0 * grow
+	return time + ((sqrt(_speed * _speed + 2.0 * PULL * way) - _speed) / PULL if way < far else grow + (way - far) / CRUISE)
+
+## Muss sie selbst gerade warten? Dann darf man vor ihr noch vorbei, sonst stünde man mitten auf der Kreuzung anderen im Weg.
+func is_waiting() -> bool:
+	return _still > 2.0
+
+## Kommt sie schon länger nicht mehr weiter?
+func is_stuck() -> bool:
+	return _still > 10.0
 
 func motion() -> Vector2:
 	return Crowd.flat(-_nodes[0].global_basis.z).normalized() * _speed

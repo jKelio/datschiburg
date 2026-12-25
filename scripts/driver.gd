@@ -5,10 +5,12 @@ extends Car
 ## Steht es danach noch nahe einer Spur, fährt es nach einer Schrecksekunde weiter.
 
 const BRAKE := 2.3        # so stark bremst man gewöhnlich, in m/s²
+const FIRM := 3.0         # und so stark höchstens, wenn die Ampel gelb wird
 const PANIC := 9.0        # und so stark, wenn plötzlich jemand davorsteht
 const GAP := 2.2          # Abstand im Stand
 const SHOCK := 3.0        # so viele Sekunden steht man nach einem Zusammenstoß
 const PATH_STEP := 1.4    # in diesem Abstand wird der Weg voraus geprüft
+const NOTICE := 35.0      # so viele Meter vor dem Abbiegen blinkt man
 
 var number := 0
 var rng := RandomNumberGenerator.new()
@@ -24,14 +26,20 @@ var crashed := false
 var before := -1          # Spur davor
 var arrived := 0
 var waited := 0.0
+var second := false       # auf derselben Spur steht noch jemand davor
 var jammed := false       # dahinter ist kein Platz
+var at_red := false       # es steht oder bremst vor einer roten Ampel
+var turn := 0.0           # Winkel des Wegs über die Kreuzung in Grad, links negativ
+var yielding := false     # hat sich in die Kreuzung getastet und lässt den Gegenverkehr durch
+var pause := 0            # so viele Punkte des Wegs liegen vor der Stelle, an der es dazu wartet
 var crossing := PackedVector2Array()  # Weg über die Kreuzung
 var crossed := 0          # so viele Punkte davon liegen schon hinter ihm
-var _marks := PackedFloat32Array()  # Meter vom Anfang der Kreuzung bis zu jedem dieser Punkte
-var _to_line := 0.0       # Meter bis zum Anfang der Kreuzung, danach negativ
+var marks := PackedFloat32Array()  # Meter vom Anfang der Kreuzung bis zu jedem dieser Punkte
+var to_line := 0.0        # Meter bis zum Anfang der Kreuzung, danach negativ
 var _knot := -1
 var _granted := false
 var _hold := false        # vor der nächsten Kreuzung warten, bis die vorige ganz verlassen ist
+var _back := 0.0          # so viele Meter vor der Kreuzung liegt die Haltlinie
 var _ahead := Vector2.UP
 var _want := 0.0
 var _hard := false
@@ -40,6 +48,7 @@ var _drift := Vector2.ZERO  # Versatz neben der Spur nach einem Zusammenstoß, w
 var _twist := 0.0
 var _shock := 0.0
 var _pace := 1.0          # manche fahren etwas flotter
+var _slowed := 0.0        # so lange leuchtet das Bremslicht noch
 var _every := 1
 var _owed := 0.0
 var _next := 0.0          # bis zum nächsten Blick nach vorn
@@ -78,6 +87,9 @@ func enter(id: int, at: float) -> void:
 	along = at
 	Traffic.lanes[id].drivers.append(self)
 	speed = Traffic.lanes[id].limits[int(at / Traffic.lanes[id].step)] * 0.8
+	for light: Array in Traffic.lanes[id].lights:
+		if light[0] > at:  # nicht mit Schwung in eine rote Ampel
+			speed = minf(speed, _slowing(light[0] - at - size.z / 2.0 - 1.0))
 	_want = speed
 	_drift = Vector2.ZERO
 	_twist = 0.0
@@ -115,8 +127,10 @@ func _forget_knot() -> void:
 		Traffic.clear_knot(self, _knot)
 	_knot = -1
 	_granted = false
+	yielding = false
+	pause = 0
 	crossing.clear()
-	_marks.clear()
+	marks.clear()
 	crossed = 0
 
 # ---------------------------------------------------------------- Der Weg voraus
@@ -134,9 +148,8 @@ func _plan(reach: float) -> void:
 		var weights := []
 		for id in choice:
 			var after := Traffic.lanes[id]
-			var weight := float(Traffic.lanes[after.next[0]].rank if after.knot >= 0 and not after.next.is_empty() else after.rank)
-			weights.append(weight * weight)
-			total += weight * weight
+			weights.append(Traffic.lanes[after.next[0]].weight if after.knot >= 0 and not after.next.is_empty() else after.weight)
+			total += weights[-1]
 		var dice := rng.randf() * total
 		var pick := 0
 		while pick < choice.size() - 1 and dice > weights[pick]:
@@ -161,7 +174,7 @@ func path(distance: float) -> Vector2:
 
 func _roll(way: float) -> void:
 	along += way
-	_to_line -= way
+	to_line -= way
 	while along > Traffic.lanes[lane_id()].length and place_in_route < route.size() - 1:
 		var done := Traffic.lanes[lane_id()]
 		along -= done.length
@@ -176,7 +189,7 @@ func _roll(way: float) -> void:
 		_drift *= fade
 		_twist *= fade
 	if _granted:
-		while crossed < crossing.size() and _to_line + _marks[crossed] < -size.z / 2.0 - 1.0:
+		while crossed < crossing.size() and to_line + marks[crossed] < -size.z / 2.0 - 1.0:
 			crossed += 1
 		if crossed >= crossing.size():
 			_forget_knot()
@@ -203,9 +216,13 @@ func tick(delta: float, beat: int) -> void:
 		_every = (1 if gap < 70.0 else 2) if seen else (2 if gap < 40.0 else 5)
 		_next = 0.12 if gap < 60.0 else 0.22
 		_look_ahead()
+	var usual := speed
 	speed = move_toward(speed, _want, (PANIC if _hard else (4.5 if _want < speed else _push())) * delta)
 	stood = stood + delta if speed < 0.3 else 0.0
-	if not _granted and _knot >= 0 and speed < 1.0:
+	_slowed = 0.3 if speed < usual - 0.8 * delta or speed < 0.3 else _slowed - delta
+	braking = _slowed > 0.0
+	_show_lights()
+	if not _granted and _knot >= 0 and speed < 1.0 and not at_red:
 		waited += delta
 	_roll(speed * delta)
 	_place()
@@ -236,13 +253,30 @@ func _look_ahead() -> void:
 			want = minf(want, _slowing(far - 1.0, on.limits[k] * _pace))
 		s += on.length
 		i += 1
+	# Ampel
+	var red := _way_to_red(reach)
+	at_red = red < INF
+	want = minf(want, _slowing(red - 0.6))
 	# Kreuzung
+	if yielding:
+		Traffic.may_cross(self, _knot)
+		if yielding:
+			want = minf(want, _slowing(to_line + marks[pause] - nose))
 	var line := _way_to_knot()
-	if line < reach + nose:
+	if red < line - nose + 2.0:
+		if _knot >= 0 and to_line > 0.0:  # erst bei Grün um die Kreuzung bewerben
+			Traffic.clear_knot(self, _knot)
+			_granted = false
+			yielding = false
+			waited = 0.0
+	elif line < reach + nose:
 		if not _granted:
 			_granted = Traffic.may_cross(self, _knot)
 		if not _granted or _hold:
-			want = minf(want, _slowing(line - nose - 0.6))
+			var stop := line - nose - _back
+			want = minf(want, _slowing((stop if stop > -0.4 else line - nose) - 0.6))
+	if _granted:
+		want = minf(want, Traffic.behind_others(self, _knot))
 	# Alles, was auf dem Weg steht oder ihn gleich kreuzt
 	var points := PackedVector2Array()
 	for k in ceili(reach / PATH_STEP):
@@ -253,11 +287,46 @@ func _look_ahead() -> void:
 	want = minf(want, free)
 	_want = 0.0 if want < 0.35 else want
 	_hard = _want < speed - 2.5
+	blinker = _signal()
 	lane.clear()
 	if speed > 0.8 or _want > 0.8:
 		lane.append(here)
 		for k in mini(points.size(), ceili((2.0 + maxf(speed, 1.5) * 2.4) / PATH_STEP)):
 			lane.append(points[k])
+
+## Blinken: vor dem Abbiegen, bis die Kreuzung ganz verlassen ist, und schon beim Wechsel auf die Abbiegespur
+func _signal() -> int:
+	if not crossing.is_empty() and to_line < NOTICE:
+		return int(signf(turn)) if absf(turn) > Traffic.TURN else 0
+	var left := -along
+	for i in range(place_in_route, route.size()):
+		if left > 15.0:
+			break
+		if Traffic.lanes[route[i]].aim != 0:
+			return Traffic.lanes[route[i]].aim
+		left += Traffic.lanes[route[i]].length
+	return 0
+
+## Meter von der Stoßstange bis zur nächsten Haltlinie, an der es halten muss, sonst INF. Bei Gelb fährt weiter, wer
+## sonst scharf bremsen müsste.
+func _way_to_red(reach: float) -> float:
+	var s := -along - size.z / 2.0
+	for i in range(place_in_route, route.size()):
+		var on := Traffic.lanes[route[i]]
+		for light: Array in on.lights:
+			var left: float = s + light[0]
+			if left < -0.4 or left > reach:
+				continue
+			var g: Signals.Group = light[1]
+			g.quiet = 0.0
+			if g.state != Signals.GREEN and not (g.state == Signals.AMBER and left - 0.6 < speed * speed / (2.0 * FIRM) and left + 0.3 < speed * (Signals.SHOW[Signals.AMBER] - g.since)):
+				return left
+		s += on.length
+	return INF
+
+## Meter bis zum Ende der Kreuzung
+func left() -> float:
+	return to_line + marks[-1]
 
 ## Meter bis zur nächsten Kreuzung. Merkt sich ihren Weg darüber.
 func _way_to_knot() -> float:
@@ -266,6 +335,7 @@ func _way_to_knot() -> float:
 	for i in range(place_in_route + 1, route.size()):
 		var on := Traffic.lanes[route[i]]
 		if on.knot >= 0 and Traffic.lanes[route[i - 1]].knot != on.knot:
+			_back = Traffic.lanes[route[i - 1]].back
 			if _knot != on.knot or before != route[i - 1]:
 				if _granted:
 					_hold = true
@@ -273,15 +343,18 @@ func _way_to_knot() -> float:
 				_forget_knot()
 				_knot = on.knot
 				before = route[i - 1]
-				_to_line = left
+				to_line = left
 				var far := 0.0
 				for k in range(i, route.size()):
 					var part := Traffic.lanes[route[k]]
 					if part.knot != _knot:
+						turn = Traffic.bend(Traffic.lanes[before].points, part.points)
 						break
 					for n in part.points.size():
 						crossing.append(part.points[n])
-						_marks.append(far + n * part.step)
+						marks.append(far + n * part.step)
+					if part.hold > 0.0:
+						pause = marks.size() - part.points.size() + int(part.hold / part.step)
 					far += part.length
 			return left
 		left += on.length
@@ -303,7 +376,7 @@ func _way_free(points: PackedVector2Array, reach: float) -> float:
 		var at := Crowd.flat(who.global_position)
 		want = minf(want, _slowing(minf(_meets(points, at, half + 0.6), _meets(points, at + Crowd.flat(who.velocity) * 0.6, half + 0.4)) - 1.6))
 	for c in Crowd.standing_near(middle, room + 3.0):
-		want = minf(want, _behind(c, c.linear_velocity, points, half + 0.15))
+		want = minf(want, _behind(c, c.linear_velocity, points, half + 0.1))
 	if Traffic.hero and Crowd.flat(Traffic.hero.global_position).distance_to(middle) < room + 3.0:
 		want = minf(want, _behind(Traffic.hero, Traffic.hero.linear_velocity, points, half + 0.25))
 	for d in Traffic.near(middle, room + 3.0):
@@ -347,7 +420,8 @@ func _behind(c: Car, moving: Vector3, points: PackedVector2Array, room: float) -
 static func _following(d: float, pull: float) -> float:
 	return pull * d / GAP if d < GAP else _slowing(d - GAP - pull * 0.7, pull)
 
-## Einer Bahn folgen und vor ihrem Gleis warten, wenn sie kommt. Wer schon darauf ist, fährt weiter.
+## Einer Bahn folgen und vor ihrem Gleis warten, wenn sie kommt. Wer ihr schon im Weg steht, fährt weiter, sonst warten
+## beide aufeinander: Sie hält, sobald das Blech näher als 1,3 m an der Gleismitte ist, und lane hat alle 2 m einen Punkt.
 func _mind_tram(t: Tram, points: PackedVector2Array, half: float) -> float:
 	var want := INF
 	for circle: Vector2 in t.circles():
@@ -356,12 +430,37 @@ func _mind_tram(t: Tram, points: PackedVector2Array, half: float) -> float:
 			var i := clampi(int(d / PATH_STEP), 0, points.size() - 2)
 			var pull := maxf(0.0, t.motion().dot((points[i + 1] - points[i]).normalized()))
 			want = minf(want, _following(d, pull))
-	if t.lane.is_empty() or t.way_out(here + _ahead * size.z / 2.0) != Vector2.ZERO:
-		return want
+	want = minf(want, _slowing(_way_to_track(t, half) - 1.4))
+	if t.is_waiting() and want == INF:
+		return INF
 	for i in points.size():
 		if t.is_bound_for(points[i], 1.4 + half):
+			for p in t.lane:
+				if distance_to(Vector3(p.x, global_position.y, p.y)) < 1.7:
+					return want
 			return minf(want, _slowing(i * PATH_STEP - 1.4))
 	return want
+
+## Meter bis zu dem Gleis, vor dem es warten muss, weil diese Bahn weiter hinten auf seinem Weg über die Kreuzung steht,
+## sonst INF. Führe es trotzdem, dann bliebe es im Gleis stehen, und kommt sie ihm dort entgegen, wäre beiden der Weg versperrt.
+func _way_to_track(t: Tram, half: float) -> float:
+	if crossing.is_empty() or not t.is_near(here, 60.0):
+		return INF
+	var room := 1.4 + half
+	var on := 0.0 if Crowd.track(here + _ahead * size.z / 2.0) < room else -INF  # bis hierher reicht das vorige Gleis
+	var first := INF
+	for k in range(crossed, crossing.size()):
+		var far := to_line + marks[k] - size.z / 2.0
+		if far < 0.0 or Crowd.track(crossing[k]) >= room:
+			continue
+		if far - on > size.z + 1.0:  # davor hat es Platz
+			first = far
+		on = far
+		if first < INF:
+			for circle in t.circles():
+				if circle.distance_squared_to(crossing[k]) < room * room:
+					return first
+	return INF
 
 # ---------------------------------------------------------------- Auf die Straße stellen
 
@@ -421,6 +520,7 @@ func crash() -> void:
 	_forget_knot()
 	Traffic.lanes[lane_id()].drivers.erase(self)
 	lane.clear()
+	blinker = 0
 	crashed = true
 	_shock = 0.0
 	steering = 0.0

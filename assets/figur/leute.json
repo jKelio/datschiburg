@@ -1,0 +1,654 @@
+{
+ "spieler": {
+  "groesse": 1.826,
+  "jahre": 28,
+  "mann": true,
+  "haut": [
+   "eebd99"
+  ],
+  "haar": [
+   "3a261b"
+  ],
+  "oben": {
+   "pulli": {
+    "unten": [
+     "jeans_turnschuh"
+    ],
+    "koepfe": [
+     "tolle"
+    ]
+   }
+  }
+ },
+ "frau1": {
+  "groesse": 1.706,
+  "jahre": 27,
+  "mann": false,
+  "haut": [
+   "eebd99",
+   "f0c5a4",
+   "e8b490",
+   "f3d0b4"
+  ],
+  "haar": [
+   "c39a5c",
+   "a8763f",
+   "6b4427",
+   "8a4a2a",
+   "3a2a20"
+  ],
+  "oben": {
+   "damenshirt": {
+    "unten": [
+     "jeans_turnschuh",
+     "langrock_ballerina"
+    ],
+    "koepfe": [
+     "pferdeschwanz",
+     "lang",
+     "bob"
+    ]
+   },
+   "jacke": {
+    "unten": [
+     "jeans_turnschuh"
+    ],
+    "koepfe": [
+     "pferdeschwanz",
+     "lang",
+     "bob"
+    ]
+   },
+   "pulli": {
+    "unten": [
+     "jeans_turnschuh"
+    ],
+    "koepfe": [
+     "bob"
+    ]
+   },
+   "kleid": {
+    "unten": [
+     "beine_ballerina"
+    ],
+    "koepfe": [
+     "pferdeschwanz",
+     "lang",
+     "bob"
+    ]
+   }
+  }
+ },
+ "frau2": {
+  "groesse": 1.623,
+  "jahre": 35,
+  "mann": false,
+  "haut": [
+   "e3ab84",
+   "dba077",
+   "eebd99",
+   "f0c5a4"
+  ],
+  "haar": [
+   "1f1a1b",
+   "2b211d",
+   "3a2620"
+  ],
+  "oben": {
+   "bluse": {
+    "unten": [
+     "wollhose_stiefelette",
+     "rock_ballerina",
+     "jeans_stiefelette"
+    ],
+    "koepfe": [
+     "lang",
+     "dutt",
+     "bob_pony"
+    ]
+   },
+   "strick": {
+    "unten": [
+     "wollhose_stiefelette",
+     "rock_ballerina",
+     "jeans_stiefelette"
+    ],
+    "koepfe": [
+     "lang",
+     "dutt",
+     "bob_pony"
+    ]
+   },
+   "blazer": {
+    "unten": [
+     "wollhose_stiefelette",
+     "rock_ballerina",
+     "jeans_stiefelette"
+    ],
+    "koepfe": [
+     "lang",
+     "dutt",
+     "bob_pony"
+    ]
+   },
+   "steckshirt": {
+    "unten": [
+     "wollhose_stiefelette"
+    ],
+    "koepfe": [
+     "lang",
+     "dutt",
+     "bob_pony"
+    ]
+   }
+  }
+ },
+ "frau3": {
+  "groesse": 1.655,
+  "jahre": 53,
+  "mann": false,
+  "haut": [
+   "eebd99",
+   "f0c5a4",
+   "e8b490",
+   "f3d0b4",
+   "e3ab84",
+   "dba077"
+  ],
+  "haar": [
+   "7a3b26",
+   "5a3d2a",
+   "a06a3a",
+   "8c8784"
+  ],
+  "oben": {
+   "strick": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_turnschuh",
+     "stufenrock_stiefelette"
+    ],
+    "koepfe": [
+     "bob_schraeg",
+     "bob_kinn",
+     "glatt"
+    ]
+   },
+   "bluse": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_turnschuh",
+     "stufenrock_stiefelette"
+    ],
+    "koepfe": [
+     "bob_schraeg",
+     "bob_kinn",
+     "glatt"
+    ]
+   },
+   "tshirt": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_turnschuh",
+     "stufenrock_stiefelette"
+    ],
+    "koepfe": [
+     "bob_schraeg",
+     "bob_kinn",
+     "glatt"
+    ]
+   },
+   "hemd": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_turnschuh"
+    ],
+    "koepfe": [
+     "bob_schraeg",
+     "bob_kinn",
+     "glatt"
+    ]
+   }
+  }
+ },
+ "frau4": {
+  "groesse": 1.59,
+  "jahre": 72,
+  "mann": false,
+  "haut": [
+   "eebd99",
+   "f0c5a4",
+   "e8b490",
+   "f3d0b4"
+  ],
+  "haar": [
+   "d9d6d2",
+   "b9b4b0",
+   "e8e4dc",
+   "9c9a97"
+  ],
+  "oben": {
+   "strick": {
+    "unten": [
+     "rock_halbschuh",
+     "wollhose_halbschuh",
+     "langrock_stiefelette"
+    ],
+    "koepfe": [
+     "bob_kinn",
+     "glatt",
+     "dutt"
+    ]
+   },
+   "bluse": {
+    "unten": [
+     "rock_halbschuh",
+     "wollhose_halbschuh",
+     "langrock_stiefelette"
+    ],
+    "koepfe": [
+     "bob_kinn",
+     "glatt",
+     "dutt"
+    ]
+   },
+   "blazer": {
+    "unten": [
+     "rock_halbschuh",
+     "wollhose_halbschuh"
+    ],
+    "koepfe": [
+     "bob_kinn",
+     "glatt",
+     "dutt"
+    ]
+   }
+  }
+ },
+ "frau5": {
+  "groesse": 1.756,
+  "jahre": 30,
+  "mann": false,
+  "haut": [
+   "8a5a3e",
+   "6f4733",
+   "9c6a49"
+  ],
+  "haar": [
+   "1c1719",
+   "241a18",
+   "33211b"
+  ],
+  "oben": {
+   "damenshirt": {
+    "unten": [
+     "jeans_turnschuh",
+     "wollhose_ballerina",
+     "pluderhose_turnschuh"
+    ],
+    "koepfe": [
+     "kraus",
+     "dutt",
+     "zopf"
+    ]
+   },
+   "blazer": {
+    "unten": [
+     "jeans_turnschuh",
+     "wollhose_ballerina",
+     "pluderhose_turnschuh"
+    ],
+    "koepfe": [
+     "kraus",
+     "dutt",
+     "zopf"
+    ]
+   },
+   "steckshirt": {
+    "unten": [
+     "wollhose_ballerina",
+     "pluderhose_turnschuh"
+    ],
+    "koepfe": [
+     "kraus",
+     "dutt",
+     "zopf"
+    ]
+   },
+   "kleid": {
+    "unten": [
+     "beine_stiefelette"
+    ],
+    "koepfe": [
+     "kraus",
+     "dutt",
+     "zopf"
+    ]
+   }
+  }
+ },
+ "mann1": {
+  "groesse": 1.915,
+  "jahre": 26,
+  "mann": true,
+  "haut": [
+   "eebd99",
+   "f0c5a4",
+   "e8b490",
+   "f3d0b4"
+  ],
+  "haar": [
+   "b5803f",
+   "6b4427",
+   "3a261b",
+   "8f5a2c"
+  ],
+  "oben": {
+   "pulli": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh",
+     "wollhose_boots"
+    ],
+    "koepfe": [
+     "strubbel",
+     "glatt",
+     "kurz_muetze"
+    ]
+   },
+   "tshirt": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh",
+     "wollhose_boots"
+    ],
+    "koepfe": [
+     "strubbel",
+     "glatt",
+     "kurz_muetze"
+    ]
+   },
+   "hemd": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh",
+     "wollhose_boots"
+    ],
+    "koepfe": [
+     "strubbel",
+     "glatt",
+     "kurz_muetze"
+    ]
+   },
+   "jacke": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh",
+     "wollhose_boots"
+    ],
+    "koepfe": [
+     "strubbel",
+     "glatt",
+     "kurz_muetze"
+    ]
+   }
+  }
+ },
+ "mann2": {
+  "groesse": 1.76,
+  "jahre": 41,
+  "mann": true,
+  "haut": [
+   "d9a273",
+   "c98f5f",
+   "e0ac80"
+  ],
+  "haar": [
+   "1f1a1b",
+   "2b211d",
+   "3b2a22"
+  ],
+  "oben": {
+   "polo": {
+    "unten": [
+     "jeans_boots",
+     "wollhose_halbschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "kurz_bart",
+     "stoppel_bart",
+     "stoppel_kappe_bart"
+    ]
+   },
+   "jacke": {
+    "unten": [
+     "jeans_boots",
+     "wollhose_halbschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "kurz_bart",
+     "stoppel_bart",
+     "stoppel_kappe_bart"
+    ]
+   },
+   "tshirt": {
+    "unten": [
+     "jeans_boots",
+     "wollhose_halbschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "kurz_bart",
+     "stoppel_bart",
+     "stoppel_kappe_bart"
+    ]
+   },
+   "hemd": {
+    "unten": [
+     "jeans_boots",
+     "wollhose_halbschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "kurz_bart",
+     "stoppel_bart",
+     "stoppel_kappe_bart"
+    ]
+   }
+  }
+ },
+ "mann3": {
+  "groesse": 1.783,
+  "jahre": 58,
+  "mann": true,
+  "haut": [
+   "eebd99",
+   "f0c5a4",
+   "e8b490",
+   "f3d0b4",
+   "e3ab84",
+   "dba077"
+  ],
+  "haar": [
+   "8c8784",
+   "6a5a4c",
+   "4a3a30",
+   "b0aba6"
+  ],
+  "oben": {
+   "hemd": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_halbschuh",
+     "anzughose_halbschuh"
+    ],
+    "koepfe": [
+     "kranz",
+     "scheitel",
+     "scheitel_hut"
+    ]
+   },
+   "strick": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_halbschuh"
+    ],
+    "koepfe": [
+     "kranz",
+     "scheitel",
+     "scheitel_hut"
+    ]
+   },
+   "sakko": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_halbschuh",
+     "anzughose_halbschuh"
+    ],
+    "koepfe": [
+     "kranz",
+     "scheitel",
+     "scheitel_hut"
+    ]
+   },
+   "polo": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_halbschuh"
+    ],
+    "koepfe": [
+     "kranz",
+     "scheitel",
+     "scheitel_hut"
+    ]
+   }
+  }
+ },
+ "mann4": {
+  "groesse": 1.703,
+  "jahre": 75,
+  "mann": true,
+  "haut": [
+   "eebd99",
+   "f0c5a4",
+   "e8b490",
+   "f3d0b4"
+  ],
+  "haar": [
+   "e2dfda",
+   "c9c5c0",
+   "a5a09b"
+  ],
+  "oben": {
+   "strick": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_boots"
+    ],
+    "koepfe": [
+     "glatt",
+     "kranz",
+     "glatt_hut"
+    ]
+   },
+   "jacke": {
+    "unten": [
+     "wollhose_halbschuh",
+     "jeans_boots"
+    ],
+    "koepfe": [
+     "glatt",
+     "kranz",
+     "glatt_hut"
+    ]
+   },
+   "hemd": {
+    "unten": [
+     "wollhose_halbschuh",
+     "anzughose_halbschuh",
+     "jeans_boots"
+    ],
+    "koepfe": [
+     "glatt",
+     "kranz",
+     "glatt_hut"
+    ]
+   },
+   "sakko": {
+    "unten": [
+     "wollhose_halbschuh",
+     "anzughose_halbschuh",
+     "jeans_boots"
+    ],
+    "koepfe": [
+     "glatt",
+     "kranz",
+     "glatt_hut"
+    ]
+   }
+  }
+ },
+ "mann5": {
+  "groesse": 1.851,
+  "jahre": 36,
+  "mann": true,
+  "haut": [
+   "8a5a3e",
+   "6f4733",
+   "9c6a49",
+   "a06b48"
+  ],
+  "haar": [
+   "1c1719",
+   "241a18"
+  ],
+  "oben": {
+   "sakko": {
+    "unten": [
+     "anzughose_halbschuh",
+     "jeans_turnschuh"
+    ],
+    "koepfe": [
+     "stoppel",
+     "kraus",
+     "stoppel_bart"
+    ]
+   },
+   "shirt": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "stoppel",
+     "kraus",
+     "stoppel_bart"
+    ]
+   },
+   "pulli": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "stoppel",
+     "kraus",
+     "stoppel_bart"
+    ]
+   },
+   "tshirt": {
+    "unten": [
+     "jeans_turnschuh",
+     "kurz_turnschuh"
+    ],
+    "koepfe": [
+     "stoppel",
+     "kraus",
+     "stoppel_bart"
+    ]
+   }
+  }
+ }
+}

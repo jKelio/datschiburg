@@ -3,6 +3,7 @@ extends Node
 ## Vergleichsbilder von festen Standpunkten: godot --path . -- --fotos
 ## Bilder von anderen Stellen: --fotos --blick=Ost,Höhe,Nord,Ost,Höhe,Nord (Kamera, dann Ziel, mehrere mit ; trennen)
 ## Alle Automodelle auf zwei Bögen: --fotos --autos
+## Prüfungen und Bögen zu einem Thema aus THEMES: --test --nur-ampeln, --fotos --figuren
 ## Bilder landen in user://test (oder im Ordner hinter --bilder=).
 
 const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), beide Höhen ab dem Boden unter der Kamera
@@ -31,9 +32,13 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 	innenstadt = [Vector3(-560, 190, -620), Vector3(0, -40, -40)],
 }
 
+## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
+const THEMES := ["ampeln", "figuren", "haeuser", "ton"]
+
 var main: Node
 var folder := "user://test"
 var failed := 0
+var _themes := {}  # muss die Prüfungen festhalten, sonst sind sie beim ersten await weg
 
 func _ready() -> void:
 	main = get_parent()
@@ -66,6 +71,11 @@ func _photos() -> void:
 		await _car_sheets(rig.camera)
 		get_tree().quit()
 		return
+	for theme: String in THEMES:
+		if "--" + theme in OS.get_cmdline_user_args():
+			await _theme(theme).sheets(self, rig.camera)
+			get_tree().quit()
+			return
 	for id: String in views:
 		if only != "" and id not in only.split(","):
 			continue
@@ -101,6 +111,13 @@ func _frame_time() -> String:
 	shares /= frames
 	return "%.1f ms (Grafikkarte %.1f, Physik %.1f je Takt), %.1f Mio. Dreiecke" % [spent / frames, shares.x, shares.y, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6]
 
+## Die Prüfungen eines Themas, null, solange es keine gibt
+func _theme(theme: String) -> RefCounted:
+	var file := "res://werkzeuge/pruefung_%s.gd" % theme
+	if theme not in _themes and ResourceLoader.exists(file):
+		_themes[theme] = load(file).new()
+	return _themes.get(theme)
+
 func check(label: String, ok: bool, info := "") -> void:
 	print("%s  %s  %s" % ["OK    " if ok else "FEHLER", label, info])
 	if not ok:
@@ -126,6 +143,12 @@ func _run() -> void:
 		print("ERGEBNIS: %d Fehler" % failed)
 		get_tree().quit(failed)
 		return
+	for theme: String in THEMES:
+		if "--nur-" + theme in OS.get_cmdline_user_args():
+			await _theme(theme).run(self)
+			print("ERGEBNIS: %d Fehler" % failed)
+			get_tree().quit(failed)
+			return
 	check("Figur steht auf dem Boden", player.is_on_floor() and absf(_above_ground(player)) < 0.1, "%.2f m" % _above_ground(player))
 	check("Häuser geladen", main.city.houses > 8000, "%d Gebäude" % main.city.houses)
 	var sources: Label = main.hud.get_node("Quellen")
@@ -218,6 +241,9 @@ func _run() -> void:
 	await _check_street()
 	await _check_traffic()
 	await _check_cars()
+	for theme: String in THEMES:
+		if _theme(theme):
+			await _theme(theme).run(self)
 	print("ERGEBNIS: %s" % ("alles in Ordnung" if failed == 0 else "%d Fehler" % failed))
 	get_tree().quit(failed)
 
@@ -536,8 +562,10 @@ func _check_marks(data: Dictionary) -> void:
 	check("Markierungen liegen auf der Fahrbahn", data.linien.size() > 600 and on > all * 0.98, "%d Linien, %.1f %% der Stücke" % [data.linien.size(), 100.0 * on / all])
 	var past := []  # Spuren, die erst hinter der Haltlinie enden
 	for lane in Traffic.lanes:
-		if lane.knot != -1:
-			continue
+		if lane.knot != -1 or lane.next.size() == 1 and Traffic.lanes[lane.next[0]].knot == -1:
+			continue  # Am Ende wartet nur, wer vor einer Kreuzung steht
+		if lane.lights.any(func(light): return light[0] < lane.length - 0.25):
+			continue  # und hier hält er schon an der Ampel davor, das prüft pruefung_ampeln.gd
 		var way := lane.points
 		for stop: PackedVector2Array in stops:
 			if stop[0].distance_to(way[-1]) < 12.0:

@@ -1,0 +1,6 @@
+[out:json][timeout:60][bbox:48.3594,10.8837,48.3749,10.9069];
+(
+  wr[building][~"^(building:levels|roof:levels|roof:shape|roof:colour|roof:material|building:colour)$"~"."];
+  wr["building:part"][~"^(building:levels|roof:levels|roof:shape|roof:colour|roof:material)$"~"."];
+);
+out tags geom qt;

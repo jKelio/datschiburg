@@ -1,0 +1,10 @@
+Körper, Kleidung, Haare und Knochengewichte in spieler.glb, frau1 bis frau5.glb und mann1 bis mann5.glb stammen aus den
+Daten von MakeHuman (MPFB 2.0.18 und die Asset-Pakete von makehumancommunity.org), gebaut mit werkzeuge/figuren.py.
+
+CC0 1.0 Universal, Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+MakeHuman-Team (Data Collection AB, Joel Palmius, Jonas Hauquier): Grundkörper, Zielformen, Skelett, Gewichte und die
+Stücke aus makehuman_system_assets, laut Dateikopf "explicitly released as CC0 in september 2020"
+MRT (toigo): Pullover, Anzüge, Kleid, Röcke, Stoffhosen, Stiefel, Ballerinas, zwei Bobs, T-Shirt
+culturalibre: zwei Frisuren    Namuhekam: Polohemd    spamrakuen: Brille
