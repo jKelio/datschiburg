@@ -40,6 +40,9 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
 | Rathaus, St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos; die Südseite des Rathauses ist unten ergänzt, dort fehlt ein Foto |
 | Perlachturm und St. Peter am Perlach | Grundriss und Dächer nach den amtlichen Daten, Turmhöhe und Einzelheiten nach freien Fotos; der Turm trägt noch die Haube, die seit Juli 2025 zur Sanierung abgenommen ist |
+| Fahrbahnmarkierungen | Zahl der Fahrstreifen, Radstreifen, Abbiegepfeile und Überwege aus OpenStreetMap; wo genau die Linien liegen, ist aus der Breite der Fahrbahn berechnet |
+| Oberleitung | hängt über den echten Gleisen; wo Masten stehen und wo Drähte an Hauswänden hängen, ist hergeleitet |
+| Bänke, Papierkörbe, Fahrradständer, Poller, Litfaßsäulen, Wartehäuschen, Briefkästen | Standorte aus OpenStreetMap; nur jede vierte Bank hat dort eine Blickrichtung, bei den übrigen ist sie aus Hauswand, Rasen und Wegen geschlossen; die Räder an den Ständern sind erfunden |
 | Verkehr | Straßen, Einbahnstraßen und Tempolimits aus OpenStreetMap; Fahrspuren und Vorfahrt sind daraus abgeleitet, Ampeln gibt es nicht, enge Straßen führen im Spiel nur in eine Richtung |
 | Autos | acht frei erfundene Modelle und ein Taxi, alle fahrbar |
 | Passanten | erfunden; sie gehen auf den Fußwegen aus OpenStreetMap, zwischen Läden sind es mehr als in Wohnstraßen |
@@ -52,29 +55,30 @@ Zum Spielen ist das nicht nötig, alles liegt fertig im Repo. Wer Hausfarben än
 $amt = "https://download1.bayernwolke.de/a"
 foreach ($k in "640_5358", "638_5358", "640_5356", "638_5356") { curl.exe --fail -o "daten/lod2/$k.gml" "$amt/lod2/citygml/$k.gml" }
 foreach ($e in 638..641) { foreach ($n in 5357..5360) { curl.exe --fail --create-dirs -o "daten/dgm1/${e}_$n.tif" "$amt/dgm/dgm1/${e}_$n.tif" } }
-foreach ($q in "augsburg", "linien", "laeden") { curl.exe --fail -A "osm-abruf/1.0" --data-urlencode "data@daten/osm/$q.txt" -o "daten/osm/$q.json" https://overpass-api.de/api/interpreter }
+foreach ($q in "augsburg", "linien", "laeden", "strassenraum") { curl.exe --fail -A "osm-abruf/1.0" --data-urlencode "data@daten/osm/$q.txt" -o "daten/osm/$q.json" https://overpass-api.de/api/interpreter }
 ```
 
 - **Farben und Bauart eines Hauses:** `daten/fassaden.json` ändern und das Spiel starten. Es baut die Häuser dann neu, auf einem schnellen Rechner in etwa 15 Sekunden. Alle Felder erklärt `daten/lod2/LIESMICH.txt`. Dafür reichen die vier `.gml`-Dateien.
-- **Gelände, Straßen, Bäume, Ortsnamen, Minikarte:** `godot --headless --path . --script werkzeuge/gebiet_bauen.gd` und danach `godot --headless --path . --import`. Dauert zusammen etwa eine Minute. Nur die Fahrspuren in 15 Sekunden: `-- --nur-strassen` an den ersten Befehl anhängen.
+- **Gelände, Straßen, Bäume, Ortsnamen, Minikarte:** `godot --headless --path . --script werkzeuge/gebiet_bauen.gd` und danach `godot --headless --path . --import`. Dauert zusammen gut eine Minute. Nur Fahrspuren, Markierungen, Oberleitung und Straßenmöbel in gut 20 Sekunden: `-- --nur-strassen` an den ersten Befehl anhängen.
 
 ## Aufbau
 
 | Ordner | Inhalt |
 |---|---|
-| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `traffic.gd`, `driver.gd` (Verkehr), `tram.gd`, `passerby.gd`, `walker.gd`, `hud.gd`; Stadt: `city.gd`, `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `tree_mesh.gd` |
-| `shaders/` | Comic-Look: Fassaden, Dächer, Boden, Wasser, Laub, Figuren, Tuschelinien, Himmel |
+| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `traffic.gd`, `driver.gd` (Verkehr), `tram.gd`, `passerby.gd`, `walker.gd`, `hud.gd`; Stadt: `city.gd`, `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `tree_mesh.gd`, `road_marks.gd` (Markierungen), `overhead.gd` (Oberleitung), `furniture.gd` (Straßenmöbel) |
+| `shaders/` | Comic-Look: Fassaden, Dächer, Boden, Markierungen, Wasser, Laub, Figuren, Tuschelinien, Himmel |
 | `daten/` | bekannte Fassaden (`fassaden.json`), Abfragen für OpenStreetMap und Ablage für die amtlichen Dateien |
 | `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
-| `assets/wahrzeichen/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
-| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft `rathaus.py`, `perlach.py`, `dom.py` und `ulrich.py` auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py` und `statuen.py`) und die Autos (`autos.py`, `blech.py`), Selbsttest |
+| `assets/wahrzeichen/`, `assets/requisiten/`, `assets/fahrzeuge/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, `strassenraum.gd`, `oberleitung.gd` und `moebel.gd` für alles, was auf, über und neben der Straße ist, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft `rathaus.py`, `perlach.py`, `dom.py` und `ulrich.py` auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py` und `statuen.py`), die Autos (`autos.py`, `blech.py`) und die Straßenmöbel (`moebel.py`), Selbsttest |
 
-Wahrzeichen und Autos neu erzeugen, einzelne mit Namen dahinter:
+Wahrzeichen, Autos und Straßenmöbel neu erzeugen, bei den ersten beiden einzelne mit Namen dahinter:
 
     cd werkzeuge
     pip install numpy shapely
     python wahrzeichen.py ../assets/wahrzeichen
     python autos.py ../assets/fahrzeuge
+    python moebel.py ../assets/requisiten
 
 Die drei Brunnen entstehen in Blender (gebaut mit 5.3), das dauert etwa anderthalb Minuten. Im Projektordner:
 

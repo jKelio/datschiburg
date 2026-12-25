@@ -4,6 +4,24 @@ from geo import *
 z_=sys.argv[1]
 def spiegel(P): return [(-x,y,z) for x,y,z in P][::-1]
 def beide(m,P,c): m.flaeche(P,c); m.flaeche(spiegel(P),c)
+def stab(m,a,b,r,c):
+    """Vierkantiger Stab von a nach b"""
+    a,b=np.array(a,float),np.array(b,float); w=(b-a)/np.linalg.norm(b-a); u=np.cross(w,(0,0,1) if abs(w[2])<.9 else(1,0,0)); u/=np.linalg.norm(u); v=np.cross(w,u)
+    E=[(u+v)*r,(v-u)*r,(-u-v)*r,(u-v)*r]
+    for i in range(4): p,q=E[i],E[(i+1)%4]; m.flaeche([a+p,b+p,b+q,a+q][::-1],c)
+    m.flaeche([b+e for e in E],c); m.flaeche([a+e for e in E][::-1],c)
+def stromabnehmer():
+    """Halbscherenbügel, sein Schleifstück reicht bis an den Fahrdraht"""
+    m=Netz(); D,I,S='#3A4044','#7A4B38','#8E8A80'
+    for s in(1,-1):
+        for y in(-.7,.6): stab(m,(s*.42,y,3.42),(s*.42,y,3.62),.045,I)
+        stab(m,(s*.42,-.8,3.65),(s*.42,.7,3.65),.03,D); stab(m,(0,-.85,4.55),(s*.3,.34,5.38),.022,D)
+        for y in(.2,.48): stab(m,(s*.62,y,5.46),(s*.88,y,5.32),.022,S)
+        stab(m,(s*.3,.2,5.42),(s*.3,.48,5.42),.02,D)
+    for y in(-.7,.6): stab(m,(-.42,y,3.65),(.42,y,3.65),.03,D)
+    stab(m,(0,.6,3.66),(0,-.88,4.56),.045,D)
+    for y in(.2,.48): stab(m,(-.62,y,5.46),(.62,y,5.46),.028,S)
+    return m
 def tram():
     WE,GR,RO,GL='#F4F3EE','#23513F','#C8322B','#26323B'
     def wagen(L,kopf):
@@ -31,7 +49,7 @@ def tram():
             tafel(m,Rahmen((0,ye+1.02,0),(-1,0)),-.55,.55,2.52,2.86,.03,'#111416')
         for y in(y0+1.3,ye-1.2): quader(m,Rahmen((0,y,0),(1,0)),-.95,.95,-.8,.8,.05,.5,'#24282B')
         return m
-    return {'Kopf':{'Stein':wagen(9.4,True)},'Mitte':{'Stein':wagen(7.0,False)},'Balg':{'Stein':(lambda m:(quader(m,Rahmen((0,0,0),(1,0)),-1.05,1.05,-.42,.42,.35,3.2,'#3A3F42'),m)[1])(Netz())}}
+    return {'Buegel':{'Stein':stromabnehmer()},'Kopf':{'Stein':wagen(9.4,True)},'Mitte':{'Stein':wagen(7.0,False)},'Balg':{'Stein':(lambda m:(quader(m,Rahmen((0,0,0),(1,0)),-1.05,1.05,-.42,.42,.35,3.2,'#3A3F42'),m)[1])(Netz())}}
 def requisiten():
     import random; r=random.Random(4); out={}
     m=Netz(); drehkoerper(m,0,0,[(.26,0),(.17,.5),(.14,2.7),(.05,3.6)],7,'#7A5B3E')

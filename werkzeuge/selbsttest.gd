@@ -21,7 +21,9 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 	perlachberg = [Vector3(118, 1.8, 66), Vector3(36, 26, 40)],
 	rathaus_ost = [Vector3(104, 1.8, -30), Vector3(50, 24, -22)],
 	koenigsplatz = [Vector3(-262, 2.2, -262), Vector3(-268, 6, -385)],
-	theater = [Vector3(-432, 2.2, 62), Vector3(-412, 11, 130)],
+	theater = [Vector3(-424, 2.2, 60), Vector3(-408, 11, 130)],
+	fahrbahn = [Vector3(-445, 4, 40), Vector3(-425, 0, 95)],
+	park = [Vector3(-296, 2.2, -283), Vector3(-312, 1.2, -304)],
 	fuggerstrasse = [Vector3(-352, 2.6, -40), Vector3(-425, 8, 90)],
 	hauptbahnhof = [Vector3(-792, 2.2, -318), Vector3(-868, 8, -362)],
 	lechviertel = [Vector3(233, 1.8, -127), Vector3(207, 3.2, -68)],
@@ -117,8 +119,10 @@ func shot(id: String) -> void:
 func _run() -> void:
 	var player: Player = main.player
 	await ticks(20)
-	if "--nur-verkehr" in OS.get_cmdline_user_args():
-		await _check_traffic()
+	if "--nur-verkehr" in OS.get_cmdline_user_args() or "--nur-strasse" in OS.get_cmdline_user_args():
+		await _check_street()
+		if "--nur-verkehr" in OS.get_cmdline_user_args():
+			await _check_traffic()
 		print("ERGEBNIS: %d Fehler" % failed)
 		get_tree().quit(failed)
 		return
@@ -211,6 +215,7 @@ func _run() -> void:
 	await _car_among_people()
 	await _people_in_traffic()
 	await _people_on_track()
+	await _check_street()
 	await _check_traffic()
 	await _check_cars()
 	print("ERGEBNIS: %s" % ("alles in Ordnung" if failed == 0 else "%d Fehler" % failed))
@@ -236,9 +241,10 @@ func _fast(factor: int) -> void:
 	Engine.physics_ticks_per_second = 60 * factor
 	Engine.max_physics_steps_per_frame = 8 * factor
 
-## Leute im Umkreis ausblenden, damit eine Prüfung nicht vom Zufall abhängt
+## Leute im Umkreis ausblenden, damit eine Prüfung nicht vom Zufall abhängt. Wer auf den Wegen unterwegs ist, taucht nach
+## einem Ortswechsel gleich wieder beim Spieler auf und verschwindet deshalb überall.
 func _hide_people(at: Vector3, room: float) -> Array:
-	var hidden := Crowd.people.filter(func(p: Passerby): return p.visible and p.position.distance_to(at) < room)
+	var hidden := Crowd.people.filter(func(p: Passerby): return not p.away and (p is Walker or p.leader is Walker or p.position.distance_to(at) < room))
 	for p: Passerby in hidden:
 		p.away = true
 	return hidden
@@ -296,7 +302,7 @@ func _people_block() -> void:
 func _car_among_people() -> void:
 	var car: Car = main.cars[0]
 	car.wake()
-	car.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Terrain.on(-58, 5, 0.3))  # Blick nach Osten
+	car.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Terrain.on(-47, 5, 0.3))  # Blick nach Osten, zwischen den Bänken hindurch
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
 	main.player.position = car.to_global(Vector3(-1.9, 0, 0))
@@ -445,6 +451,160 @@ func _blocked(at: Vector3, dir: Vector3) -> bool:
 	Input.action_release("rennen")
 	return player.position.distance_to(at) < 14.0
 
+# ---------------------------------------------------------------- Straßenraum
+
+func _check_street() -> void:
+	var data: Dictionary = (load("res://assets/stadt/strassenraum.json") as JSON).data
+	_check_marks(data)
+	_check_wires(data)
+	_check_furniture(data)
+	await _people_and_benches()
+
+func _check_furniture(data: Dictionary) -> void:
+	var props: Node = (load("res://assets/requisiten/moebel.glb") as PackedScene).instantiate()
+	var wrong := []
+	for id: String in Furniture.SIZES:
+		var box: AABB = props.get_node(id).mesh.get_aabb()
+		var size := Vector3(maxf(box.end.x, -box.position.x) * 2.0, box.end.y, maxf(box.end.z, -box.position.z) * 2.0)
+		if size.distance_to(Furniture.SIZES[id]) > 0.12:
+			wrong.append("%s misst %s" % [id, size.snappedf(0.01)])
+	props.free()
+	check("Möbel passen zu ihrer Kollision", wrong.is_empty(), ", ".join(wrong))
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var map := (load("res://assets/stadt/boden_sdf.png") as Texture2D).get_image()
+	var tables := []  # in den Straßencafés, sie haben keine Kollision
+	for part: MultiMeshInstance3D in main.city.find_children("*", "MultiMeshInstance3D", true, false):
+		if City.CAFES.any(func(cafe): return part.multimesh.mesh == main.city.props.get_node(cafe[1]).mesh):
+			for i in part.multimesh.instance_count:
+				tables.append(part.multimesh.get_instance_transform(i) * Vector3(City.TABLE.x, 0.0, City.TABLE.y))
+	var benches := 0
+	for piece: Array in data.moebel:
+		var size: Vector3 = Furniture.SIZES[piece[0]]
+		var turn := Basis(Vector3.UP, deg_to_rad(piece[3]))
+		var at := Terrain.on(piece[1], -piece[2])
+		var spot := map.get_pixelv(Vector2i((Crowd.flat(at) - City.AREA.position) * map.get_width() / City.AREA.size.x))
+		if spot.r > 0.52 or spot.a * 4.0 < 1.5:
+			wrong.append("%s auf Straße oder Gleis bei %d/%d" % [piece[0], piece[1], piece[2]])
+		for table: Vector3 in tables:
+			var to := (turn.inverse() * (table - at)).abs() - size * Vector3(piece[4], 0.0, 1.0) / 2.0
+			if Vector2(maxf(to.x, 0.0), maxf(to.z, 0.0)).length() < 1.0:
+				wrong.append("%s im Straßencafé bei %d/%d" % [piece[0], piece[1], piece[2]])
+		if "ank" in piece[0] or "ocker" in piece[0] or piece[0] == "Steinsitz":
+			benches += 1
+			var ahead := -turn.z  # davor muss Platz für die Beine sein
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + ahead * (size.z * 0.5 + 0.05) + Vector3.UP * 0.7, at + ahead * (size.z * 0.5 + 0.5) + Vector3.UP * 0.7, 1))
+			if hit:
+				wrong.append("%s ohne Platz davor bei %d/%d" % [piece[0], piece[1], piece[2]])
+	check("Bänke und andere Möbel stehen frei", benches > 400 and tables.size() == 18 and wrong.is_empty(), "%d Bänke, %d Teile, falsch: %d %s" % [benches, data.moebel.size(), wrong.size(), wrong.slice(0, 12)])
+
+## Am Königsplatz stehen die meisten Bänke. Geht jemand mitten hindurch?
+func _people_and_benches() -> void:
+	var player: Player = main.player
+	var home := player.position
+	player.position = Terrain.on(-312, 306, 0.1)
+	await ticks(30)
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var query := PhysicsPointQueryParameters3D.new()
+	query.collision_mask = Furniture.SHY
+	var seen := 0
+	var through := {}
+	_fast(4)
+	for i in 60:
+		await ticks(20)
+		for who in Crowd.people:
+			if who.visible:
+				seen += 1
+				query.position = who.global_position + Vector3.UP * 0.9
+				if space.intersect_point(query, 1):
+					through[who] = Vector2i(who.global_position.x, -who.global_position.z)
+	_fast(1)
+	check("Passanten gehen um Bänke herum", seen > 1000 and through.is_empty(), "%d Blicke, hindurch: %s" % [seen, through.values()])
+	player.position = home
+	await ticks(30)
+
+func _check_marks(data: Dictionary) -> void:
+	var on := 0
+	var all := 0
+	var stops := []
+	for line: Array in data.linien:
+		var points := _pairs(line[3])
+		if is_equal_approx(line[0], 0.25):
+			stops.append(points)
+		for i in points.size() - 1:
+			all += 1
+			on += int(Crowd.on_road(points[i].lerp(points[i + 1], 0.5)))
+	check("Markierungen liegen auf der Fahrbahn", data.linien.size() > 600 and on > all * 0.98, "%d Linien, %.1f %% der Stücke" % [data.linien.size(), 100.0 * on / all])
+	var past := []  # Spuren, die erst hinter der Haltlinie enden
+	for lane in Traffic.lanes:
+		if lane.knot != -1:
+			continue
+		var way := lane.points
+		for stop: PackedVector2Array in stops:
+			if stop[0].distance_to(way[-1]) < 12.0:
+				for i in range(maxi(0, way.size() - 5), way.size() - 1):
+					if Geometry2D.segment_intersects_segment(way[i], way[i + 1], stop[0], stop[1]) != null:
+						past.append(way[-1].round())
+	check("Autos warten vor der Haltlinie", stops.size() > 60 and past.is_empty(), "%d Haltlinien, überfahren bei %s" % [stops.size(), past])
+
+## Flache Liste Ost, Nord, Ost, Nord ... als Punkte im Spiel
+static func _pairs(flat: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(0, flat.size(), 2):
+		out.append(Vector2(flat[i], -flat[i + 1]))
+	return out
+
+func _check_wires(data: Dictionary) -> void:
+	var inner := City.AREA.grow(-6.0)  # am Rand steht eine unsichtbare Wand
+	var wires: Array = data.fahrdraht.map(Overhead._points)
+	var low := INF
+	var high := -INF
+	var length := 0.0
+	for wire: PackedVector3Array in wires:
+		for i in wire.size():
+			low = minf(low, wire[i].y - Terrain.height(wire[i].x, wire[i].z))
+			high = maxf(high, wire[i].y - Terrain.height(wire[i].x, wire[i].z))
+			length += wire[i].distance_to(wire[maxi(i - 1, 0)])
+	check("Fahrdraht hängt über den Gleisen", length > 10000.0 and low > 5.2 and high < 6.0, "%.1f km in %.2f bis %.2f m Höhe" % [length / 1000.0, low, high])
+	var space := main.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	var blocked := []
+	for line: PackedVector3Array in wires + data.spanndraht.map(Overhead._points):
+		var ends: bool = line not in wires
+		for i in line.size() - 1:
+			var a := line[i]
+			var b := line[i + 1]
+			if ends and i == 0:
+				a = a.move_toward(b, 0.6)
+			if ends and i == line.size() - 2:
+				b = b.move_toward(a, 0.6)
+			# Wände halten nur von außen auf, darum in beide Richtungen
+			var there := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+			var back := space.intersect_ray(PhysicsRayQueryParameters3D.create(b, a, 1))
+			if there and back and absf(there.normal.y) < 0.5 and there.position.distance_to(back.position) < 0.25:
+				continue  # streift nur die Stütze eines Vordachs
+			for hit in [there, back]:
+				if hit and inner.has_point(Crowd.flat(hit.position)):
+					blocked.append("%s %d/%d/%.1f" % ["Spanndraht" if ends else "Fahrdraht", hit.position.x, -hit.position.z, hit.position.y])
+	check("Drähte führen durch nichts hindurch", blocked.is_empty(), "%d Stellen: %s" % [blocked.size(), blocked.slice(0, 40)])
+	var map := (load("res://assets/stadt/boden_sdf.png") as Texture2D).get_image()
+	var wrong: Array = data.masten.filter(func(m):
+		var spot := map.get_pixelv(Vector2i((Vector2(m[0], -m[1]) - City.AREA.position) * map.get_width() / City.AREA.size.x)) if inner.has_point(Vector2(m[0], -m[1])) else Color(0, 0, 0, 1)
+		return spot.r > 0.48 or spot.a * 4.0 < 1.6)
+	check("Masten stehen neben Straße und Gleis", data.masten.size() > 100 and wrong.is_empty(), "%d Masten, falsch: %s" % [data.masten.size(), wrong.slice(0, 6)])
+	var gaps := []
+	for tram: Tram in main.trams:
+		var arm: Node3D = tram._nodes[2]
+		if not arm.visible or not City.AREA.has_point(Crowd.flat(arm.global_position)):
+			continue
+		var top := arm.to_global(Vector3(0, 5.49, -0.34))
+		var best := Vector2(INF, INF)
+		for wire: PackedVector3Array in wires:
+			for i in wire.size() - 1:
+				var q := Geometry3D.get_closest_point_to_segment(top, wire[i], wire[i + 1])
+				if q.distance_to(top) < best.length():
+					best = Vector2(Crowd.flat(q - top).length(), q.y - top.y)
+		gaps.append(best)
+	check("Stromabnehmer liegen am Fahrdraht", gaps.size() > 5 and gaps.all(func(g): return g.x < 0.6 and absf(g.y) < 0.35), "%d Bahnen, Abstand quer bis %.2f m, in der Höhe bis %.2f m" % [gaps.size(), gaps.map(func(g): return g.x).max(), gaps.map(func(g): return absf(g.y)).max()])
+
 # ---------------------------------------------------------------- Verkehr
 
 func _check_traffic() -> void:
@@ -585,7 +745,12 @@ func _car_waits_for_tram() -> void:
 				if spot.is_empty() or not City.AREA.grow(-150.0).has_point(p):
 					continue
 				var lane := Traffic.lanes[spot[0]]
-				var over := func(next: int) -> bool: return Array(Traffic.lanes[next].points).any(func(q): return q.distance_to(p) < 1.5)
+				var over := func(next: int) -> bool:  # und das ohne Umweg, damit beide gleichzeitig ankommen
+					var points := Traffic.lanes[next].points
+					for k in points.size():
+						if points[k].distance_to(p) < 1.5:
+							return lane.length - spot[1] + k * Traffic.lanes[next].step < 28.0
+					return false
 				if lane.length - spot[1] > 12.0 and lane.length - spot[1] < 30.0 and lane.length > 16.0 and Array(lane.next).any(over):
 					tram = t
 					id = spot[0]

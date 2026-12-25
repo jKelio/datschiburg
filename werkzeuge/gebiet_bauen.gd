@@ -21,7 +21,8 @@ const ROADS := {
 	living_street = [3.5, 4.5, 6.5], busway = [4.0, 7.0, 7.0], secondary_link = [5.0, 6.0, 7.0], tertiary_link = [5.0, 6.0, 7.0], service = [3.2, 3.6, 5.5],
 }
 const PATHS := ["footway", "path", "cycleway", "track", "bridleway"]
-const COBBLES := ["sett", "cobblestone", "unhewn_cobblestone", "paving_stones", "bricks", "concrete:plates"]
+const Streets := preload("res://werkzeuge/strassennetz.gd")
+const COBBLES := Streets.COBBLES
 const GREENS := {
 	landuse = ["grass", "village_green", "flowerbed", "forest", "meadow", "cemetery", "recreation_ground", "allotments", "grass;gravel"],
 	leisure = ["park", "garden", "playground", "pitch", "dog_park"], natural = ["wood", "scrub", "shrubbery", "grassland", "heath"],
@@ -49,7 +50,8 @@ class Shape:
 	var cut_a := false  # gerade abgeschnitten statt rund
 	var cut_b := false
 
-var _streets := preload("res://werkzeuge/strassennetz.gd").new()
+var _streets := Streets.new()
+var _space := preload("res://werkzeuge/strassenraum.gd").new()
 var _ways: Array[Dictionary] = []
 var _areas: Array[Dictionary] = []
 var _nodes: Array[Dictionary] = []
@@ -79,7 +81,8 @@ func _initialize() -> void:
 	_read_osm()
 	_read_houses()
 	if "--nur-strassen" in OS.get_cmdline_user_args():
-		_streets.build(_ways, _is_house)
+		_streets.build(_ways, _nodes, _is_house)
+		_space.build(_streets, _ways, _areas, _nodes, _houses, _landmarks)
 		_step("Fertig")
 		quit()
 		return
@@ -90,7 +93,8 @@ func _initialize() -> void:
 	_terrain()
 	_step("Gelände gerechnet")
 	_write_json()
-	_streets.build(_ways, _is_house)
+	_streets.build(_ways, _nodes, _is_house)
+	_space.build(_streets, _ways, _areas, _nodes, _houses, _landmarks)
 	_step("Fertig")
 	quit()
 
@@ -371,9 +375,8 @@ func _road_width(way: Dictionary) -> float:
 	var lanes := int(tags.get("lanes", "0"))
 	if lanes > 1:
 		width = maxf(width, lanes * 3.0 + 0.5)
-	for side in ["both", "left", "right"]:
-		if tags.get("parking:" + side, "no") not in ["no", "separate"]:
-			width += (4.2 if tags.get("parking:%s:orientation" % side) in ["perpendicular", "diagonal"] else 2.0) * (2.0 if side == "both" else 1.0)
+	for side in ["left", "right"]:
+		width += Streets.parking_width(tags, side) + (Streets.BIKE if Streets.bike_lane(tags, side) else 0.0)
 	var free := _corridor(way.line)
 	if free > 26.0:
 		return width
@@ -1180,6 +1183,11 @@ func _parking() -> Array:
 	for node in _nodes:
 		if node.tags.get("highway") in ["crossing", "traffic_signals", "bus_stop"]:
 			keep_free.append(node.at)
+	var middles := {}  # Feld von 8 m -> [Punkt, Straße]
+	for way in _ways:
+		if ROADS.has(way.tags.get("highway", "")) and not _hidden(way.tags):
+			for p in _along(way.line, 1.0):
+				middles.get_or_add(Vector2i((p / 8.0).floor()), []).append([p, way])
 	var spots := []
 	for way in _ways:
 		var half: float = way.get("half", 0.0)
@@ -1199,6 +1207,12 @@ func _parking() -> Array:
 					ok = ok and q.distance_to(p) > 11.0
 				for s in spots:
 					ok = ok and Vector2(s[0], -s[1]).distance_to(p) > 6.0
+				if ok:  # wo sich zwei Straßen gabeln, stünde es sonst mitten auf der anderen
+					var cell := Vector2i((p / 8.0).floor())
+					for x in range(cell.x - 1, cell.x + 2):
+						for y in range(cell.y - 1, cell.y + 2):
+							for m: Array in middles.get(Vector2i(x, y), []):
+								ok = ok and (is_same(m[1], way) or m[0].distance_to(p) > half - 1.5)
 				if ok:
 					spots.append([p.x, -p.y, roundf(rad_to_deg(atan2(-dir.x * side, -dir.y * side)))])
 	while spots.size() > CARS:

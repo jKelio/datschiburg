@@ -11,15 +11,17 @@ Unter Windows die Konsolen-Variante benutzen (`Godot_v4.8-stable_win64_console.e
 ```
 godot --headless --path . --import                  # nach dem Klonen und nach neuen Assets
 godot --path . -- --test --bilder=.bilder           # spielt sich selbst durch, Rückgabewert = Anzahl Fehler
-godot --path . -- --fotos --bilder=.bilder          # Bilder von 21 festen Standpunkten, mit Rechenzeit
+godot --path . -- --fotos --bilder=.bilder          # Bilder von 23 festen Standpunkten, mit Rechenzeit
 godot --path . -- --fotos --nur=rathausplatz,herkules --bilder=.bilder
 godot --path . -- --fotos --autos --bilder=.bilder  # alle Automodelle auf zwei Bögen
 godot --path . -- --fotos "--blick=500,1.8,-33,447,3,-28" --bilder=.bilder   # von Ost,Höhe,Nord nach Ost,Höhe,Nord, mehrere mit ;
 godot --headless --path . --script werkzeuge/gebiet_bauen.gd   # Gelände, Karten, stadt.json, strassen.json neu, danach --import
-godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen   # nur die Fahrspuren, 15 s
-godot --path . -- --test --nur-verkehr --bilder=.bilder   # nur die Prüfungen des Verkehrs
+godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen   # nur Fahrspuren, Markierungen, Oberleitung und Möbel, 23 s
+godot --path . -- --test --nur-strasse --bilder=.bilder   # nur die Prüfungen von Markierungen, Oberleitung und Möbeln, 10 s
+godot --path . -- --test --nur-verkehr --bilder=.bilder   # dieselben und die des Verkehrs
 cd werkzeuge && python wahrzeichen.py ../assets/wahrzeichen [rathaus]   # Rathaus, Perlachturm, Dom, St. Ulrich, danach --import
 cd werkzeuge && python autos.py ../assets/fahrzeuge [kombi]    # die acht Autos, danach --import
+cd werkzeuge && python moebel.py ../assets/requisiten    # die Straßenmöbel, danach --import
 blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen [augustusbrunnen]   # die drei Brunnen, danach --import
 ```
 
@@ -43,6 +45,7 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - Wahrzeichen: `wahrzeichen.py` ruft `rathaus.py`, `perlach.py` (Perlachturm, St. Peter, Stützmauer und Treppe), `ulrich.py` (beide Ulrichskirchen) und `dom.py` auf. Beim Dom kommt der Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, bei den anderen stehen die amtlichen Maße im Skript. Gemeinsame Bauteile liegen in `kirche.py`. `brunnen.py` läuft in Blender, mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt alles auf, die Brunnen nach dem Gelände, die anderen bringen ihre Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
 - Passanten: `crowd.gd` stellt sie auf (`PLACES`, `STOPS`, `WALKERS`), bewegt sie und weiß, wer oder was im Weg ist. `passerby.gd` entscheidet und weicht aus, `walker.gd` folgt den Fußwegen.
 - Verkehr: `werkzeuge/strassennetz.gd` leitet aus OpenStreetMap die Fahrspuren ab (`strassen.json`, je Zeile Tempo, Rang, Kreuzung, Anschlüsse, Punkte) und lässt weg, wo kein Auto durchpasst oder das Gelände schief liegt. `traffic.gd` setzt Autos in die Umgebung und regelt die Kreuzungen (`may_cross`), `driver.gd` ist das einzelne Auto: ein `Car`, das eingefroren auf der Spur geführt wird. Kurz bevor das Auto des Spielers es trifft, übernimmt die Physik (`crash`).
+- Straßenraum: `strassenraum.gd` läuft nach `strassennetz.gd`, leitet aus den Querschnitten die Fahrbahnmarkierungen ab und ruft `moebel.gd` (Bänke, Papierkörbe, Räder, Poller und so weiter aus `daten/osm/strassenraum.json`) und `oberleitung.gd` (Fahrdraht, Spanndrähte, Masten) auf. Alles steht in `assets/stadt/strassenraum.json`, das Format oben in `strassenraum.gd`. Im Spiel stellen es `road_marks.gd`, `overhead.gd` und `furniture.gd` dar. Die Modelle der Möbel baut `moebel.py`.
 - Autos: `autos.py` baut acht Modelle mit dem Baukasten `blech.py`, das Taxi ist die Limousine mit Dachschild. Maße, Fahrwerte, Farben und Häufigkeit stehen in `Car.MODELS`. `main.gd` parkt ein Auto nur dort, wo es nichts berührt (`_fits`).
 - Es gibt fast keine Szenendateien. Die Welt entsteht im Code, damit Änderungen als Text im Diff sichtbar sind.
 - Bezeichner in GDScript sind englisch, Kommentare deutsch. Die Python-Werkzeuge und Shader sind deutsch benannt.
@@ -62,7 +65,9 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Verkehrsautos haben kein brauchbares `linear_velocity`,** solange sie auf der Spur fahren. Tempo immer über `Car.motion()` holen. `main.cars` enthält nur geparkte Autos, `Traffic.cars` die fahrenden.
 - **Zufall im Verkehr hat einen festen Start** (`rng.seed` in `Traffic.setup`). Wer mehrere Läufe vergleichen will, muss ihn nach dem Start ändern, `seed()` allein reicht nicht.
 - **`Terrain.on` und `Terrain.height` erwarten Ost und Süd,** nicht Nord.
-- **Kollisionsebene 8 gehört den Passanten,** nur die Spielfigur stößt daran.
+- **Kollisionsebene 8 gehört den Passanten,** nur die Spielfigur stößt daran. Ebene 16 (`Furniture.SHY`) ist für sie da: unsichtbare hohe Wände um Bänke, denn sie prüfen den Weg in Brusthöhe und liefen sonst darüber.
+- **Neues Straßenmöbel:** Funktion in `moebel.py`, Maße in `Furniture.SIZES`, Regel in `moebel.gd`. Der Selbsttest vergleicht Maße und Netz. Reihenfolge beachten: Fahrspuren, dann Möbel, dann Masten, jedes weicht den vorigen aus.
+- **Vulkan spiegelt die Projektion:** `PROJECTION_MATRIX[1][1]` ist negativ. `markierung.gdshader` und `draht.gdshader` nehmen den Betrag, damit Linien und Drähte in der Ferne nicht dünner als ein Bildpunkt werden.
 - **Hauswände und Dächer halten Strahlen nur von außen auf.** Ob eine Stelle im Freien liegt, sagt `Crowd.is_outside`.
 - **Animationen:** Neue in `Figure.UPRIGHT` eintragen, alle anderen werden beim Start entfernt.
 - **Zeitraffer im Selbsttest** nur mit `_fast()`, das erhöht auch die Physiktakte. Wer mit `time_scale` allein beschleunigt, rechnet in zu großen Schritten.
@@ -79,12 +84,12 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 
 ## Stand und offene Punkte
 
-Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, rund 270 Passanten, die Platz einnehmen und ausweichen, 107 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, Tauben, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
+Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, Fahrbahnmarkierungen, Oberleitung, 551 Bänke und andere Straßenmöbel, Tauben, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
 
 1. **Fassaden:** 469 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
-2. **Verkehr:** Es fehlen Ampeln und Blinker, und in fahrende Autos kann man nicht einsteigen. Am Königsplatz wartet man bis zu 40 s. An der Halderstraße (−710, −402) und einigen Böschungen ist das Gelände auf der Fahrbahn uneben, dort fährt niemand.
-3. **Straßenraum:** Fahrbahnmarkierungen, Zebrastreifen, Bänke, Oberleitung und Züge fehlen, die Daten sind in `daten/osm` schon enthalten.
+2. **Verkehr:** Es fehlen Ampeln und Blinker, und in fahrende Autos kann man nicht einsteigen. Je Richtung nutzen die Autos nur eine Spur, aufgemalte Abbiegespuren bleiben leer. Am Königsplatz wartet man bis zu 40 s. An der Halderstraße (−710, −402) und einigen Böschungen ist das Gelände auf der Fahrbahn uneben, dort fährt niemand.
+3. **Straßenraum:** Am Bahnhof fehlen die Züge, die Gleise sind in `daten/osm/augsburg.json` enthalten. Weitere Möbel wie Pflanzkübel brauchen erst einen Eintrag in `daten/osm/strassenraum.txt` und einen neuen Abruf. Am Königsplatz stehen in Wirklichkeit moderne Lichtstelen statt der alten Laternen.
 4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`.
 5. **Danach:** Ton, Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
-Gemessen auf einer RTX 4090 bei 1600 × 900: 2,2 bis 5,9 ms je Bild, je nach Ansicht, der Verkehr kostet davon 0,4 bis 1,4 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.
+Gemessen auf einer RTX 4090 bei 1600 × 900: 1,9 bis 5,2 ms je Bild, je nach Ansicht, der Verkehr kostet davon 0,4 bis 1,4 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.
