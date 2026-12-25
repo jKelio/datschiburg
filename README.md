@@ -2,6 +2,8 @@
 
 Open-World-Spiel im Comic-Look, spielt in Augsburg. Bisher ist es ein Third-Person-Prototyp in Godot 4.8. Du läufst über den Rathausplatz, steigst ins Auto und fährst durch die ganze Innenstadt: vom Hauptbahnhof über Königsplatz und Staatstheater zum Dom, den Perlachberg hinunter ins Lechviertel, zur Fuggerei und hinauf nach St. Ulrich.
 
+Unterwegs triffst du auf rund 270 Leute, allein oder in Gruppen, auf Plätzen, an Haltestellen und auf den echten Fußwegen. Durch sie hindurchlaufen kann man nicht. Sie weichen dir, einander und Autos aus und lassen Straßenbahnen vorbei.
+
 ## Starten
 
 1. Godot 4.8 (Standardversion) von https://godotengine.org/download laden.
@@ -34,8 +36,10 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Straßen, Plätze, Gleise, Haltestellen, Bäume, Laternen, Läden, Mauern, Stege, Kanäle | aus OpenStreetMap; Breiten sind geschätzt, wo sie dort fehlen |
 | Dom | Baukörper aus dem amtlichen 3D-Modell; Türme, Portale, Pfeiler und Fenster von Hand nach freien Fotos |
 | Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
-| Rathaus, Perlachturm mit St. Peter | von Hand modelliert |
-| St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos |
+| Rathaus, St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos; die Südseite des Rathauses ist unten ergänzt, dort fehlt ein Foto |
+| Perlachturm und St. Peter am Perlach | Grundriss und Dächer nach den amtlichen Daten, Turmhöhe und Einzelheiten nach freien Fotos; der Turm trägt noch die Haube, die seit Juli 2025 zur Sanierung abgenommen ist |
+| Autos | acht frei erfundene Modelle und ein Taxi, alle fahrbar |
+| Passanten | erfunden; sie gehen auf den Fußwegen aus OpenStreetMap, zwischen Läden sind es mehr als in Wohnstraßen |
 
 ## Häuser und Gelände neu erzeugen
 
@@ -60,24 +64,26 @@ foreach ($q in "augsburg", "linien", "laeden") { curl.exe --fail -A "osm-abruf/1
 | `daten/` | bekannte Fassaden (`fassaden.json`), Abfragen für OpenStreetMap und Ablage für die amtlichen Dateien |
 | `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
 | `assets/wahrzeichen/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
-| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, Python-Skripte für die Wahrzeichen (`wahrzeichen.py`, `dom.py`, `ulrich.py`, gemeinsame Helfer in `kirche.py`, für Blender `brunnen.py` und `statuen.py`), Selbsttest |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft `rathaus.py`, `perlach.py`, `dom.py` und `ulrich.py` auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py` und `statuen.py`) und die Autos (`autos.py`, `blech.py`), Selbsttest |
 
-Wahrzeichen neu erzeugen:
+Wahrzeichen und Autos neu erzeugen, einzelne mit Namen dahinter:
 
     cd werkzeuge
     pip install numpy shapely
     python wahrzeichen.py ../assets/wahrzeichen
+    python autos.py ../assets/fahrzeuge
 
 Die drei Brunnen entstehen in Blender (gebaut mit 5.3), das dauert etwa anderthalb Minuten. Im Projektordner:
 
     blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen
 
-Danach in beiden Fällen `godot --headless --path . --import`.
+Danach immer `godot --headless --path . --import`.
 
 Selbsttest und Vergleichsbilder:
 
     godot --path . -- --test --bilder=.bilder
     godot --path . -- --fotos --bilder=.bilder
+    godot --path . -- --fotos --autos --bilder=.bilder
 
 Unter Windows dafür die Konsolen-Variante von Godot nehmen (`..._console.exe`). Hinweise für die Arbeit mit Claude Code stehen in `CLAUDE.md`.
 
@@ -92,7 +98,7 @@ Das Skelett passt zu den kostenlosen Universal Base Characters von Quaternius (h
 | Code, Shader und Werkzeuge | MIT, siehe `LICENSE` |
 | Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten, Frisuren) | MIT |
 | Kartendaten in `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
-| Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`) und der beiden Ulrichskirchen (`werkzeuge/ulrich.py`, `st_ulrich.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2, Oberflächenmodell DOM20 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
+| Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`), des Rathauses (`werkzeuge/rathaus.py`, `rathaus.glb`), des Perlachturms mit St. Peter (`werkzeuge/perlach.py`, `perlachturm.glb`) und der beiden Ulrichskirchen (`werkzeuge/ulrich.py`, `st_ulrich.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2, Oberflächenmodell DOM20 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
 | Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos aus den Denkmallisten der Wikipedia, der Dateiname auf Wikimedia Commons steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
 | Figur und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren | Universal Animation Library von Quaternius, CC0 |
 

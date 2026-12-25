@@ -21,6 +21,8 @@ func _ready() -> void:
 	add_child(figure)
 	figure.setup({skin = "eebd99", hair = "3a261b", top = "c4312b", accent = "f4f1e6", pants = "2f4468", shoes = "f3f2ee", cut = 0, style = "tolle"})
 	floor_snap_length = 0.35
+	collision_mask = 1 | Passerby.LAYER
+	platform_floor_layers = 1  # auf dem Kopf eines Passanten fährt man nicht mit
 
 func _physics_process(delta: float) -> void:
 	if not active:
@@ -44,6 +46,11 @@ func _physics_process(delta: float) -> void:
 		var hit := get_slide_collision(i)
 		if hit.get_collider() is RigidBody3D:
 			hit.get_collider().apply_central_impulse(-hit.get_normal() * 25.0)
+		elif hit.get_collider() is Passerby:
+			hit.get_collider().bumped(Vector2(target.x, target.z))
+			if hit.get_normal().y > 0.3:  # niemandem auf dem Kopf stehen
+				var off: Vector3 = (global_position - hit.get_collider().global_position) * Vector3(1, 0, 1)
+				velocity += (off.normalized() if off.length() > 0.02 else global_basis.x) * 1.5
 	var flat := Vector2(velocity.x, velocity.z).length()
 	if dir.length() > 0.1:
 		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-12.0 * delta))

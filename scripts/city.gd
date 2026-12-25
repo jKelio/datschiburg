@@ -5,7 +5,6 @@ extends Node3D
 
 const AREA := Rect2(-1000, -600, 1600, 1600)  # quadratisch, das verlangt die Kollision des Geländes
 const LANDMARKS := ["rathaus", "perlachturm", "augustusbrunnen", "merkurbrunnen", "herkulesbrunnen", "dom", "st_ulrich"]
-const CELLAR := [[Vector2(66.45, -0.3), Vector2(67.1, 12.0), 4], [Vector2(67.4, 12.0), Vector2(68.4, 32.5), 6], [Vector2(68.12, 32.5), Vector2(68.75, 44.9), 4]]  # Ostwand des Rathauses: von, bis, Fenster
 const CAFES := [[Vector2(-51, -31), "Schirm_gruen"], [Vector2(-43, 13), "Schirm_hell"]]
 const CELL := 160.0  # Bäume und Laternen sind je Feld zusammengefasst, gezeichnet werden nur sichtbare Felder
 
@@ -13,6 +12,15 @@ var data: Dictionary
 var materials := {}
 var props: Node
 var houses := 0  # Zahl der amtlichen Gebäude
+
+## Treppen und Portalstufen, die Passanten benutzen: halbe Breite, dann der Weg darüber (Ost, Höhe, Süd)
+const STEPS := [
+	[1.0, Vector3(54.9, -0.5, -17.0), Vector3(54.75, -0.51, -20.0), Vector3(54.1, -2.65, -24.98), Vector3(53.98, -2.65, -25.88), Vector3(53.2, -5.65, -31.85)],  # Perlachberg
+	[2.0, Vector3(30.2, -0.36, 23.65), Vector3(31.0, -0.08, 23.65), Vector3(32.5, -0.08, 23.65)],  # Rathaus
+	[1.9, Vector3(117.4, 7.4, 812.1), Vector3(117.4, 7.7, 812.9), Vector3(117.4, 7.7, 815.4)],  # St. Ulrich, Portal am Turm
+	[0.7, Vector3(148.0, 6.2, 771.9), Vector3(149.2, 7.1, 772.0), Vector3(150.4, 7.1, 772.0)],  # St. Ulrich, Nordportal
+	[0.7, Vector3(-98.25, 3.25, -451.7), Vector3(-98.0, 3.6, -450.7), Vector3(-97.75, 3.6, -449.7)],  # Dom, Nordportal
+]
 
 func build() -> void:
 	data = (load("res://assets/stadt/stadt.json") as JSON).data
@@ -30,6 +38,9 @@ func build() -> void:
 		_scatter("Baum%d" % kind, spots, 0.28, 3.0, 0.0, TreeMesh.build(kind, materials.Requisite, materials.Laub))
 	_scatter("Laterne", data.laternen, 0.13, 4.0)
 	Barriers.build(self)
+	for steps: Array in STEPS:
+		for i in range(1, steps.size() - 1):
+			Terrain.add_deck(steps[i], steps[i + 1], steps[0])
 	for cafe in CAFES:
 		var spots := []
 		for i in 9:
@@ -66,7 +77,7 @@ func _landmark(id: String) -> void:
 	ground.sort()
 	var level := ground[ground.size() * 2 / 3]  # eher etwas höher, damit kein Portal im Boden versinkt
 	if parts[0].position.y != 0.0:
-		level = parts[0].position.y  # Dom und St. Ulrich bringen ihre amtliche Höhe mit
+		level = parts[0].position.y  # bis auf die Brunnen bringen alle ihre Höhe mit
 	for n in parts.size():
 		var part: MeshInstance3D = parts[n]
 		var mesh := ArrayMesh.new()
@@ -74,15 +85,11 @@ func _landmark(id: String) -> void:
 			var arrays: Array = surfaces[n][i]
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for k in points.size():
-				if id == "rathaus" and Terrain.height(points[k].x, points[k].z) < level - 2.0 and arrays[Mesh.ARRAY_COLOR][k].to_html(false) == "bdb294":
-					continue  # der Sockel läuft hier als Gesims weiter, darunter liegt noch ein Geschoss
 				if points[k].y < 0.1:
 					points[k].y = minf(points[k].y, Terrain.height(points[k].x, points[k].z) - level - 0.4)
 			arrays[Mesh.ARRAY_VERTEX] = points
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			mesh.surface_set_material(i, part.mesh.surface_get_material(i))
-		if id == "rathaus":
-			_cellar(mesh, level)
 		part.mesh = mesh
 		part.position.y = level
 		paint(part)
@@ -91,31 +98,6 @@ func _landmark(id: String) -> void:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif not part.name.ends_with("_figuren"):
 			solid(part)
-
-## Ostseite des Rathauses: Der Elias-Holl-Platz liegt ein Geschoss tiefer, dort sitzt noch eine Reihe kleiner Fenster.
-func _cellar(mesh: ArrayMesh, level: float) -> void:
-	const MIDDLE := -4.3  # Höhe der Fenstermitte unter dem Rathausplatz
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for wall: Array in CELLAR:
-		var a := Vector3(wall[0].x, MIDDLE, wall[0].y)
-		var b := Vector3(wall[1].x, MIDDLE, wall[1].y)
-		var along := a.direction_to(b)
-		var out := Vector3(along.z, 0, -along.x)
-		for i: int in wall[2]:
-			var at := a.lerp(b, (i + 0.5) / wall[2])
-			if Terrain.height(at.x + out.x, at.z + out.z) - level > MIDDLE - 0.9:
-				continue
-			for pane: Array in [[0.78, 0.72, 0.05, "bdb294"], [0.56, 0.50, 0.07, "2f3f52"], [0.03, 0.50, 0.09, "bdb294"], [0.56, 0.03, 0.09, "bdb294"]]:  # Rahmen, Glas, Sprossen
-				tool.set_color(Color(pane[3]))
-				tool.set_normal(out)
-				var spot: Vector3 = at + out * pane[2]
-				var side: Vector3 = along * pane[0]
-				var up: Vector3 = Vector3.UP * pane[1]
-				for corner: Vector3 in [side + up, up - side, -side - up, side + up, -side - up, side - up]:
-					tool.add_vertex(spot + corner)
-	tool.commit(mesh)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, mesh.surface_get_material(0))
 
 ## Viele gleiche Gegenstände auf einmal zeichnen; spots = [[Ost, Nord, Größe], ...], die Größe darf fehlen
 ## Ohne eigenes Netz kommt es aus requisiten.glb.

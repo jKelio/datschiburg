@@ -5,6 +5,7 @@ extends Node3D
 
 const MODEL := preload("res://assets/fahrzeuge/tram.glb")
 const PARTS := [["Kopf", 0.0], ["Balg", 5.1], ["Mitte", 9.05], ["Balg", 12.95], ["Mitte", 16.9], ["Balg", 20.8], ["Kopf", 25.9]]
+const SIZES := {Kopf = Vector3(2.3, 3.1, 8.6), Mitte = Vector3(2.3, 3.1, 7.0), Balg = Vector3(2.0, 3.1, 1.5)}
 const LENGTH := 26.0
 const CRUISE := 8.5
 const DEPTH := -90.0  # hier warten Wagen, die gerade nicht im Spielgebiet sind
@@ -13,6 +14,7 @@ var curve := Curve3D.new()
 var obstacles: Array[Node3D] = []
 var fleet: Array[Tram] = []  # alle Bahnen, auch diese
 var offset := 0.0
+var lane := PackedVector2Array()  # Gleis vor dem Wagen (x, z), auf dem gleich diese Bahn kommt
 var _speed := 0.0
 var _wait := 0.0
 var _stops: Array[float] = []
@@ -41,12 +43,11 @@ func setup(line: Dictionary, start: float) -> void:
 		mesh.material_override = ShaderMaterial.new()
 		mesh.material_override.shader = preload("res://shaders/stein.gdshader")
 		body.add_child(mesh)
-		if part[0] != "Balg":
-			var shape := CollisionShape3D.new()
-			shape.shape = BoxShape3D.new()
-			shape.shape.size = Vector3(2.3, 3.1, 8.6 if part[0] == "Kopf" else 7.0)
-			shape.position.y = 1.85
-			body.add_child(shape)
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = SIZES[part[0]]
+		shape.position.y = 1.85
+		body.add_child(shape)
 		if part[0] == "Kopf":
 			var sign := Label3D.new()
 			var goal: String = line.ziel
@@ -109,6 +110,14 @@ func _drive(delta: float) -> void:
 
 ## Ist das Gleis auf den nächsten Metern frei?
 func _look_ahead() -> bool:
+	lane.clear()
+	if _wait < 2.0 and _nodes[0].visible and _nodes[0].global_position.distance_squared_to(Passerby.viewer) < 40000.0:
+		for i in int(6.0 + _speed * 1.75):
+			var p := _rail(offset + 2.5 + i * 2.0)
+			lane.append(Vector2(p.x, p.z))
+		for i in 6:
+			if i < lane.size() - 1 and not Crowd.near(lane[i + 1], 1.6).is_empty():
+				return false
 	var way: Array[Vector3] = []
 	for d in [6.5, 9.5, 12.5, 15.5]:
 		way.append(_rail(offset + d))
@@ -123,6 +132,30 @@ func _look_ahead() -> bool:
 			return _held > _patience
 	_held = 0.0 if _held < _patience or _held > _patience + 6.0 else _held + 0.17
 	return true
+
+## Richtung hinaus, falls die Stelle im Gleis vor dieser Bahn liegt, sonst null
+func way_out(at: Vector2) -> Vector2:
+	for i in lane.size():
+		var d := at - lane[i]
+		if d.length_squared() < 3.8:
+			var along := lane[mini(i + 1, lane.size() - 1)] - lane[maxi(i - 1, 0)]
+			var side := Vector2(-along.y, along.x).normalized()
+			return side if d.dot(side) >= 0.0 else -side
+	return Vector2.ZERO
+
+func position_of_head() -> Vector3:
+	return _nodes[0].global_position
+
+func is_coming(to: Vector3) -> bool:
+	return (_speed > 0.0 or not lane.is_empty()) and _nodes[3].global_position.distance_squared_to(to) < 50000.0
+
+## Wagenteile in der Nähe an die Liste hängen: [Knoten, halbe Größe]
+func parts_near(at: Vector2, found: Array) -> void:
+	var p := Vector3(at.x, _nodes[3].global_position.y, at.y)
+	if _nodes[3].global_position.distance_squared_to(p) < 900.0:
+		for i in _nodes.size():
+			if _nodes[i].visible and _nodes[i].global_position.distance_squared_to(p) < 200.0:
+				found.append([_nodes[i], SIZES[PARTS[i][0]] * 0.5])
 
 ## Steht ein Wagen dieser Bahn an der Stelle?
 func touches(at: Vector3, room: float) -> bool:

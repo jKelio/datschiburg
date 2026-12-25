@@ -1,76 +1,182 @@
 class_name Car
 extends VehicleBody3D
-## Fahrbares Auto. Vorne ist -Z.
+## Fahrbares Auto. Vorne ist -Z, der Nullpunkt liegt auf der Straße unter der Wagenmitte.
 
-const MODEL := preload("res://assets/fahrzeuge/auto.glb")
-const POWER := 3400.0
-const TOP_SPEED := 38.0  # m/s, etwa 135 km/h
+## Die Karosserien baut werkzeuge/autos.py. Maße in Metern, der Selbsttest vergleicht sie mit den Netzen:
+##   size    Breite ohne Spiegel, Höhe, Länge
+##   axles   Vorder- und Hinterachse, Abstand von der Wagenmitte nach vorn
+##   track   von der Wagenmitte bis zur Reifenmitte
+##   wheel   Radradius, zugleich die Bodenfreiheit des Kollisionskastens
+##   cabin   Fensterkante, dann Vorderkante, Hinterkante und Breite des Aufbaus darüber
+##   plates  Kennzeichen vorn und hinten: Abstand von der Wagenmitte nach vorn, Höhe
+##   seat    nur bei offenen Wagen: Dort sitzt die Spielfigur, während sie fährt
+## Fahrwerte:
+##   mass    Kilogramm
+##   pull    Beschleunigung aus dem Stand in m/s², sie nimmt bis zum Höchsttempo auf null ab
+##   top     Höchsttempo in km/h
+##   stop    Verzögerung beim Bremsen in m/s²
+##   turn    Lenkeinschlag im Stand und ab 110 km/h, Bogenmaß
+##   grip    Haftung vorn und hinten. Hinten weniger heißt: Das Heck kommt früher
+##   drive   Antrieb: vorn, hinten oder alle
+##   spring  Härte der Federung
+##   sway    Höhe des Schwerpunkts, je höher, desto stärker neigt sich der Wagen. Damit er nie umkippt, muss track / sway
+##           um ein Viertel größer sein als grip, das prüft der Selbsttest
+## Verteilung am Straßenrand:
+##   share   so viele von 100 geparkten Autos
+##   colors  Lackfarben, eine davon wird ausgelost
+const MODELS := {
+	kleinwagen = {scene = preload("res://assets/fahrzeuge/kleinwagen.glb"), size = Vector3(1.67, 1.50, 3.60),
+		axles = [1.13, -1.25], track = 0.7075, wheel = 0.285, cabin = [1.00, 0.62, -1.58, 1.32], plates = [Vector2(1.799, 0.54), Vector2(-1.785, 0.71)],
+		mass = 920.0, pull = 10.4, top = 122.0, stop = 8.6, turn = [0.66, 0.1], grip = [2.3, 2.3], drive = "vorn", spring = 50.0, sway = 0.24,
+		share = 24, colors = ["8fc1c8", "d9483b", "f2c230", "efece4", "4a86b8", "e07b39", "7fb069"]},
+	kompakt = {scene = preload("res://assets/fahrzeuge/kompakt.glb"), size = Vector3(1.80, 1.46, 4.28),
+		axles = [1.27, -1.36], track = 0.7675, wheel = 0.316, cabin = [0.98, 0.58, -1.80, 1.44], plates = [Vector2(2.142, 0.505), Vector2(-2.104, 0.73)],
+		mass = 1150.0, pull = 11.8, top = 137.0, stop = 8.8, turn = [0.67, 0.09], grip = [2.4, 2.4], drive = "alle", spring = 48.0, sway = 0.25,
+		share = 24, colors = ["2f6fa3", "c4312b", "e9e6dd", "3a3f47", "3f8f7a", "8d9299", "b5633a"]},
+	limousine = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
+		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
+		mass = 1580.0, pull = 12.4, top = 165.0, stop = 9.2, turn = [0.65, 0.08], grip = [2.4, 2.4], drive = "hinten", spring = 38.0, sway = 0.25,
+		share = 12, colors = ["2c3e58", "2a2c31", "a7adb3", "6b2226", "4b5a52", "e4e1d8"]},
+	kombi = {scene = preload("res://assets/fahrzeuge/kombi.glb"), size = Vector3(1.83, 1.47, 4.68),
+		axles = [1.46, -1.28], track = 0.7725, wheel = 0.322, cabin = [0.99, 0.62, -2.05, 1.46], plates = [Vector2(2.342, 0.485), Vector2(-2.311, 0.74)],
+		mass = 1450.0, pull = 11.0, top = 150.0, stop = 8.8, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "vorn", spring = 44.0, sway = 0.26,
+		share = 20, colors = ["5d6b55", "9aa1a8", "34435e", "3a3f47", "e9e6dd", "3d6f73", "7a4a3a"]},
+	suv = {scene = preload("res://assets/fahrzeuge/suv.glb"), size = Vector3(1.91, 1.67, 4.48),
+		axles = [1.35, -1.31], track = 0.7875, wheel = 0.362, cabin = [1.10, 0.55, -1.95, 1.52], plates = [Vector2(2.242, 0.515), Vector2(-2.222, 0.79)],
+		mass = 1850.0, pull = 11.2, top = 145.0, stop = 8.4, turn = [0.62, 0.075], grip = [2.1, 2.1], drive = "alle", spring = 34.0, sway = 0.30,
+		share = 11, colors = ["7a2a2a", "4b4f45", "efece4", "33363b", "3b5570", "9b8d74"]},
+	kastenwagen = {scene = preload("res://assets/fahrzeuge/kastenwagen.glb"), size = Vector3(1.99, 2.09, 5.06),
+		axles = [1.60, -1.50], track = 0.8425, wheel = 0.34, cabin = [1.15, 1.45, -2.46, 1.84], plates = [Vector2(2.532, 0.53), Vector2(-2.500, 0.75)],
+		mass = 1950.0, pull = 7.6, top = 115.0, stop = 7.4, turn = [0.65, 0.07], grip = [1.75, 1.8], drive = "vorn", spring = 34.0, sway = 0.37,
+		share = 6, colors = ["f2f2ee", "f2f2ee", "c9cdd0", "2f5f93", "5b7f4e"]},
+	cabrio = {scene = preload("res://assets/fahrzeuge/cabrio.glb"), size = Vector3(1.77, 1.26, 4.06),
+		axles = [1.23, -1.19], track = 0.7425, wheel = 0.312, cabin = [0.86, 0.45, -0.75, 1.20], plates = [Vector2(2.021, 0.50), Vector2(-2.022, 0.55)],
+		mass = 1080.0, pull = 14.2, top = 172.0, stop = 10.0, turn = [0.62, 0.09], grip = [2.7, 2.6], drive = "hinten", spring = 62.0, sway = 0.21,
+		share = 2, colors = ["c8102e", "1f4d3a", "f1eee6", "5fa3c4"], seat = Vector3(-0.33, 0.05, 0.02)},
+	oldtimer = {scene = preload("res://assets/fahrzeuge/oldtimer.glb"), size = Vector3(1.75, 1.49, 4.35),
+		axles = [1.30, -1.16], track = 0.71, wheel = 0.325, cabin = [0.96, 0.60, -1.15, 1.24], plates = [Vector2(2.165, 0.42), Vector2(-2.170, 0.46)],
+		mass = 980.0, pull = 6.8, top = 96.0, stop = 6.4, turn = [0.62, 0.1], grip = [1.6, 1.6], drive = "hinten", spring = 27.0, sway = 0.29,
+		share = 1, colors = ["7fa8a0", "8fb3c9", "7a2b33", "b9a88a"]},
+	taxi = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
+		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
+		mass = 1620.0, pull = 11.4, top = 150.0, stop = 9.0, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "hinten", spring = 36.0, sway = 0.25,
+		share = 0, colors = ["e6d2b5"]},  # Hellelfenbein. Taxis warten an festen Plätzen, siehe main.gd
+}
+const REST := 0.16  # Länge der ausgefederten Aufhängung
+static var GRAVITY: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
+var model := "kompakt"
 var driven := false
 var plate := "A UX 955"
 var color := Color("e8a020")
+var spec: Dictionary:
+	get: return MODELS[model]
+var size: Vector3:  # Breite ohne Spiegel, Höhe, Länge
+	get: return MODELS[model].size
 var _wheels: Array[VehicleWheel3D] = []
 var _calm := 0.0
+static var _materials := {}  # je Farbe eines, sonst hätte jedes der über hundert Autos eigene
 
 func _ready() -> void:
-	mass = 1150.0
+	mass = spec.mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, 0.32, 0)
+	center_of_mass = Vector3(0, spec.sway, -(spec.axles[0] + spec.axles[1]) / 2.0)  # mittig zwischen den Achsen, sonst hängt er vorn oder hinten
 	angular_damp = 1.2
 	collision_layer = 3
-	for box in [[Vector3(1.72, 0.62, 4.05), Vector3(0, 0.68, 0)], [Vector3(1.3, 0.5, 1.9), Vector3(0, 1.22, 0.45)]]:
+	for box: AABB in boxes(model):
 		var s := CollisionShape3D.new()
 		s.shape = BoxShape3D.new()
-		s.shape.size = box[0]
-		s.position = box[1]
+		s.shape.size = box.size
+		s.position = box.get_center()
 		add_child(s)
-	var model := MODEL.instantiate()
-	var body: MeshInstance3D = model.get_node("Karosserie").duplicate()
-	var paint := _material(color)
+	var parts: Node3D = spec.scene.instantiate()
+	var body: MeshInstance3D = parts.get_node("Karosserie").duplicate()
 	for i in body.mesh.get_surface_count():
 		var is_paint := body.mesh.surface_get_material(i).resource_name == "Lack"
-		body.set_surface_override_material(i, paint if is_paint else _material(Color.WHITE))
+		body.set_surface_override_material(i, _material(color if is_paint else Color.WHITE))
 	add_child(body)
-	for p in [Vector3(-0.78, 0.5, -1.28), Vector3(0.78, 0.5, -1.28), Vector3(-0.78, 0.5, 1.28), Vector3(0.78, 0.5, 1.28)]:
-		var w := VehicleWheel3D.new()
-		w.position = p
-		w.wheel_radius = 0.33
-		w.wheel_rest_length = 0.16
-		w.suspension_travel = 0.18
-		w.suspension_stiffness = 48.0
-		w.damping_compression = 0.42 * 2.0 * sqrt(48.0)
-		w.damping_relaxation = 0.55 * 2.0 * sqrt(48.0)
-		w.suspension_max_force = 12000.0
-		w.wheel_friction_slip = 3.4 if p.z < 0 else 3.1
-		w.wheel_roll_influence = 0.12
-		w.use_as_steering = p.z < 0
-		w.use_as_traction = true
-		var tyre: MeshInstance3D = model.get_node("Rad").duplicate()
-		tyre.material_override = _material(Color.WHITE)
-		w.add_child(tyre)
-		add_child(w)
-		_wheels.append(w)
-	model.free()
-	for side in [-1, 1]:
+	if parts.has_node("Scheibe"):
+		var glass: MeshInstance3D = parts.get_node("Scheibe").duplicate()
+		glass.material_override = _glass()
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(glass)
+	if model == "taxi":
+		var roof_sign: MeshInstance3D = parts.get_node("Taxischild").duplicate()
+		roof_sign.material_override = _material(Color.WHITE)
+		add_child(roof_sign)
+	for axle in 2:
+		for side in [-1, 1]:
+			_wheels.append(_wheel(axle, side, parts.get_node("Rad").duplicate()))
+	parts.free()
+	for i in 2:
 		var text := Label3D.new()
 		text.text = plate
 		text.font_size = 40
 		text.outline_size = 0
 		text.pixel_size = 0.0019
 		text.modulate = Color("16181c")
-		text.position = Vector3(0.025 * side, 0.37 if side < 0 else 0.76, -2.112 if side < 0 else 2.047)
-		text.rotation.y = PI if side < 0 else 0.0
+		text.visibility_range_end = 45.0
+		var away := -1.0 if i == 0 else 1.0
+		text.position = Vector3(0.025 * away, spec.plates[i].y, -spec.plates[i].x + 0.008 * away)
+		text.rotation.y = PI if i == 0 else 0.0
 		add_child(text)
 
-func _material(c: Color) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/stein.gdshader")
-	m.set_shader_parameter("lack", c)
+func _wheel(axle: int, side: int, tyre: MeshInstance3D) -> VehicleWheel3D:
+	var w := VehicleWheel3D.new()
+	# Im Stand gibt die Feder um Schwerkraft / (4 × Härte) nach. Dann soll die Straße genau auf Höhe null liegen.
+	w.position = Vector3(spec.track * side, spec.wheel + REST - GRAVITY / (4.0 * spec.spring), -spec.axles[axle])
+	w.wheel_radius = spec.wheel
+	w.wheel_rest_length = REST
+	w.suspension_travel = 0.18
+	w.suspension_stiffness = spec.spring
+	w.damping_compression = 0.42 * 2.0 * sqrt(spec.spring)
+	w.damping_relaxation = 0.55 * 2.0 * sqrt(spec.spring)
+	w.suspension_max_force = 10.5 * mass
+	w.wheel_friction_slip = spec.grip[axle]
+	w.wheel_roll_influence = 0.12
+	w.use_as_steering = axle == 0
+	w.use_as_traction = spec.drive != ("hinten" if axle == 0 else "vorn")
+	tyre.material_override = _material(Color.WHITE)
+	tyre.rotation.y = PI if side < 0 else 0.0  # die Felge zeigt nach außen
+	w.add_child(tyre)
+	add_child(w)
+	return w
+
+## Kollisionskästen: Unterbau und Aufbau
+static func boxes(id: String) -> Array[AABB]:
+	var s: Vector3 = MODELS[id].size
+	var low: float = MODELS[id].wheel
+	var c: Array = MODELS[id].cabin
+	return [AABB(Vector3(-s.x / 2 + 0.03, low, -s.z / 2 + 0.05), Vector3(s.x - 0.06, c[0] - low, s.z - 0.10)),
+		AABB(Vector3(-c[3] / 2, c[0], -c[1]), Vector3(c[3], s.y - 0.04 - c[0], c[1] - c[2]))]
+
+static func _material(c: Color) -> ShaderMaterial:
+	if c not in _materials:
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/stein.gdshader")
+		m.set_shader_parameter("lack", c)
+		_materials[c] = m
+	return _materials[c]
+
+func _glass() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.75, 0.87, 0.95, 0.28)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
 ## Geschwindigkeit in Fahrtrichtung (negativ = rueckwaerts)
 func forward_speed() -> float:
 	return -linear_velocity.dot(global_basis.z)
+
+## Abstand von einer Stelle bis zum Blech, von oben gesehen
+func distance_to(place: Vector3) -> float:
+	var p := to_local(place)
+	return Vector2(maxf(absf(p.x) - size.x / 2, 0.0), maxf(absf(p.z) - size.z / 2, 0.0)).length()
+
+func stands() -> bool:
+	return _wheels.all(func(w: VehicleWheel3D): return w.is_in_contact())
 
 ## Geparkte Autos schlafen, sonst rechnen über hundert Wagen ständig ihre Federung. Wach werden sie,
 ## wenn jemand einsteigt oder angefahren kommt.
@@ -79,37 +185,47 @@ func wake() -> void:
 	freeze = false
 	set_physics_process(true)
 
+## brake ist ein Kraftstoß je Rad und Takt: bei vier Rädern und 60 Takten also Masse × Verzögerung / 240
+func _slow_down(deceleration: float) -> void:
+	brake = mass * deceleration / 240.0
+
 func _physics_process(delta: float) -> void:
 	var v := forward_speed()
 	if not driven:
 		engine_force = 0.0
-		brake = 40.0
+		_slow_down(8.4)
 		_calm = _calm + delta if linear_velocity.length() < 0.35 else 0.0  # die Federung zittert immer ein wenig
 		if _calm > 1.0:
 			freeze = true
 			set_physics_process(false)
 		return
 	var gas := Input.get_axis("zurueck", "vor")
-	var steer_max := lerpf(0.62, 0.10, clampf(absf(v) / 30.0, 0.0, 1.0))
+	var steer_max := lerpf(spec.turn[0], spec.turn[1], clampf(absf(v) / 30.0, 0.0, 1.0))
 	steering = move_toward(steering, Input.get_axis("rechts", "links") * steer_max, 2.6 * delta)
 	brake = 0.0
 	engine_force = 0.0
+	var power: float = mass * spec.pull / (4.0 if spec.drive == "alle" else 2.0)  # je angetriebenem Rad
 	if gas > 0.0 and v < -0.8 or gas < 0.0 and v > 0.8:
-		brake = 42.0
+		_slow_down(spec.stop)
 	elif gas > 0.0:
-		engine_force = -POWER * gas * (1.0 - clampf(v / TOP_SPEED, 0.0, 1.0))
+		engine_force = -power * gas * (1.0 - clampf(v * 3.6 / spec.top, 0.0, 1.0))
 	elif gas < 0.0:
-		engine_force = POWER * 0.55 * -gas * (1.0 - clampf(-v / 9.0, 0.0, 1.0))
+		engine_force = power * 0.55 * -gas * (1.0 - clampf(-v / 9.0, 0.0, 1.0))
 	else:
-		brake = 3.0
+		_slow_down(0.6)
 	var hand := Input.is_action_pressed("springen")
 	for w in _wheels:
 		if not w.use_as_steering:
-			w.wheel_friction_slip = 1.25 if hand else 3.1
+			w.wheel_friction_slip = 1.25 if hand else spec.grip[1]
 	if hand:
-		brake = 22.0
+		_slow_down(4.6)
 	if global_basis.y.y < 0.25 and linear_velocity.length() < 1.5 or Input.is_action_just_pressed("aufrichten"):
-		var fwd := -global_basis.z
-		global_transform = Transform3D(Basis(Vector3.UP, atan2(-fwd.x, -fwd.z)), global_position + Vector3.UP * 0.6)
-		linear_velocity = Vector3.ZERO
-		angular_velocity = Vector3.ZERO
+		_stand_up()
+
+## Umgekippt? Auf die Räder stellen, knapp über dem Boden
+func _stand_up() -> void:
+	var fwd := -global_basis.z
+	var middle := to_global(Vector3.UP * size.y / 2.0)
+	global_transform = Transform3D(Basis(Vector3.UP, atan2(-fwd.x, -fwd.z)), middle + Vector3.UP * (0.35 - size.y / 2.0))
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO

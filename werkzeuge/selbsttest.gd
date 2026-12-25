@@ -2,6 +2,7 @@ extends Node
 ## Spielt sich selbst durch und meldet das Ergebnis: godot --path . -- --test
 ## Vergleichsbilder von festen Standpunkten: godot --path . -- --fotos
 ## Bilder von anderen Stellen: --fotos --blick=Ost,Höhe,Nord,Ost,Höhe,Nord (Kamera, dann Ziel, mehrere mit ; trennen)
+## Alle Automodelle auf zwei Bögen: --fotos --autos
 ## Bilder landen in user://test (oder im Ordner hinter --bilder=).
 
 const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), beide Höhen ab dem Boden unter der Kamera
@@ -59,6 +60,10 @@ func _photos() -> void:
 	var rig: CameraRig = main.camera_rig
 	rig.set_physics_process(false)
 	rig.camera.reparent(main)
+	if "--autos" in OS.get_cmdline_user_args():
+		await _car_sheets(rig.camera)
+		get_tree().quit()
+		return
 	for id: String in views:
 		if only != "" and id not in only.split(","):
 			continue
@@ -118,6 +123,7 @@ func _run() -> void:
 	check("Quellen genannt", sources.is_visible_in_tree() and "OpenStreetMap" in sources.text and "Vermessungsverwaltung" in sources.text)
 	check("Ortsnamen", main.hud.place_at(Vector2(-265, 385)) == "Königsplatz" and main.hud.place_at(Vector2(-20, 14)) == "Rathausplatz", main.hud.place_at(Vector2(-265, 385)))
 	await shot("1_start")
+	var hidden := _hide_people(player.position, 30.0)
 	var from := player.position
 	Input.action_press("vor")
 	await ticks(60)
@@ -134,6 +140,7 @@ func _run() -> void:
 	await ticks(10)
 	check("Springen", _above_ground(player) > 0.5, "%.2f m" % _above_ground(player))
 	await ticks(60)
+	_show_people(hidden)
 	var car: Car = main.cars[0]
 	player.position = car.to_global(Vector3(-1.9, 0, 0))
 	player.position = Terrain.on(player.position.x, player.position.z, 0.05)
@@ -157,8 +164,11 @@ func _run() -> void:
 	await ticks(20)
 	check("Aussteigen", main.car == null and player.visible and player.is_on_floor(), "Abstand %.1f m" % player.global_position.distance_to(car.global_position))
 	check("Haus haelt auf", await _blocked(Terrain.on(20, 25, 0.1), Vector3(1, 0, 0)))
+	check("Perlachturm haelt auf", await _blocked(Terrain.on(20, -25, 0.1), Vector3(1, 0, 0)))
 	check("Perlachberg liegt unter dem Rathausplatz", Terrain.height(105, -64) < Terrain.height(-20, 14) - 7.0, "%.1f m" % Terrain.height(105, -64))
 	player.position = Terrain.on(84, -64.5, 0.1)
+	await ticks(2)
+	hidden = _hide_people(player.position, 60.0)
 	from = player.position
 	main.camera_rig.yaw = atan2(34, -8.5)  # die Straße macht einen leichten Bogen
 	Input.action_press("vor")
@@ -167,7 +177,16 @@ func _run() -> void:
 	Input.action_release("vor")
 	Input.action_release("rennen")
 	check("Den Perlachberg hinauf", player.position.y > from.y + 1.5 and absf(_above_ground(player)) < 0.4, "%.1f m höher" % (player.position.y - from.y))
+	_show_people(hidden)
 	await shot("4_perlachberg")
+	player.position = Terrain.on(53.1, -33.5, 0.1)
+	from = player.position
+	main.camera_rig.yaw = atan2(-1.55, -11.85)  # genau in Laufrichtung der Treppe
+	Input.action_press("vor")
+	await ticks(260)
+	Input.action_release("vor")
+	check("Die Treppe am Perlachberg hinauf", player.position.y > from.y + 4.5, "%.1f m höher" % (player.position.y - from.y))
+	check("Passanten gehen auf den Stufen", _steps_fit().is_empty(), ", ".join(_steps_fit()))
 	player.position = Terrain.on(-265, 372, 0.1)
 	await ticks(30)
 	check("Königsplatz ist begehbar", player.is_on_floor() and absf(_above_ground(player)) < 0.15, "%.2f m" % _above_ground(player))
@@ -183,8 +202,227 @@ func _run() -> void:
 	await ticks(180)
 	var rolled: int = range(moving.size()).filter(func(i): return absf(main.trams[i].offset - moving[i]) > 1.0).size()
 	check("Straßenbahnen fahren", rolled > moving.size() / 2, "%d von %d" % [rolled, moving.size()])
+	await _people_block()
+	await _car_among_people()
+	await _people_in_traffic()
+	await _people_on_track()
+	await _check_cars()
 	print("ERGEBNIS: %s" % ("alles in Ordnung" if failed == 0 else "%d Fehler" % failed))
 	get_tree().quit(failed)
+
+## Passen die Höhen in City.STEPS noch zu den Modellen der Wahrzeichen? Sonst versinken oder schweben die Leute dort.
+func _steps_fit() -> Array[String]:
+	var wrong: Array[String] = []
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for steps: Array in City.STEPS:
+		for i in range(1, steps.size() - 1):
+			for k in 9:
+				var p: Vector3 = steps[i].lerp(steps[i + 1], (k + 0.5) / 9.0)
+				p.y = Terrain.walk(p.x, p.z).y
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 1.5, 1))
+				if hit.is_empty() or absf(hit.position.y - p.y) > 0.3:
+					wrong.append("%.1f, %.1f: %.2f m daneben" % [p.x, -p.z, hit.position.y - p.y if hit else INF])
+	return wrong
+
+## Zeitraffer: Die Schritte bleiben gleich klein, es laufen nur mehr davon in jeder Sekunde
+func _fast(factor: int) -> void:
+	Engine.time_scale = factor
+	Engine.physics_ticks_per_second = 60 * factor
+	Engine.max_physics_steps_per_frame = 8 * factor
+
+## Leute im Umkreis ausblenden, damit eine Prüfung nicht vom Zufall abhängt
+func _hide_people(at: Vector3, room: float) -> Array:
+	var hidden := Crowd.people.filter(func(p: Passerby): return p.visible and p.position.distance_to(at) < room)
+	for p: Passerby in hidden:
+		p.away = true
+	return hidden
+
+func _show_people(hidden: Array) -> void:
+	for p: Passerby in hidden:
+		p.away = false
+
+## Die Spielfigur prallt an Leuten ab, und niemand schiebt sie weg
+func _people_block() -> void:
+	var player: Player = main.player
+	var at := Terrain.on(-30, 38, 0.1)  # freie Fläche auf dem Rathausplatz
+	player.position = at
+	await ticks(2)
+	var hidden := _hide_people(at, 45.0)
+	var who: Passerby = Crowd.people[0]
+	who.away = false
+	main.camera_rig.yaw = -PI / 2  # Blick nach Osten
+	who.stand(Vector2(at.x + 4.0, at.z), Vector2.LEFT)
+	who.wait(60.0)
+	await ticks(5)
+	Input.action_press("vor")
+	var gap := INF
+	for i in 75:
+		await ticks(1)
+		gap = minf(gap, Crowd.flat(player.position).distance_to(who.here))
+	check("Stehender Passant hält auf", gap > 0.55, "engster Abstand %.2f m" % gap)
+	Input.action_press("rennen")
+	player.position = Terrain.on(at.x, at.z, 0.1)
+	who.stand(Vector2(at.x + 8.0, at.z), Vector2.LEFT)
+	who.head_for(Vector2(at.x - 8.0, at.z))
+	gap = INF
+	for i in 75:
+		await ticks(1)
+		gap = minf(gap, Crowd.flat(player.position).distance_to(who.here))
+	Input.action_release("vor")
+	Input.action_release("rennen")
+	check("Gehender Passant hält auf", gap > 0.55, "engster Abstand %.2f m" % gap)
+	_fast(8)
+	await ticks(60)
+	player.position = Terrain.on(at.x, at.z, 0.1)
+	await ticks(30)
+	var from := player.position
+	who.stand(Vector2(at.x + 5.0, at.z), Vector2.LEFT)
+	who.head_for(Vector2(at.x - 5.0, at.z))
+	await ticks(600)
+	_fast(1)
+	check("Passant geht um die Spielfigur herum", who.here.x < at.x - 2.0 and player.position.distance_to(from) < 0.02, "Spielfigur %.3f m verschoben, Passant %.1f m weiter" % [player.position.distance_to(from), at.x + 5.0 - who.here.x])
+	player.position = who.position + Vector3(0.05, 2.2, 0.0)
+	await ticks(90)
+	check("Niemand steht jemandem auf dem Kopf", player.is_on_floor() and _above_ground(player) < 0.2, "%.2f m" % _above_ground(player))
+	_show_people(hidden)
+
+## Ein Auto fährt mitten durch eine Gruppe: Alle weichen aus, das Auto bleibt nicht hängen
+func _car_among_people() -> void:
+	var car: Car = main.cars[0]
+	car.wake()
+	car.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Terrain.on(-58, 5, 0.3))  # Blick nach Osten
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	main.player.position = car.to_global(Vector3(-1.9, 0, 0))
+	await ticks(40)
+	main.toggle_car()
+	var hidden := _hide_people(car.global_position, 90.0)
+	var group: Array = Crowd.people.slice(0, 7)
+	var from := car.global_position
+	for i in group.size():
+		group[i].away = false
+		group[i].stand(Vector2(from.x + 14.0 + i * 1.3, from.z + (i % 3 - 1) * 0.8), Vector2.LEFT)
+		group[i].wait(30.0)
+	Input.action_press("vor")
+	var inside := 0
+	var top := 0.0
+	for i in 140:
+		await ticks(1)
+		top = maxf(top, car.forward_speed())
+		for p: Passerby in group:
+			var to := car.global_transform.affine_inverse() * Vector3(p.here.x, car.global_position.y + 0.4, p.here.y)
+			var half := car.size * 0.5
+			if absf(to.x) < half.x and absf(to.z) < half.z:
+				inside += 1
+	Input.action_release("vor")
+	Input.action_press("zurueck")
+	await ticks(50)
+	Input.action_release("zurueck")
+	var way := from.distance_to(car.global_position)
+	check("Auto fährt durch eine Gruppe", way > 26.0 and inside == 0 and car.global_basis.y.y > 0.95, "%.0f m weit, bis %.0f km/h, %d-mal jemand im Auto" % [way, top * 3.6, inside])
+	car.linear_velocity = Vector3.ZERO
+	for i in 6:  # ringsum stehen Leute
+		var spot := car.to_global([Vector3(-1.65, 0, 0.1), Vector3(1.65, 0, 0.1), Vector3(0, 0, 3.0), Vector3(0, 0, -3.0), Vector3(-1.65, 0, 1.0), Vector3(1.65, 0, 1.0)][i])
+		group[i].stand(Crowd.flat(spot), Vector2.LEFT)
+		group[i].wait(30.0)
+	await ticks(3)
+	main.toggle_car()
+	await ticks(30)
+	var gap: float = group.slice(0, 6).map(func(p): return p.here.distance_to(Crowd.flat(main.player.position))).min()
+	check("Aussteigen im Gedränge", main.car == null and _above_ground(main.player) < 0.3 and gap > 0.5, "%.2f m über dem Boden, nächster %.2f m entfernt" % [_above_ground(main.player), gap])
+	_show_people(hidden)
+
+## Zeitraffer auf dem Moritzplatz, wo sich zwei Gleise und viele Leute kreuzen
+func _people_in_traffic() -> void:
+	main.player.position = Terrain.on(20, 202, 0.1)
+	main.camera_rig.yaw = -0.97  # Blick zum Merkurbrunnen
+	await ticks(10)
+	_fast(8)
+	var near: Array = main.trams.filter(func(t: Tram): return t.position_of_head().distance_to(main.player.position) < 260.0)
+	var before: Array = near.map(func(t: Tram): return t.offset)
+	var close := 0
+	var tight := INF
+	var hits := {}
+	var stuck := {}
+	var seen := 0
+	var rounds := 0
+	for i in 40 * 10:  # vierzig Sekunden, zehnmal je Sekunde nachgesehen
+		await ticks(6)
+		rounds += 1
+		for p in Crowd.people:
+			if not p.visible:
+				continue
+			seen += 1
+			for o in Crowd.near(p.here, 0.5, p):
+				close += 1
+				if p.is_seen():
+					tight = minf(tight, p.here.distance_to(o.here))
+			for v: Array in Crowd.vehicles(p.here):
+				var to: Vector3 = v[0].global_transform.affine_inverse() * Vector3(p.here.x, v[0].global_position.y + 0.4, p.here.y)
+				if absf(to.x) < v[1].x and absf(to.z) < v[1].z:
+					hits["Auto" if v[0] is Car else "Bahn"] = true
+			if Crowd.fountain(p.here, -0.2) or Crowd.is_wet(p.here) and Crowd.fountain(p.here, 2.0):
+				hits["Brunnen"] = true
+			if p.leader == null and p.is_walking():
+				if p.number not in stuck or stuck[p.number][0].distance_to(p.here) > 0.6:
+					stuck[p.number] = [p.here, i, stuck.get(p.number, [0, 0, 0])[2]]
+				stuck[p.number][2] = maxi(stuck[p.number][2], i - stuck[p.number][1])
+			else:
+				stuck.erase(p.number)
+	_fast(1)
+	var longest: int = stuck.values().reduce(func(a, v): return maxi(a, v[2]), 0)
+	var rolled: Array = range(near.size()).map(func(i): return near[i].offset - before[i])
+	check("Viele Leute unterwegs", seen / rounds > 60, "im Mittel %d zu sehen" % (seen / rounds))
+	check("Niemand läuft durch andere hindurch", tight > 0.3 and close < seen * 0.01, "engster Abstand %.2f m, enger als 0,5 m in %.1f %% der Zeit" % [minf(tight, 0.5), 100.0 * close / seen])
+	check("Niemand steckt in Autos, Bahnen oder Brunnen", hits.is_empty(), ", ".join(hits.keys()))
+	check("Niemand bleibt hängen", longest < 150, "höchstens %.0f s auf der Stelle" % (longest / 10.0))
+	check("Bahnen kommen durch die Leute", near.size() > 1 and rolled.all(func(d): return d > 40.0 or d < 0.0), ", ".join(rolled.map(func(d): return "%.0f m" % d)))
+	await shot("6_moritzplatz")
+
+## Eine Bahn kommt: Wer im Gleis steht, geht hinaus. Wer knapp vor ihr hinüber will, wartet. Beide Male fährt sie weiter.
+func _people_on_track() -> void:
+	var at := Terrain.on(15, 100)  # gerade Strecke nördlich vom Moritzplatz
+	var tram: Tram = main.trams[0]
+	var s := tram.curve.get_closest_offset(Vector3(at.x, 0, at.z))
+	var ahead := tram.curve.sample_baked(s + 1.0) - tram.curve.sample_baked(s - 1.0)
+	var along := Crowd.flat(ahead).normalized()
+	var side := Vector2(-along.y, along.x)
+	main.player.position = Terrain.on(at.x - side.x * 7.0, at.z - side.y * 7.0, 0.1)
+	await ticks(5)
+	var hidden := _hide_people(at, 90.0)
+	var group: Array = Crowd.people.filter(func(p): return p is not Walker and p.leader == null and p.mates.is_empty()).slice(0, 6)
+	_fast(8)
+	for crossing: bool in [false, true]:
+		for t: Tram in main.trams:  # die anderen Bahnen fahren so lange woanders
+			if t != tram and t.position_of_head().distance_to(at) < 160.0:
+				t.offset = fposmod(t.offset + 500.0, t.curve.get_baked_length())
+		tram.offset = s - 36.0
+		tram._speed = 8.0
+		tram._wait = 0.0
+		for i in group.size():
+			var row := Crowd.flat(at) + along * (i - 2.5) * 1.1
+			group[i].away = false
+			group[i].stand(row + side * (3.2 if crossing else (i % 3 - 1) * 0.7), -side)
+			group[i].wait(60.0)
+		var inside := 0
+		var sent := not crossing
+		for i in (960 if crossing else 660):
+			await ticks(1)
+			if not sent and tram.offset > s - 12.0:
+				sent = true
+				for p: Passerby in group:
+					p.head_for(p.here - side * 6.4)
+			for p: Passerby in group:
+				var parts := []
+				tram.parts_near(p.here, parts)
+				inside += int(parts.any(func(v: Array) -> bool:
+					var to: Vector3 = v[0].global_transform.affine_inverse() * Vector3(p.here.x, v[0].global_position.y + 0.4, p.here.y)
+					return absf(to.x) < v[1].x and absf(to.z) < v[1].z))
+		var over := group.filter(func(p): return (p.here - Crowd.flat(at)).dot(side) < -1.2).size()
+		var good := inside == 0 and tram.offset > s + 20.0 and (not crossing or over >= 5)
+		check("Leute warten vor der Bahn" if crossing else "Leute verlassen das Gleis", good, "Bahn %.0f m weiter, %d-mal jemand in der Bahn%s" % [tram.offset - s + 36.0, inside, ", danach %d von 6 drüben" % over if crossing else ""])
+	_fast(1)
+	_show_people(hidden)
 
 func _above_ground(who: Node3D) -> float:
 	return who.position.y - Terrain.height(who.position.x, who.position.z)
@@ -200,3 +438,181 @@ func _blocked(at: Vector3, dir: Vector3) -> bool:
 	Input.action_release("vor")
 	Input.action_release("rennen")
 	return player.position.distance_to(at) < 14.0
+
+# ---------------------------------------------------------------- Autos
+
+func _check_cars() -> void:
+	_check_car_table()
+	await _check_parking()
+	_fast(6)
+	await _check_driving()
+	await _check_boarding()
+	_fast(1)
+
+## Passen die Maße in Car.MODELS zu den Netzen, und liegt der Schwerpunkt tief genug, dass kein Wagen umkippt?
+func _check_car_table() -> void:
+	var wrong: Array[String] = []
+	for id: String in Car.MODELS:
+		var m: Dictionary = Car.MODELS[id]
+		var parts: Node3D = m.scene.instantiate()
+		var body: AABB = parts.get_node("Karosserie").get_aabb()
+		if parts.has_node("Scheibe"):
+			body = body.merge(parts.get_node("Scheibe").get_aabb())
+		var tyre: AABB = parts.get_node("Rad").get_aabb()
+		parts.free()
+		if absf(body.size.z - m.size.z) > 0.03 or absf(body.end.y - m.size.y) > 0.03 or body.size.x < m.size.x - 0.03 or absf(tyre.size.y / 2.0 - m.wheel) > 0.01:
+			wrong.append("%s misst %.2v, Rad %.3f" % [id, Vector3(body.size.x, body.end.y, body.size.z), tyre.size.y / 2.0])
+		if m.track / m.sway < 1.24 * maxf(m.grip[0], m.grip[1]):
+			wrong.append("%s kann kippen" % id)
+	check("Automodelle passen zur Tabelle", wrong.is_empty(), ", ".join(wrong) if wrong else "%d Modelle" % Car.MODELS.size())
+
+func _check_parking() -> void:
+	var kinds := {}
+	var touching: Array[String] = []
+	await ticks(1)  # der Raum lässt sich nur im Physiktakt abfragen
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for c: Car in main.cars:
+		kinds[c.model] = kinds.get(c.model, 0) + 1
+		for box: AABB in Car.boxes(c.model):
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = BoxShape3D.new()
+			query.shape.size = box.size
+			query.transform = c.global_transform * Transform3D(Basis(), box.get_center())
+			query.exclude = [c.get_rid()]
+			for hit in space.intersect_shape(query):
+				if hit.collider is Car or hit.collider is StaticBody3D and hit.collider is not AnimatableBody3D:  # Bahnen fahren weiter
+					touching.append("%s bei %.0f, %.0f" % [c.model, c.position.x, -c.position.z])
+		if _walled_in(c.position):
+			touching.append("%s im Haus bei %.0f, %.0f" % [c.model, c.position.x, -c.position.z])
+	check("Verschiedene Autos geparkt", kinds.size() >= 5, "%d Autos: %s" % [main.cars.size(), str(kinds).trim_prefix("{ ").trim_suffix(" }").replace("\"", "")])
+	check("Geparkte Autos stehen frei", touching.is_empty(), ", ".join(touching))
+
+## Alle Modelle nebeneinander auf einer Platte hoch über der Stadt: stehen, anfahren, lenken, bremsen, aufrichten
+func _check_driving() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(900, 2, 900)
+	ground.add_child(shape)
+	ground.position.y = 299.0
+	main.add_child(ground)
+	var row: Array[Car] = []
+	for id: String in Car.MODELS:
+		var c := Car.new()
+		c.model = id
+		c.position = Vector3(row.size() * 45.0 - 180.0, 300.05, 200)
+		main.add_child(c)
+		row.append(c)
+	var names := func(bad: Array) -> String: return ", ".join(bad.map(func(c: Car): return c.model))
+	await ticks(110)
+	var bad := row.filter(func(c: Car): return not c.stands() or c.global_basis.y.y < 0.9995 or absf(c.position.y - 300.0) > 0.08 or not c.freeze)
+	check("Jedes Auto steht ruhig auf vier Rädern", bad.is_empty(), names.call(bad))
+	main.player.set_physics_process(false)  # sonst läuft die Figur mit denselben Tasten los
+	for c in row:
+		c.driven = true
+		c.wake()
+	Input.action_press("vor")
+	await ticks(150)
+	var speeds := row.map(func(c: Car): return c.forward_speed() * 3.6)
+	check("Jedes Auto fährt an", speeds.min() > 30.0, "nach 2,5 s %.0f bis %.0f km/h" % [speeds.min(), speeds.max()])
+	var turned := []
+	var upright := 1.0
+	for key in ["links", "rechts"]:
+		var before := row.map(func(c: Car): return c.global_rotation.y)
+		Input.action_press(key)
+		for i in 60:
+			await ticks(1)
+			for c in row:
+				upright = minf(upright, c.global_basis.y.y)
+		Input.action_release(key)
+		for i in row.size():
+			turned.append(wrapf(row[i].global_rotation.y - before[i], -PI, PI) * (1.0 if key == "links" else -1.0))
+	check("Jedes Auto lenkt", turned.min() > 0.25, "in einer Sekunde %.0f bis %.0f°" % [rad_to_deg(turned.min()), rad_to_deg(turned.max())])
+	Input.action_release("vor")
+	Input.action_press("zurueck")
+	var stopped := {}  # nach so vielen Takten
+	for i in 240:
+		await ticks(1)
+		for c in row:
+			upright = minf(upright, c.global_basis.y.y)
+			if c not in stopped and c.forward_speed() < 0.8:
+				stopped[c] = i + 1
+		if stopped.size() == row.size():
+			break
+	Input.action_release("zurueck")
+	bad = row.filter(func(c: Car): return c not in stopped)
+	check("Jedes Auto bremst", bad.is_empty(), names.call(bad) if bad else "steht nach %.1f bis %.1f s" % [stopped.values().min() / 60.0, stopped.values().max() / 60.0])
+	check("Kein Auto kippt um", upright > 0.97, "größte Neigung %.0f°" % rad_to_deg(acos(upright)))
+	for c in row:
+		c.linear_velocity = Vector3.ZERO
+		c.angular_velocity = Vector3.ZERO
+		c.global_transform = Transform3D(Basis(Vector3.BACK, PI), c.position + Vector3.UP * (c.size.y + 0.2))
+	await ticks(150)
+	bad = row.filter(func(c: Car): return not c.stands() or c.global_basis.y.y < 0.99)
+	check("Jedes Auto richtet sich wieder auf", bad.is_empty(), names.call(bad))
+	main.player.set_physics_process(true)
+	for c in row:
+		c.free()
+	ground.free()
+
+## Bei jedem Modell einsteigen und wieder aussteigen, danach die Ausstiege aller geparkten Autos prüfen
+func _check_boarding() -> void:
+	var player: Player = main.player
+	var bad: Array[String] = []
+	for id: String in Car.MODELS:
+		var c: Car = main.cars.filter(func(x: Car): return x.model == id)[-1]
+		var door := c.to_global(Vector3(-c.size.x / 2 - 0.8, 0, 0))
+		player.position = Terrain.on(door.x, door.z, 0.05)
+		await ticks(8)
+		var hidden := _hide_people(player.position, 12.0)  # wer an der Tür steht, gehört nicht zu dieser Prüfung
+		main.toggle_car()
+		var inside: bool = main.car == c and not player.visible and player.figure.is_visible_in_tree() == c.spec.has("seat")
+		await ticks(20)
+		main.toggle_car()
+		await ticks(20)
+		if not inside or main.car or not player.visible or not player.is_on_floor() or not player.figure.is_visible_in_tree() or player.figure.global_position.distance_to(player.global_position) > 0.01 or c.distance_to(player.position) > 1.8 or _walled_in(player.position):
+			bad.append(id)
+		_show_people(hidden)
+	check("Bei jedem Modell ein- und aussteigen", bad.is_empty(), ", ".join(bad))
+	bad.clear()
+	for c: Car in main.cars:
+		main.car = c
+		var p: Vector3 = main._exit_spot()
+		main.car = null
+		if p.y > c.position.y + 1.0 or _walled_in(p):
+			bad.append("%s bei %.0f, %.0f" % [c.model, c.position.x, -c.position.z])
+	check("Neben jedem geparkten Auto ist Platz", bad.is_empty(), ", ".join(bad))
+
+## Liegt über dieser Stelle ein Dach? Dann steckt sie in einem Haus.
+func _walled_in(place: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(place + Vector3.UP * 60.0, place + Vector3.UP * 2.5, 1)
+	return not main.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+## Alle Automodelle auf dem Rathausplatz von vorn, von der Seite und von hinten, fünf auf einem Bogen: --fotos --autos
+func _car_sheets(camera: Camera3D) -> void:
+	main.crowd.hide()
+	main.player.hide()
+	await ticks(100)  # bis die Autos stehen
+	camera.fov = 34.0
+	camera.global_position = Terrain.on(-44.5, 12.5, 1.75)
+	var place := Terrain.on(-37, 11)
+	camera.look_at(place + Vector3.UP * 0.72)
+	var sheet: Image
+	var id := 0
+	for model: String in Car.MODELS:
+		if id % 5 == 0:
+			sheet = Image.create(1920, 360 * mini(5, Car.MODELS.size() - id), false, Image.FORMAT_RGB8)
+		var c: Car = main.cars.filter(func(x: Car): return x.model == model)[0]
+		for view in 3:
+			c.global_transform = Transform3D(Basis(Vector3.UP, PI / 2 + [0.62, -PI / 2, PI - 0.62][view]), place)
+			for i in 3:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var image := get_viewport().get_texture().get_image()
+			image.convert(Image.FORMAT_RGB8)
+			image.resize(640, 360, Image.INTERPOLATE_LANCZOS)
+			sheet.blit_rect(image, Rect2i(0, 0, 640, 360), Vector2i(view * 640, id % 5 * 360))
+		c.global_position += Vector3.UP * 500.0
+		id += 1
+		if id % 5 == 0 or id == Car.MODELS.size():
+			sheet.save_png("%s/autos_%d.png" % [folder, ceili(id / 5.0)])

@@ -13,9 +13,11 @@ godot --headless --path . --import                  # nach dem Klonen und nach n
 godot --path . -- --test --bilder=.bilder           # spielt sich selbst durch, Rückgabewert = Anzahl Fehler
 godot --path . -- --fotos --bilder=.bilder          # Bilder von 21 festen Standpunkten, mit Rechenzeit
 godot --path . -- --fotos --nur=rathausplatz,herkules --bilder=.bilder
+godot --path . -- --fotos --autos --bilder=.bilder  # alle Automodelle auf zwei Bögen
 godot --path . -- --fotos "--blick=500,1.8,-33,447,3,-28" --bilder=.bilder   # von Ost,Höhe,Nord nach Ost,Höhe,Nord, mehrere mit ;
 godot --headless --path . --script werkzeuge/gebiet_bauen.gd   # Gelände, Karten, stadt.json neu, danach --import
-cd werkzeuge && python wahrzeichen.py ../assets/wahrzeichen    # Rathaus, Perlachturm, Dom, St. Ulrich, danach --import
+cd werkzeuge && python wahrzeichen.py ../assets/wahrzeichen [rathaus]   # Rathaus, Perlachturm, Dom, St. Ulrich, danach --import
+cd werkzeuge && python autos.py ../assets/fahrzeuge [kombi]    # die acht Autos, danach --import
 blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen [augustusbrunnen]   # die drei Brunnen, danach --import
 ```
 
@@ -31,18 +33,20 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 
 ## Aufbau
 
-- `scripts/main.gd` steuert den Ablauf, `city.gd` baut die Welt, `car.gd` / `player.gd` / `camera_rig.gd` die Steuerung, `tram.gd`, `passerby.gd`, `walker.gd` und `pigeons.gd` das Leben in der Stadt, `hud.gd` Minikarte und Ortsnamen.
-- `terrain.gd` liefert Bodennetz, Kollision und die Höhe an jeder Stelle: `Terrain.height` für den Boden, `Terrain.walk` für Fußgänger, die auch über Stege gehen. Alles, was auf dem Boden steht, holt sich seine Höhe dort.
+- `scripts/main.gd` steuert den Ablauf, `city.gd` baut die Welt, `car.gd` / `player.gd` / `camera_rig.gd` die Steuerung, `tram.gd`, `crowd.gd` und `pigeons.gd` das Leben in der Stadt, `hud.gd` Minikarte und Ortsnamen.
+- `terrain.gd` liefert Bodennetz, Kollision und die Höhe an jeder Stelle: `Terrain.height` für den Boden, `Terrain.walk` für Passanten, die auch über Stege und Treppen gehen. Alles, was auf dem Boden steht, holt sich seine Höhe dort.
 - `lod2_import.gd` baut aus den amtlichen Kacheln fertige Häuser und legt sie in `assets/stadt/haeuser` ab. Diese Dateien gehören ins Repo, die `.gml` nicht. Fehlen die `.gml`, benutzt das Spiel die abgelegten Häuser. Beide Fälle prüfen.
 - `barriers.gd` stellt Mauern, Hecken, Zäune und Stege auf, `tree_mesh.gd` baut die Bäume.
 - `werkzeuge/gebiet_bauen.gd` erzeugt aus DGM1, LoD2 und OpenStreetMap alles Übrige in `assets/stadt`. Die Quellen in `daten/` liegen nicht im Repo, Download siehe README.
-- Wahrzeichen: `wahrzeichen.py` (Rathaus, Perlachturm), `dom.py` (Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, der Rest von Hand), `ulrich.py` (beide Ulrichskirchen, die amtlichen Maße stehen im Skript), gemeinsame Helfer in `kirche.py` und `brunnen.py` mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt sie auf das Gelände, nur Dom und St. Ulrich bringen ihre Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
+- Wahrzeichen: `wahrzeichen.py` ruft `rathaus.py`, `perlach.py` (Perlachturm, St. Peter, Stützmauer und Treppe), `ulrich.py` (beide Ulrichskirchen) und `dom.py` auf. Beim Dom kommt der Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, bei den anderen stehen die amtlichen Maße im Skript. Gemeinsame Bauteile liegen in `kirche.py`. `brunnen.py` läuft in Blender, mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt alles auf, die Brunnen nach dem Gelände, die anderen bringen ihre Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
+- Passanten: `crowd.gd` stellt sie auf (`PLACES`, `STOPS`, `WALKERS`), bewegt sie und weiß, wer oder was im Weg ist. `passerby.gd` entscheidet und weicht aus, `walker.gd` folgt den Fußwegen.
+- Autos: `autos.py` baut acht Modelle mit dem Baukasten `blech.py`, das Taxi ist die Limousine mit Dachschild. Maße, Fahrwerte, Farben und Häufigkeit stehen in `Car.MODELS`. `main.gd` parkt ein Auto nur dort, wo es nichts berührt (`_fits`).
 - Es gibt fast keine Szenendateien. Die Welt entsteht im Code, damit Änderungen als Text im Diff sichtbar sind.
 - Bezeichner in GDScript sind englisch, Kommentare deutsch. Die Python-Werkzeuge und Shader sind deutsch benannt.
 
 ## Regeln und Stolperfallen
 
-- **Erzeugte Dateien nicht von Hand ändern:** `assets/stadt/*` und `assets/wahrzeichen/*` kommen aus `werkzeuge/`, die Häuser aus `lod2_import.gd`. Skript ändern, neu erzeugen, importieren. Ausnahme: Wer ein Wahrzeichen in Blender übernimmt, entfernt es aus `wahrzeichen.py`.
+- **Erzeugte Dateien nicht von Hand ändern:** `assets/stadt/*`, `assets/wahrzeichen/*` und `assets/fahrzeuge/*` kommen aus `werkzeuge/`, die Häuser aus `lod2_import.gd`. Skript ändern, neu erzeugen, importieren. Ausnahme: Wer ein Wahrzeichen in Blender übernimmt, entfernt es aus `wahrzeichen.py`.
 - **Fassaden haben keine Texturen.** `fassade.gdshader` zeichnet Fenster, Läden und Türen aus UV (Meter auf der Wand), UV2 (Wandlänge, Traufhöhe), COLOR.a (16 × Fassadentyp + 8 × Fenstergröße) und CUSTOM0 bis CUSTOM3. Die Belegung steht oben in der Datei.
 - **Geschosse werden zweimal gerechnet:** in `fassade.gdshader` und in `Lod2Import._storeys`. Weichen sie ab, sitzen Erker neben den Fenstern.
 - **`VERSION` in `lod2_import.gd` erhöhen,** wenn sich das Ergebnis des Imports ändert, sonst bleiben die alten Häuser stehen. Änderungen an `fassaden.json`, `stadt.json`, `boden_sdf.png` und `gelaende.res` erkennt das Spiel selbst.
@@ -50,6 +54,13 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Wasser:** Bäche und Kanäle haben ein Bett im Gelände und darüber ein eigenes Netz (`wasser.res`). `boden.gdshader` malt nur die Brunnenbecken.
 - **Wahrzeichen:** `stein.gdshader` erkennt Glas, Wasser, Ziegel, Backstein und Kupfer oder Bronze am Farbton. Wer dort Farben ändert, prüft das in den Bildern.
 - **Fenster am Dom** mit `an_wand()` setzen, nicht mit `an()`. Die amtlichen Wände stehen leicht schief, sonst flimmern sie oder schweben. `Netz.flaeche` kann nur konvexe Vielecke und zeigt nur ihre Vorderseite. Überstände und freistehende Giebel brauchen deshalb Unter- und Rückseiten, sonst scheint der Himmel durch.
+- **Treppen:** Die Spielfigur steigt keine Stufen. Sichtbare Stufen gehören in einen Knoten mit der Endung `_figuren`, darunter liegt eine schiefe Ebene, die oben bündig anschließt. Vorbild ist `stuetzmauer()` in `perlach.py`. Passanten gehen nach `Terrain.walk`, ihre Treppen und Portalstufen stehen in `City.STEPS`. Der Selbsttest vergleicht die Tabelle mit den Modellen.
+- **Neues Auto:** Funktion in `autos.py` und Eintrag in `Car.MODELS`. `track / sway` muss mindestens 1,24 × `grip` sein, sonst kippt es. Der Selbsttest vergleicht Tabelle und Netz.
+- **`Terrain.on` und `Terrain.height` erwarten Ost und Süd,** nicht Nord.
+- **Kollisionsebene 8 gehört den Passanten,** nur die Spielfigur stößt daran.
+- **Hauswände und Dächer halten Strahlen nur von außen auf.** Ob eine Stelle im Freien liegt, sagt `Crowd.is_outside`.
+- **Animationen:** Neue in `Figure.UPRIGHT` eintragen, alle anderen werden beim Start entfernt.
+- **Zeitraffer im Selbsttest** nur mit `_fast()`, das erhöht auch die Physiktakte. Wer mit `time_scale` allein beschleunigt, rechnet in zu großen Schritten.
 - **ROUGHNESS ist in allen Shadern 1.0.** Nur Laub hat 0.5, daran erkennt `kontur.gdshader` Baumkronen und zeichnet dort zartere Linien.
 - **Zufall in Shadern** nur mit `zufall()` und `rauschen()` aus `rauschen.gdshaderinc`. Mit der üblichen `sin()`-Formel zerfielen die Wolken in Rechtecke.
 - **Sonnenrichtung:** `main.gd` gibt sie als globalen Shader-Parameter `sonne` weiter, für die Schatten in den Fensterlaibungen. Angelegt ist er in `project.godot` unter `[shader_globals]`.
@@ -63,13 +74,12 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 
 ## Stand und offene Punkte
 
-Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, Passanten auf echten Fußwegen, Tauben, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
+Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, rund 270 Passanten, die Platz einnehmen und ausweichen, 107 geparkte Autos zum Einsteigen, Tauben, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
 
 1. **Fassaden:** 469 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
 2. **Verkehr:** Es gibt nur geparkte Autos. Nötig ist ein Straßennetz mit Fahrspuren, die Wege dafür stehen in `daten/osm`.
 3. **Straßenraum:** Fahrbahnmarkierungen, Zebrastreifen, Bänke, Oberleitung und Züge fehlen, die Daten sind in `daten/osm` schon enthalten.
-4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`. Passanten gehen gebückt und laufen durch Straßenbahnen hindurch.
-5. **Wahrzeichen:** Rathaus und Perlachturm stammen noch aus dem ersten Prototyp. Dom, beide Ulrichskirchen und die Brunnen sind schon nach amtlichen Daten oder freien Fotos neu gebaut.
-6. **Danach:** Ton, Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
+4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`.
+5. **Danach:** Ton, Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
-Gemessen auf einer RTX 4090 bei 1600 × 900: 2,0 bis 6,1 ms je Bild, je nach Ansicht. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.
+Gemessen auf einer RTX 4090 bei 1600 × 900: 2,2 bis 5,9 ms je Bild, je nach Ansicht. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.

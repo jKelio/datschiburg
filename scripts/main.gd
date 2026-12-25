@@ -2,8 +2,8 @@ extends Node3D
 ## Spielablauf: Welt aufbauen, zwischen Figur und Auto wechseln.
 ## Selbsttest: godot --path . -- --test    Vergleichsbilder: godot --path . -- --fotos
 
-const CAR_COLORS := ["2f6fa3", "c4312b", "e9e6dd", "3a3f47", "3f8f7a", "8d9299", "b5633a", "e8a020", "5b7f4e"]
-const WALKERS := 34  # so viele Leute sind auf den Wegen rund um den Spieler unterwegs
+## Diese Autos bekommen den nächsten Parkplatz: Taxis am Hauptbahnhof, am Königsplatz und am Theater, die seltenen in der Nähe des Starts
+const CAR_WISHES := [["taxi", Vector2(-792, 318)], ["taxi", Vector2(-265, 385)], ["taxi", Vector2(-432, -62)], ["oldtimer", Vector2(-20, 14)], ["cabrio", Vector2(-20, 14)]]
 
 var city := City.new()
 var player := Player.new()
@@ -12,6 +12,7 @@ var hud := Hud.new()
 var cars: Array[Car] = []
 var car: Car = null
 var trams: Array[Tram] = []
+var crowd := Crowd.new()
 
 func _ready() -> void:
 	_environment()
@@ -26,10 +27,8 @@ func _ready() -> void:
 	camera_rig.target = player
 	camera_rig.global_position = player.position + Vector3.UP * 1.6
 	camera_rig.yaw = -PI / 2 + 0.14
-	_spawn_car(Vector2(-27, 21), -78.0, Color("e8a020"), "A UX 955")
-	for i in city.data.parkplaetze.size():
-		var p: Array = city.data.parkplaetze[i]
-		_spawn_car(Vector2(p[0], -p[1]), p[2], Color(CAR_COLORS[i * 5 % CAR_COLORS.size()]), "A %s %d" % [["FC", "RT", "LE", "PU", "MZ", "SV"][i % 6], 100 + i * 37])
+	_spawn_car(Vector2(-27, 21), -78.0, "kompakt", Color("e8a020"), "A UX 955")
+	_park_cars()
 	var near: Array[Node3D] = [player]
 	near.append_array(cars)
 	for line: Dictionary in city.data.linien:
@@ -56,36 +55,76 @@ func _ready() -> void:
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _spawn_car(at: Vector2, degrees: float, color: Color, plate: String) -> void:
+func _spawn_car(at: Vector2, degrees: float, model: String, color: Color, plate: String) -> void:
 	var c := Car.new()
+	c.model = model
 	c.color = color
 	c.plate = plate
-	var ahead := Vector2.from_angle(deg_to_rad(-90.0 - degrees)) * 1.3
-	var slope := Terrain.on(at.x + ahead.x, at.y + ahead.y) - Terrain.on(at.x - ahead.x, at.y - ahead.y)
-	c.basis = Basis.looking_at(slope)
-	c.position = Terrain.on(at.x, at.y, 0.12)
+	c.transform = _parked(at, degrees, c.size.z)
 	add_child(c)
 	cars.append(c)
 
+## Lage eines geparkten Autos, am Hang geneigt wie die Straße
+func _parked(at: Vector2, degrees: float, length: float) -> Transform3D:
+	var ahead := Vector2.from_angle(deg_to_rad(-90.0 - degrees)) * length * 0.3
+	var slope := Terrain.on(at.x + ahead.x, at.y + ahead.y) - Terrain.on(at.x - ahead.x, at.y - ahead.y)
+	return Transform3D(Basis.looking_at(slope), Terrain.on(at.x, at.y, 0.05))
+
+## Autos am Straßenrand, gemischt nach den Anteilen in Car.MODELS und bei jedem Start gleich
+func _park_cars() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 955
+	var places: Array = city.data.parkplaetze.duplicate()
+	for wish: Array in CAR_WISHES:
+		var fitting := places.filter(func(p: Array): return _fits(wish[0], p))
+		if fitting.is_empty():
+			continue
+		var far := fitting.map(func(p: Array): return Vector2(p[0], -p[1]).distance_to(wish[1]))
+		var place: Array = fitting[far.find(far.min())]
+		_park(wish[0], place, rng)
+		places.erase(place)
+	var deck: Array[String] = []
+	for model: String in Car.MODELS:
+		for i in ceili(Car.MODELS[model].share * places.size() / 100.0):
+			deck.insert(rng.randi_range(0, deck.size()), model)
+	for place: Array in places:
+		for model in deck:
+			if _fits(model, place):
+				_park(model, place, rng)
+				deck.erase(model)
+				break  # passt keins, bleibt der Platz leer
+
+func _park(model: String, place: Array, rng: RandomNumberGenerator) -> void:
+	var colors: Array = Car.MODELS[model].colors
+	var i := cars.size()
+	_spawn_car(Vector2(place[0], -place[1]), place[2], model, Color(colors[rng.randi_range(0, colors.size() - 1)]), "A %s %d" % [["FC", "RT", "LE", "PU", "MZ", "SV"][i % 6], 63 + i * 37])
+
+## Steht das Modell auf diesem Platz gerade und frei? Ringsum bleibt etwas Luft zu Autos, Bäumen, Laternen und Mauern.
+## Einige amtliche Häuser ragen über die Straße, dort stünde es im Haus.
+func _fits(model: String, place: Array) -> bool:
+	var space := get_world_3d().direct_space_state
+	var at := _parked(Vector2(place[0], -place[1]), place[2], Car.MODELS[model].size.z)
+	for axle: float in Car.MODELS[model].axles:
+		var left := at * Vector3(-0.8, 0, -axle)
+		var right := at * Vector3(0.8, 0, -axle)
+		if absf(Terrain.height(left.x, left.z) - Terrain.height(right.x, right.z)) > 0.2:
+			return false
+	for box: AABB in Car.boxes(model):
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = BoxShape3D.new()
+		query.shape.size = box.size + Vector3(0.6, 0, 0.6)
+		query.transform = at * Transform3D(Basis(), box.get_center())
+		if not space.intersect_shape(query, 1).is_empty():
+			return false
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(at.origin + Vector3.UP * 60.0, at.origin + Vector3.UP * 2.5, 1)).is_empty()
+
 func _people() -> void:
-	var groups := [[Vector2(-20, 14), 26.0, 13], [Vector2(36.8, 190.4), 13.0, 5], [Vector2(114, 433.5), 11.0, 4], [Vector2(42, -8), 6.0, 2]]
-	var fountains := [[Vector2(-5.4, -9.9), 7.8], [Vector2(36.8, 190.4), 5.8], [Vector2(114.1, 433.5), 7.4], [Vector2(-51, 31), 8.5], [Vector2(-43, -13), 8.5]]
-	var id := 0
-	for g in groups:
-		for i in g[2]:
-			var p := Passerby.new()
-			p.rng.seed = 100 + id
-			p.center = g[0]
-			p.radius = g[1]
-			p.avoid = fountains
-			add_child(p)
-			id += 1
 	Passerby.viewer = player.position
-	Walker.load_paths(city.data.fusswege)
-	for i in WALKERS:
-		var p := Walker.new()
-		p.rng.seed = 500 + i
-		add_child(p)
+	Crowd.player = player
+	Crowd.cars = cars
+	Crowd.trams = trams
+	add_child(crowd)
+	crowd.setup(city.data)
 
 func _environment() -> void:
 	var sun := DirectionalLight3D.new()
@@ -154,12 +193,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _nearest_car() -> Car:
 	var best: Car = null
-	var dist := 3.4
+	var dist := 1.8  # bis zum Blech, sonst käme man an lange Wagen schlechter heran
 	for c in cars:
-		var d := c.global_position.distance_to(player.global_position)
-		if d < dist:
-			dist = d
-			best = c
+		if c.global_position.distance_squared_to(player.global_position) < 36.0:
+			var d := c.distance_to(player.global_position)
+			if d < dist:
+				dist = d
+				best = c
 	return best
 
 func toggle_car() -> void:
@@ -174,10 +214,17 @@ func toggle_car() -> void:
 		camera_rig.target = car
 		camera_rig.in_car = true
 		camera_rig.add_excluded_object(car.get_rid())
+		if car.spec.has("seat"):  # im offenen Wagen sieht man, wer fährt
+			player.figure.reparent(car, false)
+			player.figure.position = car.spec.seat
+			player.figure.play("Driving")
 	elif car.linear_velocity.length() < 5.0:
 		player.global_position = _exit_spot()
 		player.rotation.y = car.global_rotation.y
 		player.set_active(true)
+		if player.figure.get_parent() == car:
+			player.figure.reparent(player, false)
+			player.figure.position = Vector3.ZERO
 		car.driven = false
 		camera_rig.remove_excluded_object(car.get_rid())
 		camera_rig.target = player
@@ -194,16 +241,25 @@ func _rescue() -> void:
 	elif car.global_basis.y.y > 0.9 and car.linear_velocity.length() < 1.0:
 		car.global_position = hud.street_near(car.global_position)
 
-## Freie Stelle neben dem Auto suchen: links, rechts, hinten, notfalls oben drauf
-func _exit_spot() -> Vector3:
+## Freie Stelle neben dem Auto suchen: links, rechts, hinten, vorn, notfalls oben drauf
+func _exit_spot(mask := 0xffffffff) -> Vector3:
+	var space := get_world_3d().direct_space_state
 	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = mask
 	query.shape = CapsuleShape3D.new()
 	query.shape.radius = 0.35
 	query.shape.height = 1.7
-	for o in [Vector3(-1.65, 0, 0.1), Vector3(1.65, 0, 0.1), Vector3(0, 0, 3.0), Vector3(0, 0, -3.0)]:
+	var aside := car.size.x / 2 + 0.78
+	var behind := car.size.z / 2 + 0.95
+	for o in [Vector3(-aside, 0, 0.1), Vector3(aside, 0, 0.1), Vector3(0, 0, behind), Vector3(0, 0, -behind)]:
 		var p := car.to_global(o)
 		p = Terrain.on(p.x, p.z, 0.05)
 		query.transform = Transform3D(Basis(), p + Vector3.UP * 1.0)
-		if get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+		# Der Strahl prüft, ob eine Wand dazwischen liegt. Sonst stünde man bei einem Auto dicht am Haus im Haus.
+		var way := PhysicsRayQueryParameters3D.create(car.to_global(Vector3.UP), p + Vector3.UP, 1, [car.get_rid()])
+		var level := absf(p.y - car.global_position.y) < 1.2  # nicht in ein Kanalbett steigen
+		if level and space.intersect_shape(query, 1).is_empty() and space.intersect_ray(way).is_empty():
 			return p
-	return car.global_position + Vector3.UP * 2.0
+	if mask & Passerby.LAYER:  # lauter Leute ringsum, dann machen sie eben Platz
+		return _exit_spot(mask & ~Passerby.LAYER)
+	return car.global_position + Vector3.UP * (car.size.y + 0.1)
