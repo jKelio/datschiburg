@@ -105,7 +105,7 @@ func _appear(closest: float) -> void:
 		_path = pick[0]
 		_dir = way
 		_step = pick[1] + maxi(way, 0)
-		_pause = rng.randf_range(8.0, 40.0) if not mates.is_empty() and rng.randf() < 0.3 else 0.0
+		_pause = rng.randf_range(8.0, 40.0) if not mates.is_empty() and rng.randf() < 0.3 and not Crowd.on_road(p) else 0.0
 		stand(p, along)
 		_head_for()
 		return
@@ -123,7 +123,7 @@ func _arrive() -> void:
 			break
 	if _stuck <= 0.0:
 		_lost = 0
-	if rng.randf() < 0.03:
+	if rng.randf() < 0.03 and not Crowd.on_road(here):
 		_rest(rng.randf_range(2.0, 6.0) if mates.is_empty() else rng.randf_range(10.0, 30.0))
 
 func _advance() -> void:

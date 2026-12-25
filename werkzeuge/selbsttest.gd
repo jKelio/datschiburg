@@ -117,6 +117,11 @@ func shot(id: String) -> void:
 func _run() -> void:
 	var player: Player = main.player
 	await ticks(20)
+	if "--nur-verkehr" in OS.get_cmdline_user_args():
+		await _check_traffic()
+		print("ERGEBNIS: %d Fehler" % failed)
+		get_tree().quit(failed)
+		return
 	check("Figur steht auf dem Boden", player.is_on_floor() and absf(_above_ground(player)) < 0.1, "%.2f m" % _above_ground(player))
 	check("Häuser geladen", main.city.houses > 8000, "%d Gebäude" % main.city.houses)
 	var sources: Label = main.hud.get_node("Quellen")
@@ -206,6 +211,7 @@ func _run() -> void:
 	await _car_among_people()
 	await _people_in_traffic()
 	await _people_on_track()
+	await _check_traffic()
 	await _check_cars()
 	print("ERGEBNIS: %s" % ("alles in Ordnung" if failed == 0 else "%d Fehler" % failed))
 	get_tree().quit(failed)
@@ -438,6 +444,238 @@ func _blocked(at: Vector3, dir: Vector3) -> bool:
 	Input.action_release("vor")
 	Input.action_release("rennen")
 	return player.position.distance_to(at) < 14.0
+
+# ---------------------------------------------------------------- Verkehr
+
+func _check_traffic() -> void:
+	await _check_lanes()
+	await _cars_in_town()
+	main.traffic.limit = 0
+	await _car_stops_for_people()
+	await _car_waits_for_tram()
+	await _cars_collide()
+	main.traffic.limit = Traffic.MOST
+
+## Hängen die Fahrspuren zusammen, und passt überall ein Auto durch?
+func _check_lanes() -> void:
+	var torn := 0
+	var length := 0.0
+	for lane in Traffic.lanes:
+		length += lane.length
+		for id in lane.next:
+			torn += int(lane.points[-1].distance_to(Traffic.lanes[id].points[0]) > 0.3)
+	check("Fahrspuren hängen zusammen", torn == 0 and length > 40000.0, "%d Stück, %.0f km" % [Traffic.lanes.size(), length / 1000.0])
+	await ticks(1)
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = BoxShape3D.new()
+	query.shape.size = Vector3(1.8, 1.0, 1.9)
+	query.collision_mask = 1
+	var tight := {}
+	for lane in Traffic.lanes:
+		for i in lane.points.size() - 1:
+			var at := (lane.points[i] + lane.points[i + 1]) / 2.0
+			if City.AREA.grow(-6.0).has_point(at):
+				var a := Terrain.on(lane.points[i].x, lane.points[i].y)
+				query.transform = Transform3D(Basis.looking_at(Terrain.on(lane.points[i + 1].x, lane.points[i + 1].y) - a), Terrain.on(at.x, at.y, 1.1))
+				if space.intersect_shape(query, 4).any(func(hit): return hit.collider is StaticBody3D and hit.collider is not AnimatableBody3D or hit.collider is Car and hit.collider is not Driver):
+					tight[Vector2i(at.x / 10.0, -at.y / 10.0) * 10] = true
+	check("Fahrspuren sind frei", tight.size() < 4, "eng bei " + str(tight.keys()) if tight else "")
+
+## Zeitraffer an zwei Kreuzungen: Der Verkehr fließt, niemand fährt in andere hinein
+func _cars_in_town() -> void:
+	main.player.set_physics_process(false)
+	_fast(8)
+	for place: Array in [["Leonhardsberg", Vector3(196, 0, -190)], ["Königsplatz", Vector3(-310, 0, 425)]]:
+		main.player.position = Terrain.on(place[1].x, place[1].z, 0.1)
+		main.player.position.y += 30.0  # über den Dächern steht die Spielfigur niemandem im Weg
+		var count := 0
+		var fast := 0.0
+		var rounds := 0
+		var stood := 0.0
+		var bad := {}
+		await ticks(30)
+		for i in 40 * 5:
+			await ticks(12)
+			rounds += 1
+			for d in Traffic.cars:
+				if not d.visible:
+					continue
+				count += 1
+				fast += d.speed
+				stood = maxf(stood, d.stood)
+				for e in Traffic.near(d.here, 6.0):
+					if e != d and _overlap(d, e.global_transform, e.size * 0.45):
+						bad["Auto"] = true
+				for p in Crowd.near(d.here, 3.0):
+					if _overlap(d, p.global_transform, Vector3.ZERO):
+						bad["Mensch"] = true
+				for t: Tram in main.trams:
+					if t.is_near(d.here, 25.0) and Array(t.circles()).any(func(c): return c.distance_to(d.here) < 1.8):
+						bad["Bahn"] = true
+		check("Verkehr am " + place[0], count / rounds > 12 and fast / count > 3.0 and stood < 60.0, "im Mittel %d Autos mit %.0f km/h, längster Halt %.0f s" % [count / rounds, fast / count * 3.6, stood])
+		check("Niemand fährt in andere hinein", bad.is_empty(), ", ".join(bad.keys()))
+
+	_fast(1)
+	main.player.set_physics_process(true)
+
+## Ragt ein Gegenstand mit diesen halben Maßen in das Auto?
+static func _overlap(c: Car, other: Transform3D, half: Vector3) -> bool:
+	var to := c.global_transform.affine_inverse() * other
+	for x in [-1.0, 1.0]:
+		for z in [-1.0, 0.0, 1.0]:
+			var p := to * Vector3(x * half.x, 0.0, z * half.z)
+			if absf(p.x) < c.size.x * 0.45 and absf(p.z) < c.size.z * 0.46:
+				return true
+	return false
+
+## Alle Autos von der Straße nehmen und eines auf die nächste Spur an dieser Stelle setzen
+func _lone_car(at: Vector2, ahead: Vector2) -> Driver:
+	Passerby.viewer = main.player.position  # sonst hält der Verkehr die Stelle noch für weit weg und räumt sie
+	for d in Traffic.cars:
+		d.leave()
+	var spot := Traffic.lane_near(at, ahead, 9.0)
+	var d: Driver = Traffic.cars[0]
+	d.enter(spot[0], spot[1])
+	return d
+
+func _car_stops_for_people() -> void:
+	var player: Player = main.player
+	var from := Vector2(60, -186)  # Karlstraße
+	var hidden := _hide_people(Terrain.on(from.x, from.y), 160.0)
+	player.position = Terrain.on(from.x, from.y - 12.0, 0.1)
+	await ticks(10)
+	var d := _lone_car(from, Vector2.RIGHT)
+	var ahead := d.path(26.0)
+	player.position = Terrain.on(ahead.x, ahead.y, 0.05)
+	await ticks(420)
+	var gap := d.distance_to(player.position)
+	check("Auto hält vor der Spielfigur", d.speed == 0.0 and gap > 0.6 and gap < 4.0 and Crowd.flat(player.position).distance_to(ahead) < 0.05, "%.1f m davor" % gap)
+	player.position = Terrain.on(ahead.x, ahead.y - 14.0, 0.1)
+	var at := d.here
+	await ticks(180)
+	check("Auto fährt weiter, wenn der Weg frei ist", d.here.distance_to(at) > 4.0, "%.1f m in drei Sekunden" % d.here.distance_to(at))
+	d = _lone_car(from, Vector2.RIGHT)
+	ahead = d.path(24.0)
+	var who: Passerby = Crowd.people.filter(func(p): return p is not Walker and p.leader == null and p.mates.is_empty())[0]
+	who.away = false
+	who.stand(ahead, Vector2.UP)
+	who.wait(60.0)
+	var inside := false
+	for i in 420:
+		await ticks(1)
+		inside = inside or _overlap(d, who.global_transform, Vector3.ZERO)
+	check("Auto und Passant kommen aneinander vorbei", not inside and (d.here - ahead).dot(Vector2.RIGHT) > 3.0, "Auto %.0f m weiter" % (d.here - ahead).dot(Vector2.RIGHT))
+	_show_people(hidden)
+
+## Eine Stelle suchen, an der eine Fahrspur ein Gleis kreuzt, und Bahn und Auto gleichzeitig dort ankommen lassen
+func _car_waits_for_tram() -> void:
+	var tram: Tram = null
+	var id := -1
+	var at := Vector2.ZERO
+	var s := 0.0
+	for t: Tram in main.trams:
+		for i in range(60, int(t.curve.get_baked_length()) - 60, 3):
+			if t._stops.any(func(stop): return stop > i - 45.0 and stop < i + 26.0):
+				continue  # dort hält sie vorher
+			var p := Crowd.flat(t.curve.sample_baked(i))
+			var way := (Crowd.flat(t.curve.sample_baked(i + 2)) - p).normalized()
+			for ahead: Vector2 in [Vector2(-way.y, way.x), Vector2(way.y, -way.x)]:
+				var spot := Traffic.lane_near(p - ahead * 22.0, ahead, 4.0)
+				if spot.is_empty() or not City.AREA.grow(-150.0).has_point(p):
+					continue
+				var lane := Traffic.lanes[spot[0]]
+				var over := func(next: int) -> bool: return Array(Traffic.lanes[next].points).any(func(q): return q.distance_to(p) < 1.5)
+				if lane.length - spot[1] > 12.0 and lane.length - spot[1] < 30.0 and lane.length > 16.0 and Array(lane.next).any(over):
+					tram = t
+					id = spot[0]
+					at = p
+					s = i
+					break
+			if tram:
+				break
+		if tram:
+			break
+	if tram == null:
+		check("Auto wartet vor der Bahn", false, "keine passende Kreuzung gefunden")
+		return
+	main.player.position = Terrain.on(at.x, at.y, 40.0)
+	main.player.set_physics_process(false)
+	await ticks(5)
+	var hidden := _hide_people(Terrain.on(at.x, at.y), 90.0)
+	for t: Tram in main.trams:
+		if t != tram and t.position_of_head().distance_to(Terrain.on(at.x, at.y)) < 160.0:
+			t.offset = fposmod(t.offset + 500.0, t.curve.get_baked_length())
+	var d: Driver
+	var aims := false
+	for i in 60:  # wohin es abbiegt, würfelt das Auto. Es soll über das Gleis fahren.
+		d = _lone_car(Traffic.lanes[id].points[-6], (Traffic.lanes[id].points[-5] - Traffic.lanes[id].points[-6]).normalized())
+		await ticks(2)
+		for k in range(8, 40):
+			aims = aims or d.path(k).distance_to(at) < 1.5
+		if aims:
+			break
+	tram.offset = s - 22.0
+	tram._speed = 8.0
+	tram._wait = 0.0
+	var close := INF
+	var crossed := false
+	var waited := false
+	_fast(4)
+	for i in 1500:
+		await ticks(1)
+		waited = waited or d.speed < 0.3 and d.here.distance_to(at) < 25.0
+		for c in tram.circles():
+			close = minf(close, d.distance_to(Terrain.on(c.x, c.y)))
+			crossed = crossed or c.distance_to(at) < 3.0
+	_fast(1)
+	check("Auto wartet vor der Bahn", aims and waited and close > 1.0 and crossed and not (d.visible and d.stood > 12.0), "bei %.0f, %.0f, engster Abstand %.1f m%s%s" % [at.x, -at.y, close - 1.15, "" if waited else ", hält nicht an", "" if aims else ", kein Weg über das Gleis"])
+	main.player.set_physics_process(true)
+	_show_people(hidden)
+
+## Der Spieler fährt auf ein stehendes Auto auf: Es wird weggeschoben, erholt sich und fährt weiter
+func _cars_collide() -> void:
+	var player: Player = main.player
+	var from := Vector2(60, -186)
+	player.position = Terrain.on(from.x, from.y - 12.0, 0.1)
+	await ticks(5)
+	var hidden := _hide_people(Terrain.on(from.x, from.y), 160.0)
+	var d := _lone_car(from, Vector2.RIGHT)
+	var back := d.path(-16.0)
+	var ahead := (d.here - back).normalized()
+	var c: Car = main.cars[0]
+	c.wake()
+	c.global_transform = Transform3D(Basis(Vector3.UP, atan2(-ahead.x, -ahead.y)), Terrain.on(back.x, back.y, 0.2))
+	c.linear_velocity = Vector3.ZERO
+	c.angular_velocity = Vector3.ZERO
+	player.position = d.global_position + Vector3(d._ahead.x, 0.1, d._ahead.y) * 5.0  # damit es stehen bleibt
+	await ticks(60)
+	player.position = c.to_global(Vector3(-1.9, 0.1, 0))
+	await ticks(2)
+	main.toggle_car()
+	var at := d.here
+	Input.action_press("vor")
+	var hit := false
+	var top := 0.0
+	for i in 200:
+		await ticks(1)
+		top = maxf(top, d.linear_velocity.length() if d.crashed else 0.0)
+		hit = hit or d.crashed
+	Input.action_release("vor")
+	await shot("7_zusammenstoss")
+	Input.action_press("zurueck")
+	await ticks(150)
+	Input.action_release("zurueck")
+	check("Zusammenstoß schiebt das andere Auto an", main.car == c and hit and top > 1.0 and d.global_basis.y.y > 0.7, "mit %.0f km/h angestoßen, %.1f m weiter" % [top * 3.6, d.here.distance_to(at)])
+	_fast(4)
+	await ticks(900)
+	_fast(1)
+	check("Angefahrenes Auto fährt weiter", not d.crashed, "steht seit %.0f s bei %.0f, %.0f" % [d.stood, d.here.x, -d.here.y] if d.crashed else "")
+	c.linear_velocity = Vector3.ZERO
+	await ticks(5)
+	if main.car:
+		main.toggle_car()
+	_show_people(hidden)
 
 # ---------------------------------------------------------------- Autos
 

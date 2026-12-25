@@ -182,8 +182,33 @@ static func vehicles(at: Vector2) -> Array:
 	for c in Passerby.danger:
 		if flat(c.global_position).distance_squared_to(at) < 900.0:
 			found.append([c, c.size * 0.5])
+	for d in Traffic.near(at, 5.0):
+		found.append([d, d.size * 0.5])
 	for t in coming:
 		t.parts_near(at, found)
+	return found
+
+## Autos, die der Spieler abgestellt hat oder die am Straßenrand parken
+static func standing_near(at: Vector2, room: float) -> Array[Car]:
+	var found: Array[Car] = []
+	var a := Vector2i(((at - Vector2(room, room)) / 6.0).floor())
+	var b := Vector2i(((at + Vector2(room, room)) / 6.0).floor())
+	for x in range(a.x, b.x + 1):
+		for y in range(a.y, b.y + 1):
+			for c: Car in _parked.get(Vector2i(x, y), []):
+				if c != Traffic.hero and flat(c.global_position).distance_squared_to(at) < room * room:
+					found.append(c)
+	return found
+
+## Bahnen und Autos, die gleich in der Nähe vorbeikommen
+static func rolling(at: Vector2) -> Array:
+	var found := []
+	for t in coming:
+		if not t.lane.is_empty() and at.distance_squared_to(t.lane[0]) < 2500.0:
+			found.append(t)
+	for d in Traffic.near(at, 40.0):
+		if not d.lane.is_empty() and (at - d.here).dot(d.lane[-1] - d.here) > 0.0:
+			found.append(d)
 	return found
 
 ## Freie Strecke vom Standpunkt from in eine Richtung, höchstens so weit wie reach. Es zählt alles Feste: Häuser, Zäune,

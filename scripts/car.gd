@@ -170,6 +170,9 @@ func _glass() -> StandardMaterial3D:
 func forward_speed() -> float:
 	return -linear_velocity.dot(global_basis.z)
 
+func motion() -> Vector3:
+	return linear_velocity
+
 ## Abstand von einer Stelle bis zum Blech, von oben gesehen
 func distance_to(place: Vector3) -> float:
 	var p := to_local(place)

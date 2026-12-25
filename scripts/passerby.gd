@@ -45,6 +45,7 @@ var _gait := "Walk"
 var _side := 1.0            # beim Ausweichen eingeschlagene Seite
 var _others: Array[Passerby] = []
 var _vehicles := []
+var _rolling := []
 var _fountain := []
 var _safe := Vector2.ZERO   # hier stand man zuletzt frei
 var _off_wall := Vector2.ZERO
@@ -114,7 +115,7 @@ func tick(delta: float, beat: int) -> void:
 		_since = 0.0
 		if _want == Vector2.ZERO:  # wer nur dasteht, bewegt sich kaum
 			_every = maxi(_every, mini(_every * 2, 8))
-		if _vehicles and _vehicles.any(func(v): return v[0] is not Car or v[0] in danger):  # neben fahrenden Bahnen und Autos genau hinsehen
+		if _vehicles and _vehicles.any(func(v): return v[0] is not Car or v[0].motion().length_squared() > 0.2):  # neben fahrenden Bahnen und Autos genau hinsehen
 			_every = mini(_every, 2)
 			_next = minf(_next, 0.2)
 	_move(delta)
@@ -233,6 +234,7 @@ func _give_up() -> void:
 func _decide() -> void:
 	_others = Crowd.near(here, 3.2 if _seen else 4.6, self)  # wer selten entscheidet, muss weiter schauen
 	_vehicles = Crowd.vehicles(here)
+	_rolling = Crowd.rolling(here)
 	_fountain = Crowd.fountain(here, 4.0)
 	if _dodge() or _make_way() or _leave_track() or _back_out():
 		return
@@ -254,8 +256,8 @@ func _decide() -> void:
 			_arrive()
 		return
 	var dir := way / left
-	var tram := _tram_at(here + dir * 1.5)
-	_want = Vector2.ZERO if tram else _find_way(dir, minf(speed, left / _span()), left) + _off_wall  # erst die Bahn vorbeilassen
+	var coming := _coming_at(here + dir * 1.5)
+	_want = Vector2.ZERO if coming else _find_way(dir, minf(speed, left / _span()), left) + _off_wall  # erst vorbeilassen
 	if leader:
 		return
 	if _aim != _goal or left < _nearest - 0.2:
@@ -263,7 +265,7 @@ func _decide() -> void:
 		_nearest = left
 		_stuck = 0.0
 	else:
-		_stuck += _since * (0.25 if tram else 1.0)
+		_stuck += _since * (0.25 if coming else 1.0)
 	if _stuck > 4.0:
 		_give_up()
 		_stuck = 0.0
@@ -290,7 +292,7 @@ func _find_way(dir: Vector2, speed: float, left: float) -> Vector2:
 		if _fountain:
 			free = minf(free, _meeting(_fountain[0] - here, v, _fountain[1] + 0.3))
 		var step := v.normalized()
-		if Crowd.is_wet(here + step * 1.3) or Crowd.is_wet(here + step * 0.6) or _tram_at(here + step):
+		if Crowd.is_wet(here + step * 1.3) or Crowd.is_wet(here + step * 0.6) or _coming_at(here + step):
 			free = minf(free, 0.2)
 		if free > 0.1:
 			free = minf(free, Crowd.clear(position, v, span * speed) / speed)
@@ -317,19 +319,19 @@ static func _meeting(to: Vector2, v: Vector2, room: float) -> float:
 	var d := closing * closing - square * c
 	return INF if d < 0.0 else (closing - sqrt(d)) / square
 
-## Welche Bahn kommt hier gleich vorbei?
-func _tram_at(at: Vector2) -> Tram:
-	for t in Crowd.coming:
-		if not t.lane.is_empty() and at.distance_squared_to(t.lane[0]) < 2500.0 and t.way_out(at) != Vector2.ZERO:
+## Welche Bahn oder welches Auto kommt hier gleich vorbei?
+func _coming_at(at: Vector2) -> Node3D:
+	for t: Node3D in _rolling:
+		if t.way_out(at) != Vector2.ZERO:
 			return t
 	return null
 
-## Kommt eine Bahn, verlässt man das Gleis
+## Kommt eine Bahn oder ein Auto, geht man aus dem Weg
 func _leave_track() -> bool:
-	var tram := _tram_at(here)
-	if tram == null:
+	var coming := _coming_at(here)
+	if coming == null:
 		return false
-	_want = tram.way_out(here) * 2.4
+	_want = coming.way_out(here) * 2.4
 	if Crowd.clear(position, _want, 2.0) < 1.2 and Crowd.clear(position, -_want, 3.0) > 2.9:
 		_want = -_want
 	return true
@@ -456,7 +458,7 @@ func _clear_of(body: Node3D, half: Vector3, next: Vector2, delta: float) -> Vect
 	half += Vector3.ONE * GIRTH
 	if absf(to.x) >= half.x or absf(to.z) >= half.z:
 		return next
-	var fast: float = body.linear_velocity.length() if body is Car else 6.0
+	var fast: float = body.motion().length() if body is Car else 6.0
 	if half.x - absf(to.x) < half.z - absf(to.z):
 		to.x = half.x * (1.0 if to.x >= 0.0 else -1.0)
 	else:

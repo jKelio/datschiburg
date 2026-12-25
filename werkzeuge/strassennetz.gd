@@ -1,0 +1,585 @@
+extends RefCounted
+## Fahrspuren für den Verkehr: aus den Straßen von OpenStreetMap, der fertigen Bodenkarte und den Parkplätzen entsteht
+## assets/stadt/strassen.json. Aufgerufen von gebiet_bauen.gd, einzeln mit
+## godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen
+##
+## Jede Spur ist eine Zeile [Tempo in m/s, Rang, Kreuzung oder -1, [Nummern der Anschlüsse], [Ost, Nord, Ost, Nord ...]].
+## Die Punkte liegen gleich weit auseinander, etwa alle zwei Meter. Bögen über Kreuzungen sind eigene Spuren. Spuren
+## ohne Anschluss führen aus dem Gebiet hinaus. Von jeder Spur kommt man zu jeder anderen, wenn man die Welt draußen mitzählt.
+
+const OUT := "res://assets/stadt/strassen.json"
+const RANKS := {primary = 4, primary_link = 4, secondary = 4, secondary_link = 4, tertiary = 3, tertiary_link = 3, unclassified = 2, residential = 2, living_street = 1}
+const USUAL := {4: 13.0, 3: 11.0, 2: 8.3, 1: 3.5}  # Tempo in m/s, wo keines angegeben ist
+const STEP := 2.0      # Abstand der Punkte
+const BEYOND := 45.0   # so weit fahren die Autos über den Rand des Spielgebiets hinaus
+const LANE := 2.3      # so breit muss eine Spur mindestens sein
+const PX := 2.5        # Bildpunkte der Bodenkarte je Meter
+
+class Road:
+	var line := PackedVector2Array()
+	var oneway := false
+	var speed := 8.0
+	var rank := 2
+	var from := Vector2i.ZERO
+	var to := Vector2i.ZERO
+	var lanes := [null, null]  # Spur in Richtung der Linie, Spur dagegen
+	var width := 0.0  # nutzbare Breite
+	var narrow := false  # kein Platz für Gegenverkehr
+	var bridge := false
+
+class Lane:
+	var points := PackedVector2Array()
+	var speed := 8.0
+	var rank := 2
+	var knot := -1
+	var next: Array[Lane] = []
+	var road: Road
+	var from := Vector2i.ZERO
+	var to := Vector2i.ZERO
+	var entry := false  # kommt von draußen
+	var exit := false   # führt nach draußen
+
+var _ground: PackedByteArray
+var _side := 0
+var _cars: Array = []  # Parkplätze: [Stelle, Richtung]
+var _posts := {}  # Feld von 8 m -> Bäume, Laternen und Stücke von Mauern, Zäunen und Stegen
+var _is_house: Callable
+var _rails: Array[PackedVector2Array] = []
+var _roads: Array[Road] = []
+var _nodes := {}  # Punkt -> [Straße, ob sie dort beginnt]
+var _lanes: Array[Lane] = []
+
+func build(ways: Array[Dictionary], is_house: Callable) -> void:
+	_is_house = is_house
+	var image := Image.load_from_file(ProjectSettings.globalize_path("res://assets/stadt/boden_sdf.png"))
+	image.convert(Image.FORMAT_RGBA8)
+	_ground = image.get_data()
+	_side = image.get_width()
+	var town: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/stadt/stadt.json"))
+	for p: Array in town.parkplaetze:
+		_cars.append([Vector2(p[0], -p[1]), Vector2.from_angle(deg_to_rad(-90.0 - p[2]))])
+	for p: Array in town.baeume + town.laternen:
+		_add_post(Vector2(p[0], -p[1]))
+	for wall: Array in town.mauern:
+		var run: Array = wall[2]
+		for p in _resample(PackedVector2Array(range(0, run.size(), 2).map(func(i): return Vector2(run[i], -run[i + 1]))), 0.8):
+			_add_post(p)
+	for deck: Array in town.stege:  # manche ragen in die Gasse hinein
+		var a := Vector2(deck[0], -deck[1])
+		var b := Vector2(deck[2], -deck[3])
+		for p in _resample(PackedVector2Array([a, b]), 0.8):
+			for side in [-1.0, 1.0]:
+				_add_post(p + _right((b - a).normalized()) * side * deck[4])
+	for line: Dictionary in town.linien:
+		_rails.append(_resample(PackedVector2Array(line.punkte.map(func(p): return Vector2(p[0], -p[1]))), 4.0))
+	_collect(ways)
+	_join_up()
+	_drop_underpasses()
+	for road in _roads:
+		_lay_out(road)
+	_turn_narrow_ones()
+	_cross()
+	_keep_connected()
+	_write()
+
+func _add_post(p: Vector2) -> void:
+	_posts.get_or_add(Vector2i((p / 8.0).floor()), []).append(p)
+
+static func key(p: Vector2) -> Vector2i:
+	return Vector2i((p * 10.0).round())
+
+static func _right(v: Vector2) -> Vector2:
+	return Vector2(-v.y, v.x)
+
+# ---------------------------------------------------------------- Straßen
+
+static func _is_drivable(tags: Dictionary) -> bool:
+	if tags.get("highway") not in RANKS or tags.get("tunnel", "no") != "no" or tags.get("covered", "no") != "no" or int(tags.get("layer", "0")) < 0:
+		return false
+	for who in ["access", "vehicle", "motor_vehicle", "motorcar"]:
+		if tags.get(who, "yes") in ["no", "private", "agricultural", "forestry"]:
+			return false
+	return true
+
+## Straßen an jeder Abzweigung teilen
+func _collect(ways: Array[Dictionary]) -> void:
+	var used := {}
+	var open := ways.filter(func(w): return _is_drivable(w.tags) and w.line.size() > 1)
+	for way in open:
+		for i in way.line.size():
+			var k := key(way.line[i])
+			used[k] = used.get(k, 0) + (2 if i in [0, way.line.size() - 1] else 1)
+	var world := City.AREA.grow(BEYOND)
+	for way in open:
+		var tags: Dictionary = way.tags
+		var line: PackedVector2Array = way.line.duplicate()
+		if tags.get("oneway") == "-1":
+			line.reverse()
+		var run := PackedVector2Array()
+		for i in line.size():
+			var inside := world.has_point(line[i])
+			if i > 0 and inside != world.has_point(line[i - 1]):  # am Rand abschneiden
+				var cut := _border(line[i - 1], line[i], world)
+				run.append(cut)
+				if not inside:
+					_add_road(run, tags)
+					run = PackedVector2Array()
+			if inside:
+				run.append(line[i])
+				if used[key(line[i])] > 1 and run.size() > 1:
+					_add_road(run, tags)
+					run = PackedVector2Array([line[i]])
+		_add_road(run, tags)
+
+static func _border(a: Vector2, b: Vector2, box: Rect2) -> Vector2:
+	var low := 0.0
+	var high := 1.0
+	for i in 20:
+		var t := (low + high) / 2.0
+		if box.has_point(a.lerp(b, t)) == box.has_point(a):
+			low = t
+		else:
+			high = t
+	return a.lerp(b, low)
+
+func _add_road(line: PackedVector2Array, tags: Dictionary) -> void:
+	if line.size() < 2 or key(line[0]) == key(line[-1]):
+		return
+	var road := Road.new()
+	road.line = line
+	road.oneway = tags.get("oneway", "no") in ["yes", "-1"] or tags.get("junction") == "roundabout"
+	road.rank = RANKS[tags.highway]
+	road.bridge = tags.get("bridge", "no") != "no"
+	road.speed = USUAL[road.rank]
+	if tags.get("maxspeed", "").is_valid_int():
+		road.speed = maxf(int(tags.maxspeed) / 3.6 * 0.94, 3.5)
+	_enter(road)
+
+func _enter(road: Road) -> void:
+	road.from = key(road.line[0])
+	road.to = key(road.line[-1])
+	_roads.append(road)
+	_nodes.get_or_add(road.from, []).append(road)
+	_nodes.get_or_add(road.to, []).append(road)
+
+func _leave(road: Road) -> void:
+	_roads.erase(road)
+	_nodes[road.from].erase(road)
+	_nodes[road.to].erase(road)
+
+## Stücke, die ohne Abzweigung aneinanderstoßen, werden eine Straße
+func _join_up() -> void:
+	for k: Vector2i in _nodes.keys():
+		var here: Array = _nodes[k]
+		if here.size() != 2 or here[0] == here[1]:
+			continue
+		var a: Road = here[0]
+		var b: Road = here[1]
+		if a.oneway != b.oneway or a.from == b.from and a.to == b.to or a.from == b.to and a.to == b.from:
+			continue
+		if a.oneway:
+			if a.to != k:
+				var swap := a
+				a = b
+				b = swap
+			if a.to != k or b.from != k:
+				continue
+		var first := a.line.duplicate()
+		var second := b.line.duplicate()
+		if a.from == k:
+			first.reverse()
+		if b.to == k:
+			second.reverse()
+		var road := Road.new()
+		road.oneway = a.oneway
+		road.line = first + second.slice(1)
+		var share := _length(first) / (_length(first) + _length(second))
+		road.speed = lerpf(b.speed, a.speed, share)
+		road.bridge = a.bridge or b.bridge
+		road.rank = a.rank if share > 0.5 else b.rank
+		_leave(a)
+		_leave(b)
+		_enter(road)
+
+## Der Boden hat im Spiel nur eine Ebene. Wo eine Straße unter einer anderen hindurchführt, fährt dort niemand.
+func _drop_underpasses() -> void:
+	var below := {}
+	for i in _roads.size():
+		for k in range(i + 1, _roads.size()):
+			var a := _roads[i]
+			var b := _roads[k]
+			if a.bridge != b.bridge and _crosses(a.line, b.line):
+				below[b if a.bridge else a] = true
+	for road: Road in below:
+		_leave(road)
+
+static func _crosses(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	for i in a.size() - 1:
+		for k in b.size() - 1:
+			var at: Variant = Geometry2D.segment_intersects_segment(a[i], a[i + 1], b[k], b[k + 1])
+			if at != null and [a[0], a[-1], b[0], b[-1]].all(func(end: Vector2): return end.distance_to(at) > 1.0):
+				return true
+	return false
+
+# ---------------------------------------------------------------- Spuren einer Straße
+
+static func _length(line: PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in line.size() - 1:
+		sum += line[i].distance_to(line[i + 1])
+	return sum
+
+## Gleich weit auseinander liegende Punkte, die Enden bleiben
+static func _resample(line: PackedVector2Array, step: float) -> PackedVector2Array:
+	var total := _length(line)
+	var count := maxi(1, roundi(total / step))
+	var out := PackedVector2Array([line[0]])
+	var i := 0
+	var done := 0.0
+	for k in range(1, count):
+		var want := total * k / count
+		while i < line.size() - 2 and done + line[i].distance_to(line[i + 1]) < want:
+			done += line[i].distance_to(line[i + 1])
+			i += 1
+		out.append(line[i].lerp(line[i + 1], (want - done) / maxf(line[i].distance_to(line[i + 1]), 0.001)))
+	out.append(line[-1])
+	return out
+
+static func _smooth(line: PackedVector2Array, rounds: int) -> PackedVector2Array:
+	var out := line.duplicate()
+	for r in rounds:
+		var before := out.duplicate()
+		for i in range(1, line.size() - 1):
+			out[i] = before[i] * 0.5 + (before[i - 1] + before[i + 1]) * 0.25
+	return out
+
+static func _smooth_values(list: PackedFloat32Array, rounds: int) -> PackedFloat32Array:
+	var out := list.duplicate()
+	for r in rounds:
+		var before := out.duplicate()
+		for i in list.size():
+			out[i] = before[i] * 0.5 + (before[maxi(i - 1, 0)] + before[mini(i + 1, list.size() - 1)]) * 0.25
+	return out
+
+## Abstand zum Fahrbahnrand in Metern, innen positiv, höchstens 4
+func _road_at(p: Vector2) -> float:
+	var q := Vector2i((p - City.AREA.position) * PX).clamp(Vector2i.ZERO, Vector2i(_side - 1, _side - 1))
+	return (_ground[(q.y * _side + q.x) * 4] - 127.5) * 8.0 / 255.0
+
+static func _tangent(line: PackedVector2Array, i: int) -> Vector2:
+	return (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+
+## Freier Streifen neben der Straßenmitte: x = Anfang, y = Ende. Er endet am Rand, an einer Hauswand, einem Pfosten oder
+## einem parkenden Auto. Liegt mitten auf der Straße eine Verkehrsinsel oder steht dort ein Baum, beginnt er erst dahinter.
+func _room(p: Vector2, along: Vector2, side: float, near: Array) -> Vector2:
+	var out := _right(along) * side
+	var inner := 0.0
+	while inner < 2.6 and _road_at(p + out * inner) < 0.0:
+		inner += 0.2
+	if inner >= 2.6:
+		return Vector2.ZERO
+	var free := 8.0
+	for k in range(roundi(inner / 0.2), 41):
+		if _road_at(p + out * k * 0.2) < 0.0:
+			free = (k - 0.5) * 0.2
+			break
+		if _is_house.call(p + out * k * 0.2):
+			free = k * 0.2 - 0.4
+			break
+	var cell := Vector2i((p / 8.0).floor())
+	for x in range(cell.x - 1, cell.x + 2):
+		for y in range(cell.y - 1, cell.y + 2):
+			for post: Vector2 in _posts.get(Vector2i(x, y), []):
+				var aside := (post - p).dot(out)
+				if absf((post - p).dot(along)) > 1.4 or aside < -0.4:
+					continue
+				if aside < 1.4:
+					inner = maxf(inner, aside + 0.4)
+				else:
+					free = minf(free, aside - 0.4)
+	for car: Array in near:
+		var d: Vector2 = car[0] - p
+		if absf(d.dot(along)) < 5.0 and d.dot(out) > 0.4:
+			free = minf(free, d.dot(out) - 1.15)
+	return Vector2(inner, free) if free > inner else Vector2.ZERO
+
+## Engste Stelle im Umkreis von sechs Metern, danach geglättet
+static func _narrowest(list: PackedFloat32Array, most: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for i in list.size():
+		var least := most
+		for k in range(maxi(0, i - 3), mini(list.size(), i + 4)):
+			least = minf(least, list[k])
+		out.append(least)
+	return _smooth_values(out, 6)
+
+func _lay_out(road: Road) -> void:
+	var middle := _smooth(_resample(road.line, STEP), 4)
+	var count := middle.size()
+	var box := Rect2(middle[0], Vector2.ZERO)
+	for p in middle:
+		box = box.expand(p)
+	var near := _cars.filter(func(c): return box.grow(9.0).has_point(c[0]))
+	var inner := [PackedFloat32Array(), PackedFloat32Array()]  # rechts und links, als negative Zahl
+	var outer := [PackedFloat32Array(), PackedFloat32Array()]
+	for i in count:
+		for s in 2:
+			var free := Vector2(0.0, 3.2 if road.rank > 1 else 2.6)
+			if City.AREA.grow(-1.0).has_point(middle[i]):
+				free = _room(middle[i], _tangent(middle, i), 1.0 if s == 0 else -1.0, near)
+			inner[s].append(-free.x)
+			outer[s].append(free.y)
+	for s in 2:
+		var sorted: PackedFloat32Array = outer[s].duplicate()
+		sorted.sort()
+		inner[s] = _narrowest(inner[s], 0.0)
+		outer[s] = _narrowest(outer[s], sorted[count / 2] + 0.6)  # an Einmündungen reicht die Fahrbahn scheinbar weiter
+	# Streifen für zwei Spuren und für eine einzelne, gemessen nach rechts: [Anfang, Ende]
+	var pair := [[], []]
+	var alone := []
+	road.width = INF
+	var both := INF
+	for i in count:
+		var shift: float = (outer[0][i] - outer[1][i]) / 2.0
+		var right := Vector2(maxf(shift, -inner[0][i]), outer[0][i])
+		var left := Vector2(-outer[1][i], minf(shift, inner[1][i]))
+		pair[0].append(right)
+		pair[1].append(left)
+		var one := Vector2(left.x, right.y)
+		if inner[0][i] < -0.3 or inner[1][i] < -0.3:
+			one = right if right.y - right.x > minf(LANE + 0.2, left.y - left.x) else left
+		alone.append(one)
+		if i > 1 and i < count - 2 or i == count / 2:
+			road.width = minf(road.width, one.y - one.x)
+			both = minf(both, 2.0 * minf(right.y - right.x, left.y - left.x))
+	road.narrow = both < 2.0 * LANE
+	if not road.oneway and not road.narrow:
+		road.width = both
+	if road.width < LANE:
+		return
+	for d in 2:
+		if d == 1 and road.oneway:
+			break
+		var asides := PackedFloat32Array()
+		for i in count:
+			var strip: Vector2 = alone[i] if road.oneway or road.narrow else pair[d][i]
+			var width := strip.y - strip.x
+			var aside := (strip.x + strip.y) / 2.0
+			var wide := 6.0 if road.oneway or road.narrow else 4.5
+			if width > wide:  # mehrere Spuren in eine Richtung: rechts fahren
+				aside += lerpf(0.0, width / 2.0 - 1.9, clampf((width - wide) / 1.5, 0.0, 1.0)) * (1.0 if d == 0 else -1.0)
+			asides.append(aside)
+		asides = _smooth_values(asides, 3)
+		var lane := Lane.new()
+		for i in count:
+			lane.points.append(middle[i] + _right(_tangent(middle, i)) * asides[i])
+		if d == 1:
+			lane.points.reverse()
+		lane.speed = road.speed
+		lane.rank = road.rank
+		lane.road = road
+		lane.from = road.from if d == 0 else road.to
+		lane.to = road.to if d == 0 else road.from
+		var world := City.AREA.grow(BEYOND - 1.0)
+		lane.entry = not world.has_point(lane.points[0])
+		lane.exit = not world.has_point(lane.points[-1])
+		if not _meets_tram(lane.points) and not _leans(lane.points):
+			road.lanes[d] = lane
+
+## Läge das Auto hier schief? An manchen Böschungen passt das Gelände nicht zur Straße.
+func _leans(points: PackedVector2Array) -> bool:
+	var bad := 0
+	for i in points.size():
+		var side := _right(_tangent(points, i)) * 0.85
+		bad += int(absf(Terrain.height(points[i].x + side.x, points[i].y + side.y) - Terrain.height(points[i].x - side.x, points[i].y - side.y)) > 0.4)
+	return bad > 1
+
+## Käme auf dieser Spur eine Bahn entgegen?
+func _meets_tram(points: PackedVector2Array) -> bool:
+	var bad := 0
+	for i in range(1, points.size() - 1, 2):
+		var along := _tangent(points, i)
+		for rail in _rails:
+			for k in rail.size():
+				if rail[k].distance_squared_to(points[i]) < 9.0 and _tangent(rail, k).dot(along) < -0.8 and absf((rail[k] - points[i]).dot(_right(along))) < 2.1:
+					bad += 1
+					break
+	return bad > 4
+
+## Straßen, in denen keine zwei Autos aneinander vorbeikommen, werden nur in einer Richtung befahren. Welche das ist,
+## entscheidet, wie viel vom Netz dadurch zusammenhängt.
+func _turn_narrow_ones() -> void:
+	var narrow := _roads.filter(func(r): return r.lanes[0] and r.lanes[1] and r.narrow)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for road: Road in narrow:
+		road.lanes[1 if rng.randf() < 0.5 else 0] = null
+	var flip := func(road: Road) -> void:  # dieselbe Linie andersherum
+		var d := 0 if road.lanes[0] else 1
+		var lane: Lane = road.lanes[d]
+		lane.points.reverse()
+		var from := lane.from
+		lane.from = lane.to
+		lane.to = from
+		var entry := lane.entry
+		lane.entry = lane.exit
+		lane.exit = entry
+		road.lanes[d] = null
+		road.lanes[1 - d] = lane
+	var best := _reach()
+	for i in 900 if narrow else 0:
+		var pick: Array = [narrow[rng.randi() % narrow.size()]]
+		if rng.randf() < 0.4:
+			pick.append(narrow[rng.randi() % narrow.size()])
+		if pick.size() == 2 and pick[0] == pick[1]:
+			continue
+		pick.map(flip)
+		var now := _reach()
+		if now >= best:
+			best = now
+		else:
+			pick.map(flip)
+	print("         %d schmale Straßen nur in einer Richtung, %.1f km Spuren hängen zusammen" % [narrow.size(), best / 1000.0])
+
+## Länge aller Spuren, die im größten zusammenhängenden Netz liegen, nur nach den Knoten gerechnet
+func _reach() -> float:
+	var out := {}
+	var into := {}
+	var all: Array[Lane] = []
+	for road in _roads:
+		for lane in road.lanes:
+			if lane:
+				all.append(lane)
+				var a: Vector2i = Vector2i.MAX if lane.entry else lane.from
+				var b: Vector2i = Vector2i.MAX if lane.exit else lane.to
+				out.get_or_add(a, []).append(b)
+				into.get_or_add(b, []).append(a)
+	var there := _flood(Vector2i.MAX, out)
+	var back := _flood(Vector2i.MAX, into)
+	var sum := 0.0
+	for lane in all:
+		var a: Vector2i = Vector2i.MAX if lane.entry else lane.from
+		var b: Vector2i = Vector2i.MAX if lane.exit else lane.to
+		if there.has(a) and back.has(b):
+			sum += lane.points.size() * STEP
+	return sum
+
+static func _flood(start: Variant, links: Dictionary) -> Dictionary:
+	var seen := {start: true}
+	var open := [start]
+	while open:
+		for other in links.get(open.pop_back(), []):
+			if not seen.has(other):
+				seen[other] = true
+				open.append(other)
+	return seen
+
+# ---------------------------------------------------------------- Kreuzungen
+
+## Spuren vor den Kreuzungen enden lassen und mit Bögen verbinden
+func _cross() -> void:
+	var group := {}  # Knoten -> Kreuzung. Knoten dicht beieinander sind eine einzige, etwa bei getrennten Fahrbahnen
+	var find := func(k: Vector2i) -> Vector2i:
+		while group.get(k, k) != k:
+			k = group[k]
+		return k
+	var trims := {}  # [Straße, Knoten] -> so weit vorher endet die Spur
+	for k: Vector2i in _nodes:
+		var arms: Array = _nodes[k].filter(func(r): return r.lanes[0] or r.lanes[1])
+		for road: Road in arms:
+			var trim := 2.0
+			var mine := _heading(road, k)
+			for other: Road in arms:
+				if other != road and absf(mine.cross(_heading(other, k))) > 0.35 and arms.size() > 2:
+					trim = maxf(trim, clampf(other.width / 2.0, 1.6, 7.0) / absf(mine.cross(_heading(other, k))) + 2.2)
+			trims[[road, k]] = minf(minf(trim, 12.0), _length(road.line) * 0.42)
+	for road in _roads:
+		if (road.lanes[0] or road.lanes[1]) and _length(road.line) - trims[[road, road.from]] - trims[[road, road.to]] < 9.0 and _nodes[road.from].size() > 2 and _nodes[road.to].size() > 2:
+			group[find.call(road.from)] = find.call(road.to)
+	var ids := {}
+	for road in _roads:
+		for lane in road.lanes:
+			if lane:
+				var a: int = 0 if lane.entry else roundi(trims[[road, lane.from]] / STEP)
+				var b: int = 0 if lane.exit else roundi(trims[[road, lane.to]] / STEP)
+				var most: int = maxi(0, (lane.points.size() - 2) / 2)
+				lane.points = lane.points.slice(mini(a, most), lane.points.size() - mini(b, most))
+				if group.has(lane.from) or group.has(lane.to):
+					if find.call(lane.from) == find.call(lane.to):
+						lane.knot = ids.get_or_add(find.call(lane.from), ids.size())
+				_lanes.append(lane)
+	var leaving := {}
+	for lane in _lanes:
+		if not lane.entry:
+			leaving.get_or_add(lane.from, []).append(lane)
+	for lane: Lane in _lanes.duplicate():
+		if lane.exit:
+			continue
+		var plain: bool = _nodes[lane.to].filter(func(r): return r.lanes[0] or r.lanes[1]).size() < 3
+		for onward: Lane in leaving.get(lane.to, []):
+			var d0 := _tangent(lane.points, lane.points.size() - 1)
+			var d1 := _tangent(onward.points, 0)
+			if onward.road == lane.road or d0.dot(d1) < -0.8:
+				continue
+			var a := lane.points[-1]
+			var b := onward.points[0]
+			var pull := a.distance_to(b) * (0.36 if d0.dot(d1) > 0.3 else 0.5)
+			var bend := PackedVector2Array()
+			for i in 13:
+				bend.append(a.bezier_interpolate(a + d0 * pull, b - d1 * pull, b, i / 12.0))
+			var turn := Lane.new()
+			turn.points = _resample(bend, STEP) if a.distance_to(b) > STEP else PackedVector2Array([a, b])
+			turn.speed = minf(lane.speed, onward.speed)
+			turn.rank = lane.rank
+			turn.knot = -1 if plain and lane.knot < 0 and onward.knot < 0 else ids.get_or_add(find.call(lane.to), ids.size())
+			turn.next = [onward]
+			lane.next.append(turn)
+			_lanes.append(turn)
+
+## Richtung, in der eine Straße den Knoten verlässt
+static func _heading(road: Road, k: Vector2i) -> Vector2:
+	var line := road.line
+	if road.from != k:
+		line = line.duplicate()
+		line.reverse()
+	var i := 1
+	while i < line.size() - 1 and line[0].distance_to(line[i]) < 8.0:
+		i += 1
+	return (line[i] - line[0]).normalized()
+
+## Nur behalten, was man von draußen erreicht und von wo aus man wieder hinauskommt
+func _keep_connected() -> void:
+	var out := {}
+	var into := {}
+	for lane in _lanes:
+		var after := []
+		after.append_array(lane.next)
+		if lane.exit:
+			after.append("draußen")
+		out[lane] = after
+		for other in after:
+			into.get_or_add(other, []).append(lane)
+		if lane.entry:
+			out.get_or_add("draußen", []).append(lane)
+			into.get_or_add(lane, []).append("draußen")
+	var there := _flood("draußen", out)
+	var back := _flood("draußen", into)
+	_lanes = _lanes.filter(func(l): return there.has(l) and back.has(l))
+	for lane in _lanes:
+		lane.next = lane.next.filter(func(l): return there.has(l) and back.has(l))
+
+func _write() -> void:
+	var number := {}
+	var knots := {}
+	for lane in _lanes:
+		number[lane] = number.size()
+	var rows := []
+	var sum := 0.0
+	for lane in _lanes:
+		var flat := []
+		for p in lane.points:
+			flat.append_array([snappedf(p.x, 0.01), snappedf(-p.y, 0.01)])
+		rows.append(JSON.stringify([snappedf(lane.speed, 0.1), lane.rank, knots.get_or_add(lane.knot, knots.size()) if lane.knot >= 0 else -1, lane.next.map(func(l): return number[l]), flat]))
+		sum += _length(lane.points)
+	FileAccess.open(OUT, FileAccess.WRITE).store_string("[\n" + ",\n".join(rows) + "\n]\n")
+	print("         %d Fahrspuren mit %.1f km, %d Kreuzungen, %d Einfahrten von außen" % [rows.size(), sum / 1000.0, knots.size(), _lanes.filter(func(l): return l.entry).size()])

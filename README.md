@@ -4,6 +4,8 @@ Open-World-Spiel im Comic-Look, spielt in Augsburg. Bisher ist es ein Third-Pers
 
 Unterwegs triffst du auf rund 270 Leute, allein oder in Gruppen, auf Plätzen, an Haltestellen und auf den echten Fußwegen. Durch sie hindurchlaufen kann man nicht. Sie weichen dir, einander und Autos aus und lassen Straßenbahnen vorbei.
 
+Auf den Straßen fahren je nach Gegend bis zu 44 Autos um dich herum. Sie halten sich an Fahrspuren und Einbahnstraßen, gewähren an Kreuzungen Vorfahrt und bremsen für Passanten, Straßenbahnen und dich. Wer sie mit dem eigenen Auto rammt, schiebt sie weg, danach fahren sie weiter. Einsteigen kann man nur in geparkte Autos.
+
 ## Starten
 
 1. Godot 4.8 (Standardversion) von https://godotengine.org/download laden.
@@ -38,6 +40,7 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
 | Rathaus, St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos; die Südseite des Rathauses ist unten ergänzt, dort fehlt ein Foto |
 | Perlachturm und St. Peter am Perlach | Grundriss und Dächer nach den amtlichen Daten, Turmhöhe und Einzelheiten nach freien Fotos; der Turm trägt noch die Haube, die seit Juli 2025 zur Sanierung abgenommen ist |
+| Verkehr | Straßen, Einbahnstraßen und Tempolimits aus OpenStreetMap; Fahrspuren und Vorfahrt sind daraus abgeleitet, Ampeln gibt es nicht, enge Straßen führen im Spiel nur in eine Richtung |
 | Autos | acht frei erfundene Modelle und ein Taxi, alle fahrbar |
 | Passanten | erfunden; sie gehen auf den Fußwegen aus OpenStreetMap, zwischen Läden sind es mehr als in Wohnstraßen |
 
@@ -53,18 +56,18 @@ foreach ($q in "augsburg", "linien", "laeden") { curl.exe --fail -A "osm-abruf/1
 ```
 
 - **Farben und Bauart eines Hauses:** `daten/fassaden.json` ändern und das Spiel starten. Es baut die Häuser dann neu, auf einem schnellen Rechner in etwa 15 Sekunden. Alle Felder erklärt `daten/lod2/LIESMICH.txt`. Dafür reichen die vier `.gml`-Dateien.
-- **Gelände, Straßen, Bäume, Ortsnamen, Minikarte:** `godot --headless --path . --script werkzeuge/gebiet_bauen.gd` und danach `godot --headless --path . --import`. Dauert zusammen etwa eine Minute.
+- **Gelände, Straßen, Bäume, Ortsnamen, Minikarte:** `godot --headless --path . --script werkzeuge/gebiet_bauen.gd` und danach `godot --headless --path . --import`. Dauert zusammen etwa eine Minute. Nur die Fahrspuren in 15 Sekunden: `-- --nur-strassen` an den ersten Befehl anhängen.
 
 ## Aufbau
 
 | Ordner | Inhalt |
 |---|---|
-| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `tram.gd`, `passerby.gd`, `walker.gd`, `hud.gd`; Stadt: `city.gd`, `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `tree_mesh.gd` |
+| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `traffic.gd`, `driver.gd` (Verkehr), `tram.gd`, `passerby.gd`, `walker.gd`, `hud.gd`; Stadt: `city.gd`, `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `tree_mesh.gd` |
 | `shaders/` | Comic-Look: Fassaden, Dächer, Boden, Wasser, Laub, Figuren, Tuschelinien, Himmel |
 | `daten/` | bekannte Fassaden (`fassaden.json`), Abfragen für OpenStreetMap und Ablage für die amtlichen Dateien |
 | `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
 | `assets/wahrzeichen/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
-| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft `rathaus.py`, `perlach.py`, `dom.py` und `ulrich.py` auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py` und `statuen.py`) und die Autos (`autos.py`, `blech.py`), Selbsttest |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft `rathaus.py`, `perlach.py`, `dom.py` und `ulrich.py` auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py` und `statuen.py`) und die Autos (`autos.py`, `blech.py`), Selbsttest |
 
 Wahrzeichen und Autos neu erzeugen, einzelne mit Namen dahinter:
 

@@ -24,6 +24,8 @@ var _look := 0.0      # bis zum nächsten Blick nach vorn
 var _held := 0.0      # so lange steht schon eine andere Bahn im Weg
 var _patience := 15.0  # danach geht es trotzdem weiter, sonst blockieren sich zwei Bahnen für immer
 var _tick := 0
+var _circles := PackedVector2Array()
+var _drawn := -1
 var _owed := 0.0  # Zeit, die eine ferne Bahn noch nachzuholen hat
 
 func setup(line: Dictionary, start: float) -> void:
@@ -111,7 +113,7 @@ func _drive(delta: float) -> void:
 ## Ist das Gleis auf den nächsten Metern frei?
 func _look_ahead() -> bool:
 	lane.clear()
-	if _wait < 2.0 and _nodes[0].visible and _nodes[0].global_position.distance_squared_to(Passerby.viewer) < 40000.0:
+	if _wait < 2.0 and _nodes[0].visible and _nodes[0].global_position.distance_squared_to(Passerby.viewer) < 75000.0:
 		for i in int(6.0 + _speed * 1.75):
 			var p := _rail(offset + 2.5 + i * 2.0)
 			lane.append(Vector2(p.x, p.z))
@@ -124,7 +126,7 @@ func _look_ahead() -> bool:
 	for o in obstacles:
 		if is_instance_valid(o) and o.is_visible_in_tree() and o.global_position.distance_squared_to(way[1]) < 400.0:
 			for p in way:
-				if o.global_position.distance_to(p) < (1.9 if o is Player else 3.0):
+				if (o.distance_to(p) < 1.3 if o is Car else o.global_position.distance_to(p) < 1.9):
 					return false
 	for t in fleet:
 		if t != self and way.slice(0, 3).any(func(p: Vector3): return t.touches(p, 0.5)):
@@ -142,6 +144,32 @@ func way_out(at: Vector2) -> Vector2:
 			var side := Vector2(-along.y, along.x).normalized()
 			return side if d.dot(side) >= 0.0 else -side
 	return Vector2.ZERO
+
+## Kommt diese Bahn gleich hier vorbei?
+func is_bound_for(at: Vector2, room: float) -> bool:
+	for p in lane:
+		if p.distance_squared_to(at) < room * room:
+			return true
+	return false
+
+func motion() -> Vector2:
+	return Crowd.flat(-_nodes[0].global_basis.z).normalized() * _speed
+
+func is_near(at: Vector2, room: float) -> bool:
+	return Crowd.flat(_nodes[3].global_position).distance_squared_to(at) < room * room
+
+## Grundriss der Wagen als Kreise von einem Meter dreißig
+func circles() -> PackedVector2Array:
+	if _drawn != Engine.get_physics_frames():
+		_drawn = Engine.get_physics_frames()
+		_circles.clear()
+		for i in _nodes.size():
+			if _nodes[i].visible:
+				var axis := Crowd.flat(_nodes[i].global_basis.z)
+				var reach: float = SIZES[PARTS[i][0]].z / 2.0 - 1.0
+				for k in ([-1.0, -0.35, 0.35, 1.0] if reach > 1.0 else [0.0]):
+					_circles.append(Crowd.flat(_nodes[i].global_position) + axis * k * reach)
+	return _circles
 
 func position_of_head() -> Vector3:
 	return _nodes[0].global_position

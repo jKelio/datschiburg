@@ -49,6 +49,7 @@ class Shape:
 	var cut_a := false  # gerade abgeschnitten statt rund
 	var cut_b := false
 
+var _streets := preload("res://werkzeuge/strassennetz.gd").new()
 var _ways: Array[Dictionary] = []
 var _areas: Array[Dictionary] = []
 var _nodes: Array[Dictionary] = []
@@ -77,6 +78,11 @@ func _initialize() -> void:
 		_landmarks.append(_mirror(ring))
 	_read_osm()
 	_read_houses()
+	if "--nur-strassen" in OS.get_cmdline_user_args():
+		_streets.build(_ways, _is_house)
+		_step("Fertig")
+		quit()
+		return
 	_step("Quellen gelesen: %d Wege, %d Flächen, %d Punkte, %d Häuser" % [_ways.size(), _areas.size(), _nodes.size(), _houses.size()])
 	_shapes()
 	_draw()
@@ -84,6 +90,7 @@ func _initialize() -> void:
 	_terrain()
 	_step("Gelände gerechnet")
 	_write_json()
+	_streets.build(_ways, _is_house)
 	_step("Fertig")
 	quit()
 
@@ -301,7 +308,7 @@ func _shapes() -> void:
 		var tags: Dictionary = area.tags
 		var rings: Array[PackedVector2Array] = area.rings
 		var wet: bool = tags.get("natural") == "water" or tags.get("amenity") == "fountain"
-		if rings.is_empty() or (_piped(tags) if wet else _hidden(tags)):
+		if rings.is_empty() or (_piped(tags) or _is_buried(area) if wet else _hidden(tags)):
 			continue
 		if tags.get("man_made") == "bridge":
 			if _size(rings[0]) > 80.0:  # kleinere sind Stege
@@ -334,6 +341,11 @@ func _shapes() -> void:
 		for key in GREENS:
 			if tags.get(key) in GREENS[key]:
 				_add(GREEN, [], 0.0, rings)
+
+## Wasserfläche unter der Straße: Sie liegt tiefer, und ein Rohr führt hindurch
+func _is_buried(area: Dictionary) -> bool:
+	return int(area.tags.get("layer", "0")) < 0 and _ways.any(func(way):
+		return way.tags.has("waterway") and _piped(way.tags) and Geometry2D.is_point_in_polygon((way.line[0] + way.line[1]) / 2.0, area.rings[0]))
 
 static func _size(ring: PackedVector2Array) -> float:
 	var sum := 0.0
@@ -917,6 +929,7 @@ func _bridges() -> void:
 		var high_a := maxf(_height(a), _height(a - dir * 1.5))
 		var high_b := maxf(_height(b), _height(b + dir * 1.5))
 		fixed.append([a, b, float(way.get("half", 1.2)) + 0.8, high_a, high_b])
+	fixed.append_array(_culverts())
 	for f in fixed:
 		var a: Vector2 = f[0]
 		var b: Vector2 = f[1]
@@ -929,6 +942,34 @@ func _bridges() -> void:
 				var i := _index(x, z)
 				if City.AREA.has_point(p) and t > -0.1 and t < 1.1 and absf((p - a).cross(axis) / axis.length()) < f[2]:
 					_h[i] = maxf(_h[i], lerpf(f[3], f[4], clampf(t, 0.0, 1.0)))
+
+## Wo eine Straße über einen verrohrten Bach führt, zeigt das Höhenmodell manchmal trotzdem einen Graben
+func _culverts() -> Array[Array]:
+	const REACH := 7.0  # so weit reicht der Graben neben dem Bach
+	var out: Array[Array] = []
+	var pipes := _ways.filter(func(way): return way.tags.has("waterway") and _piped(way.tags))
+	for way in _ways:
+		if not way.has("half") or not way.tags.has("highway") or way.tags.highway in PATHS or _hidden(way.tags) or _is_deck(way):
+			continue
+		var points := _along(way.line, 1.0)
+		var first := -1
+		for i in points.size() + 1:
+			var over := i < points.size() and pipes.any(func(pipe):
+				for k in pipe.line.size() - 1:
+					if points[i].distance_to(Geometry2D.get_closest_point_to_segment(points[i], pipe.line[k], pipe.line[k + 1])) < REACH:
+						return true
+				return false)
+			if over and first < 0:
+				first = i
+			elif not over and first >= 0:
+				var a := points[first]
+				var b := points[i - 1]
+				var length := a.distance_to(b)
+				# nur Querungen: Wo die Straße dem Rohr folgt, gäbe die Gerade das Gelände nicht wieder
+				if length > 2.0 and length < 4.0 * REACH and City.AREA.has_point(a.lerp(b, 0.5)):
+					out.append([a, b, float(way.half) + 0.8, _height(a), _height(b)])
+				first = -1
+	return out
 
 ## Runde ebene Fläche, zum Beispiel unter einem Brunnen
 func _flatten(at: Vector2, radius: float) -> void:

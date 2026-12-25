@@ -13,6 +13,7 @@ var cars: Array[Car] = []
 var car: Car = null
 var trams: Array[Tram] = []
 var crowd := Crowd.new()
+var traffic := Traffic.new()
 
 func _ready() -> void:
 	_environment()
@@ -42,6 +43,9 @@ func _ready() -> void:
 			tram.find_room()
 			trams.append(tram)
 	_people()
+	add_child(traffic)
+	traffic.setup()
+	near.append_array(Traffic.cars)
 	var flock := Pigeons.new()
 	flock.home = Terrain.on(-18, 13)
 	add_child(flock)
@@ -209,6 +213,7 @@ func toggle_car() -> void:
 			return
 		player.set_active(false)
 		car.driven = true
+		Traffic.hero = car
 		car.wake()
 		Passerby.danger = [car]
 		camera_rig.target = car
@@ -226,6 +231,7 @@ func toggle_car() -> void:
 			player.figure.reparent(player, false)
 			player.figure.position = Vector3.ZERO
 		car.driven = false
+		Traffic.hero = null
 		camera_rig.remove_excluded_object(car.get_rid())
 		camera_rig.target = player
 		camera_rig.in_car = false
