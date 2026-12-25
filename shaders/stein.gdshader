@@ -7,12 +7,17 @@ render_mode specular_disabled;
 #include "ziegel.gdshaderinc"
 uniform vec3 lack : source_color = vec3(1.0);
 uniform bool bauwerk = false; // nur für Unbewegtes, die Struktur hängt an Weltkoordinaten
+// Nur an Autos: Blinker links, Blinker rechts, Bremslicht, dazu der Versatz im Blinktakt, negativ bei Wagen, deren Blinker
+// hinter dunkelrotem Glas sitzt. Alles andere lässt es auf null.
+instance uniform vec4 leuchten = vec4(0.0);
 varying vec3 welt;
 varying flat vec3 ton; // Farbe einer Ecke, gleich im ganzen Dreieck
+varying float seite;   // im Modell, links negativ
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ton = COLOR.rgb;
+	seite = VERTEX.x;
 }
 
 void fragment() {
@@ -44,4 +49,13 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
+	if (leuchten.x + leuchten.y + leuchten.z > 0.0) { // Die Gläser erkennt man an den Farben BLINKER, ROT und DUNKELROT aus autos.py
+		bool blinker = distance(ton, vec3(0.941, 0.627, 0.188)) < 0.02 || leuchten.w < 0.0 && distance(ton, vec3(0.557, 0.102, 0.090)) < 0.02;
+		bool rueck = distance(ton, vec3(0.831, 0.165, 0.125)) < 0.02;
+		float an = float(rueck) * leuchten.z + float(blinker) * (seite < 0.0 ? leuchten.x : leuchten.y) * step(fract(TIME * 1.5 + leuchten.w), 0.5);
+		if (an > 0.5) {
+			ALBEDO = vec3(0.0);
+			EMISSION = blinker ? vec3(1.0, 0.62, 0.06) : vec3(1.0, 0.045, 0.03);
+		}
+	}
 }

@@ -2,14 +2,16 @@ class_name Lod2Import
 ## Baut die Häuser aus amtlichen 3D-Gebäuden (CityGML, LoD2) der Bayerischen Vermessungsverwaltung.
 ## Das Ergebnis liegt fertig in res://assets/stadt/haeuser, das Spiel braucht die großen Quelldateien also nicht.
 ## Liegen sie in res://daten/lod2 und hat sich etwas geändert, werden die Häuser beim Start neu gebaut.
-## Fenster, Gauben und Kamine stehen nicht in den Daten. Bekannte Häuser beschreibt res://daten/fassaden.json,
-## die Läden kommen aus OpenStreetMap, alles andere wird passend ergänzt.
+## Fenster, Gauben, Kamine und Farben stehen nicht in den Daten. Bekannte Häuser beschreibt res://daten/fassaden.json. Dächer, Gauben,
+## Kamine und manche Geschosszahl kommen aus daecher.json, vermessen im Luftbild (werkzeuge/dachdaten.py), die Läden aus OpenStreetMap.
+## Es gilt: Foto vor OpenStreetMap vor Messung vor Schätzung. Alles andere wird passend ergänzt.
 
 const FOLDER := "res://daten/lod2"
 const BAKED := "res://assets/stadt/haeuser"
 const KNOWN := "res://daten/fassaden.json"
-const VERSION := 10  # erhöhen, wenn sich das Ergebnis ändert, sonst bleiben die alten Häuser stehen
-const SOURCES := [KNOWN, "res://assets/stadt/stadt.json", "res://assets/stadt/boden_sdf.png", "res://assets/stadt/gelaende.res"]
+const MEASURED := "res://assets/stadt/daecher.json"
+const VERSION := 11  # erhöhen, wenn sich das Ergebnis ändert, sonst bleiben die alten Häuser stehen
+const SOURCES := [KNOWN, MEASURED, "res://assets/stadt/stadt.json", "res://assets/stadt/boden_sdf.png", "res://assets/stadt/gelaende.res"]
 const VIEW := 900.0  # so weit rund um das Spielgebiet stehen Häuser
 # ETRS89/UTM32 -> Spielkoordinaten (Ursprung Rathausplatz, inklusive Meridiankonvergenz)
 const E0 := 640566.823
@@ -19,6 +21,9 @@ const COLORS := ["f1e3c2", "e9cf9b", "ebc8ab", "e6cabd", "d3d8bf", "cbd1d3", "f3
 const COLORS_MODERN := ["e4dccb", "d9d4c8", "dcc7af", "ebe4d6"]
 const COLORS_PUBLIC := ["f1e3c2", "efd9a8", "f3efe6", "e9c98b"]
 const ROOFS := ["b0563a", "a65138", "984a36", "b8603f", "a5573f", "8c4a38"]
+const GRAVEL := Color("8f9296")
+const METAL := Color("8b9a96")
+const COVERS := {ziegel = 1, blech = 2, kupfer = 2, kies = 3, bitumen = 4, gruen = 5}  # wie in dach.gdshader, 0 = nach der Neigung
 const SHUTTERS := ["5a7560", "7d5f4c", "8e3b34"]  # Klappläden: grün, braun, rot, wie in fassade.gdshader
 const STONE := Color("b9a98a")
 const TRIM := Color("e6dfd0")
@@ -31,8 +36,10 @@ const CANOPY := 1610
 const BRIDGE := 1800
 
 class House:
-	var walls := []  # [[Außenring, Löcher], ...]
-	var roofs := []
+	var id := ""       # amtliche Nummer
+	var data := {}     # Eintrag aus daecher.json, leer = nicht vermessen
+	var walls := []    # [[Außenring, Löcher], ...]
+	var roofs := []    # [[Außenring, Löcher, Nummer der Fläche], ...]
 	var plans: Array[PackedVector2Array] = []  # Grundriss (x, z)
 	var use := 0
 	var is_building := true  # false: Bauwerk wie Überdachung, Mauer oder Brücke
@@ -57,9 +64,15 @@ class House:
 	var bays := 0       # Zahl der Erker
 	var crest := ""     # Giebelaufsatz: treppe oder schweif
 	var main: Front     # Schauseite
+	var main_cover := -2  # Platz der Hauptdachfläche in der Palette, wenn ihre Farbe vom Foto kommt
 
 	func is_canopy() -> bool:
 		return not is_building and use == CANOPY
+
+	## Platz einer Dachfläche in der Palette, -1 = nicht vermessen
+	func cover(face: int) -> int:
+		var all: Variant = data.get("f", -1)
+		return int(all[face]) if all is Array else int(all)
 
 class Front:
 	var normal: Vector3
@@ -71,13 +84,43 @@ class Front:
 	var gable := false
 	var parts := []  # [[Außenring, Löcher, Nachbar davor?], ...]
 
+## Geneigte Dachfläche mit eigenen Koordinaten: u entlang der Traufe, bergauf gesehen nach rechts, v waagrecht bergauf
+class Slope:
+	var face := 0
+	var normal: Vector3
+	var out: Vector3     # waagrecht bergab
+	var along: Vector3
+	var corner: Vector3  # Nullpunkt: Ecke unten links
+	var rise := 0.0      # Steigung
+	var height := -INF   # First über Traufe
+	var outline: PackedVector2Array
+	var holes := []
+	var eaves: Array[PackedVector3Array] = []
+	var color: Color
+
+	func at(u: float, v: float, above := 0.0) -> Vector3:
+		return corner + along * u - out * v + Vector3.UP * (v * rise + above)
+
+	## Liegt das Rechteck ganz auf der Fläche?
+	func holds(u: float, v: float, width: float, depth: float) -> bool:
+		var box := PackedVector2Array()
+		for p: Vector3 in [at(u - width / 2.0, v), at(u + width / 2.0, v), at(u + width / 2.0, v + depth), at(u - width / 2.0, v + depth)]:
+			box.append(Vector2(p.x, p.z))
+		return Geometry2D.clip_polygons(box, outline).is_empty() and holes.all(func(hole): return Geometry2D.intersect_polygons(box, hole).is_empty())
+
 var _houses: Array[House] = []
 var _grid := {}
 var _cells := {}
 var _map: Image
 var _facts := {}  # Nummer des Hauses -> Eintrag aus fassaden.json
 var _shops := {}  # Nummern der Häuser mit Laden oder Lokal
+var _palette := []  # [[Deckung, Farbe], ...] aus daecher.json
 var _count := 0
+# Für den Selbsttest: größere Häuser im Spielgebiet, wie viele davon vermessen sind, und je Haus mit gezählten Gauben
+# die Zahl auf dem Foto und die im Luftbild
+var _large := 0
+var _seen := 0
+var _hits := PackedInt32Array()
 
 ## Häuser laden und bei Bedarf vorher neu bauen. Gibt ihre Zahl zurück.
 static func run(city: City) -> int:
@@ -113,10 +156,11 @@ static func _rebuild(city: City, sources: Dictionary, scenes: Dictionary) -> voi
 	print("Baue die Häuser neu, das dauert etwa eine halbe Minute: %s" % ", ".join(old))
 	Terrain.load_data()
 	var map := (load("res://assets/stadt/boden_sdf.png") as Texture2D).get_image()
+	var measured := _measurements()
 	var builders: Array[Lod2Import] = []
 	for id in old:
 		builders.append(Lod2Import.new())
-	var job := WorkerThreadPool.add_group_task(func(i: int): builders[i]._prepare(sources[old[i]], city.data, map), old.size())
+	var job := WorkerThreadPool.add_group_task(func(i: int): builders[i]._prepare(sources[old[i]], city.data, map, measured), old.size())
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	DirAccess.make_dir_recursive_absolute(BAKED)
 	for i in old.size():
@@ -133,9 +177,12 @@ static func to_local(e: float, n: float) -> Vector2:
 	return Vector2(M[0] * de + M[1] * dn, M[2] * de + M[3] * dn)  # Ost, Nord
 
 ## Alles, was rechnet. Läuft je Kachel in einem eigenen Thread.
-func _prepare(path: String, data: Dictionary, map: Image) -> void:
+func _prepare(path: String, data: Dictionary, map: Image, measured: Dictionary) -> void:
 	_map = map
+	_palette = measured.palette
 	_parse(path)
+	for house in _houses:
+		house.data = measured.haeuser.get(house.id, {})
 	_measure()
 	_fill_grid()
 	var known := _known()
@@ -160,11 +207,17 @@ func _prepare(path: String, data: Dictionary, map: Image) -> void:
 		_choose_main(house, fronts)
 		for front in fronts:
 			_facade(house, front)
-		var near := City.AREA.grow(60).has_point(house.centre)
+		var slopes: Array[Slope] = []
 		for r in house.roofs:
-			_roof(house, r[0], r[1], near)
-		if near and house.style in [1, 2, 4, 6]:
-			_chimney(house)
+			var slope := _roof(house, r)
+			if slope and house.style != 0 and City.AREA.grow(60).has_point(house.centre):
+				_eaves(house, slope)
+				slopes.append(slope)
+		_dormers(house, slopes)
+		_chimneys(house, slopes)
+		if house.is_building and house.top - house.ground > 5.0 and City.AREA.has_point(house.centre) and house.plans.reduce(func(sum, plan): return sum + _area(plan), 0.0) > 45.0:
+			_large += 1
+			_seen += int(house.data.has("f"))
 	for key: Vector2i in _cells:
 		for id: String in _cells[key]:
 			_cells[key][id].index()
@@ -188,6 +241,9 @@ func _finish(stamp: String) -> Node3D:
 		root.add_child(part)
 		part.owner = root
 	root.set_meta("haeuser", _count)
+	root.set_meta("gross", _large)
+	root.set_meta("vermessen", _seen)
+	root.set_meta("gauben", _hits)
 	root.set_meta("stand", stamp)
 	return root
 
@@ -201,6 +257,14 @@ static func _known() -> Dictionary:
 	push_error("%s ist nicht lesbar, alle Häuser bekommen geschätzte Farben" % KNOWN)
 	return {"haeuser": []}
 
+## Aus der Luft vermessene Dächer. Fehlt die Datei, sehen die Häuser aus wie ohne Messung.
+static func _measurements() -> Dictionary:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(MEASURED))
+	if data is Dictionary and data.get("haeuser") is Dictionary:
+		return data
+	push_error("%s ist nicht lesbar, alle Dächer werden geschätzt" % MEASURED)
+	return {"palette": [], "haeuser": {}}
+
 func _parse(path: String) -> void:
 	var xml := XMLParser.new()
 	if xml.open(path) != OK:
@@ -208,6 +272,7 @@ func _parse(path: String) -> void:
 		return
 	var house: House
 	var kind := ""
+	var face := 0  # zählt die Dachflächen wie daecher.json
 	var outer := PackedVector3Array()
 	var holes := []
 	var ring := PackedVector3Array()
@@ -218,7 +283,10 @@ func _parse(path: String) -> void:
 			XMLParser.NODE_ELEMENT:
 				var tag := xml.get_node_name().get_slice(":", xml.get_node_name().get_slice_count(":") - 1)
 				match tag:
-					"Building": house = House.new()
+					"Building":
+						house = House.new()
+						house.id = xml.get_named_attribute_value_safe("gml:id").rsplit("_", true, 1)[-1]
+						face = 0
 					"WallSurface", "RoofSurface", "GroundSurface", "OuterCeilingSurface", "ClosureSurface": kind = tag
 					"Polygon":
 						outer = PackedVector3Array()
@@ -250,13 +318,20 @@ func _parse(path: String) -> void:
 							match kind:
 								"WallSurface": house.walls.append([outer, holes])
 								"RoofSurface":  # senkrechte Dachflächen sind in Wirklichkeit Wände
-									(house.walls if absf(_normal_raw(outer).normalized().y) < 0.02 else house.roofs).append([outer, holes])
+									(house.walls if absf(_normal_raw(outer).normalized().y) < 0.02 else house.roofs).append([outer, holes, face])
+									face += 1
 								"GroundSurface": house.plans.append(_flat(outer))
 					"Building":
 						if not house.walls.is_empty() and not house.roofs.is_empty():
 							house.index = _houses.size()
 							_houses.append(house)
 						house = null
+
+static func _area(ring: PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in ring.size():
+		sum += ring[i].cross(ring[(i + 1) % ring.size()])
+	return absf(sum) / 2.0
 
 static func _flat(ring: PackedVector3Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -359,11 +434,14 @@ func _design(house: House) -> void:
 	var luck := func(salt: int) -> float: return absi(hash(house.dice + salt)) % 1000 / 1000.0
 	var flat := 0.0
 	var area := 0.0
+	var covers := {}  # Platz in der Palette -> Größe der steilen Dachflächen
 	for r in house.roofs:
 		var n := _normal_raw(r[0])
 		area += absf(n.y)
 		if absf(n.normalized().y) > 0.985:
 			flat += absf(n.y)
+		elif absf(n.normalized().y) < 0.945:
+			covers[house.cover(r[2])] = covers.get(house.cover(r[2]), 0.0) + absf(n.y)
 	house.tint = pick.call(COLORS)
 	house.tile = Color(ROOFS[house.dice / 31 % ROOFS.size()])
 	if not house.is_building:
@@ -382,6 +460,9 @@ func _design(house: House) -> void:
 		if house.use >= 3000 and house.use < 4000:
 			house.style = 1
 			house.tint = pick.call(COLORS_PUBLIC)
+	if house.style in [1, 2, 3]:
+		house.tint = Color(house.data.get("w", house.tint.to_html(false)))
+	house.floors = int(house.data.get("s", 0))
 	house.spacing = 2.1 if house.style == 3 else 2.5 + 0.7 * luck.call(1)
 	var fact: Dictionary = _facts.get(house.index, {})
 	if fact.is_empty():
@@ -394,7 +475,11 @@ func _design(house: House) -> void:
 		house.base = house.tint
 		return
 	house.tint = Color(fact.get("farbe", house.tint.to_html(false)))
-	house.tile = Color(fact.get("dach", house.tile.to_html(false)))
+	if fact.has("dach"):
+		house.tile = Color(fact.dach)
+		for place: int in covers:
+			if covers[place] > covers.get(house.main_cover, 0.0):
+				house.main_cover = place
 	if not fact.has("umriss") or house.style in [1, 2, 3]:  # Schuppen und Kirchen in einer Siedlung bleiben, was sie sind
 		house.style = int(fact.get("stil", house.style))
 	house.base = Color(fact.get("eg", house.tint.to_html(false)))
@@ -409,7 +494,9 @@ func _design(house: House) -> void:
 			if off < best:
 				best = off
 				house.shutter = i
-	house.floors = int(fact.get("geschosse", 0))
+	house.floors = int(fact.get("geschosse", house.floors))
+	if house.floors > 7:  # mehr passt nicht in CUSTOM1. Dann entscheidet die Traufhöhe, hier wie im Shader
+		house.floors = 0
 	house.dormers = int(fact.get("gauben", -1))
 	house.glass = clampi(roundi(fact.get("fenster", 1.0) * 8.0), 1, 15)
 	house.ribs = fact.get("lisenen_ab", INF)
@@ -557,7 +644,7 @@ func _facade(house: House, front: Front) -> void:
 		tint.a = ((0 if part[2] else style) * 16 + house.glass) / 255.0
 		tool.set_custom(2, Color(house.base, (house.flags + (128 if edge[3] - foot > house.ribs else 0)) / 255.0))
 		tool.set_custom(0, Color(edge[0] - front.from, edge[1] - foot, edge[2] - front.from, edge[3] - foot))
-		tool.set_custom(1, Color(maxf(edge[4] - front.from, 0.01), edge[5] - foot, house.dice % 997 / 997.0, axes + 64 * clampi(house.floors, 0, 7) + 512 * (house.shutter + 1)))
+		tool.set_custom(1, Color(maxf(edge[4] - front.from, 0.01), edge[5] - foot, house.dice % 997 / 997.0, axes + 64 * house.floors + 512 * (house.shutter + 1)))
 		tool.set_uv2(Vector2(length, tall))
 		var tris := _faces(part[0], part[1], func(p: Vector3): return Vector2(p.dot(front.along), p.y))
 		for side in [[edge[0], -0.01], [edge[4], 0.01]]:  # 1 cm in die Nachbarfassade ragen lassen, sonst blitzt es an der Naht durch
@@ -675,38 +762,54 @@ func _crest(house: House, front: Front, edge: PackedFloat32Array, uv: Callable) 
 		var foot := Vector2(end[0].x, end[1] - 0.2)
 		_quad("Stein", house, [at.call(foot, 0.05), at.call(end[0], 0.05), at.call(end[0], 0.05 - THICK), at.call(foot, 0.05 - THICK)], front.along * end[2], TRIM)
 
-func _roof(house: House, points: PackedVector3Array, holes: Array, near: bool) -> void:
-	var n := _normal_raw(points).normalized()
-	if n.y < 0.0:
-		n = -n
-	if n.y < 0.02:
-		return
-	var color := house.tile
-	if n.y > 0.985:
-		color = Color("8f9296")  # Kies
-	elif n.y > 0.945:
-		color = Color("8b9a96")  # unter 19 Grad Neigung liegt Blech statt Ziegel
-	var tool := _tool(house.centre, "Dach")
-	_add(tool, _faces(points, holes, func(p: Vector3): return Vector2(p.x, p.z)), n, color, func(_p: Vector3): return Vector2.ZERO)
-	if near and n.y < 0.985 and house.style != 0:
-		_eaves(house, points, n, color)
+## Farbe einer Dachfläche: gemessen im Luftbild, sonst nach der Neigung geschätzt. Das Foto bestimmt nur die Hauptdachfläche,
+## Anbauten mit anderer Deckung behalten ihre Farbe.
+func _cover(house: House, face: int, up: float) -> Color:
+	var place := house.cover(face)
+	if place < 0:
+		return _coded(GRAVEL if up > 0.985 else (METAL if up > 0.945 else house.tile), 0)
+	return Color(house.tile, _tile(place).a) if place == house.main_cover else _tile(place)
 
-## Dachüberstand mit Rinne an der Traufe, auf steilen Dächern dazu Gauben
-func _eaves(house: House, ring: PackedVector3Array, n: Vector3, color: Color) -> void:
-	var low := INF
-	var high := -INF
+func _tile(place: int) -> Color:
+	return _coded(Color(_palette[place][1]), COVERS[_palette[place][0]])
+
+## Die Deckung steckt in Alpha, siehe dach.gdshader. Das Viertel verhindert, dass beim Abrunden auf ganze Stufen die nächste herauskommt.
+static func _coded(color: Color, cover: int) -> Color:
+	return Color(color, (255.25 - cover) / 255.0)
+
+## Dachfläche ins Netz setzen. Geneigte gibt sie zurück, dort kommen Traufe, Gauben und Kamine dazu.
+func _roof(house: House, roof: Array) -> Slope:
+	var ring: PackedVector3Array = roof[0]
+	var n := _normal_raw(ring).normalized()
+	n *= signf(n.y)
+	if n.y < 0.02:
+		return null
+	var color := _cover(house, roof[2], n.y)
+	_add(_tool(house.centre, "Dach"), _faces(ring, roof[1], func(p: Vector3): return Vector2(p.x, p.z)), n, color, func(_p: Vector3): return Vector2.ZERO)
+	if n.y > 0.985:
+		return null
+	var slope := Slope.new()
+	slope.face = roof[2]
+	slope.normal = n
+	slope.out = Vector3(n.x, 0, n.z).normalized()
+	slope.along = Vector3.UP.cross(slope.out)
+	slope.rise = sqrt(1.0 - n.y * n.y) / n.y
+	slope.color = color
+	slope.outline = _flat(ring)
+	slope.holes = roof[1].map(_flat)
+	slope.corner = ring[0]
 	for p in ring:
-		low = minf(low, p.y)
-		high = maxf(high, p.y)
-	var out := Vector3(n.x, 0, n.z).normalized()
-	var rise := sqrt(1.0 - n.y * n.y) / n.y
-	var outline := _flat(ring)
+		slope.height = maxf(slope.height, p.y)
+		if p.y < slope.corner.y:
+			slope.corner = p
+	slope.height -= slope.corner.y
+	slope.corner += slope.along * _span(ring, slope.corner, slope.along).x
 	# Amtliche Umrisse haben oft Zwischenpunkte auf der Traufe, darum gerade Stücke erst zusammenfassen
-	var edges: Array[PackedVector3Array] = []
+	var edges := slope.eaves
 	for i in ring.size():
 		var a := ring[i]
 		var b := ring[(i + 1) % ring.size()]
-		if maxf(a.y, b.y) > low + 0.1 or a.distance_to(b) < 0.01 or absf((b - a).normalized().dot(out)) > 0.2:
+		if maxf(a.y, b.y) > slope.corner.y + 0.1 or a.distance_to(b) < 0.01 or absf((b - a).normalized().dot(slope.out)) > 0.2:
 			continue
 		if not edges.is_empty() and edges[-1][1].is_equal_approx(a) and edges[-1][0].direction_to(a).dot(a.direction_to(b)) > 0.999:
 			edges[-1] = PackedVector3Array([edges[-1][0], b])
@@ -715,75 +818,171 @@ func _eaves(house: House, ring: PackedVector3Array, n: Vector3, color: Color) ->
 	if edges.size() > 1 and edges[-1][1].is_equal_approx(edges[0][0]) and edges[-1][0].direction_to(edges[-1][1]).dot(edges[0][0].direction_to(edges[0][1])) > 0.999:
 		edges[0] = PackedVector3Array([edges[-1][0], edges[0][1]])
 		edges.pop_back()
-	for i in edges.size():
-		var a := edges[i][0]
-		var b := edges[i][1]
-		var along := (b - a).normalized()
-		var length := a.distance_to(b)
-		if length < 1.2:
+	return slope
+
+## Dachüberstand mit Rinne an der Traufe
+func _eaves(house: House, slope: Slope) -> void:
+	var over := slope.out * 0.36 + Vector3.DOWN * 0.36 * slope.rise
+	var drop := Vector3.DOWN * 0.16
+	var color := Color(slope.color, slope.color.a - 16 / 255.0)  # am Überstand erkennt der Selbsttest, wo die Fläche aufhört
+	for edge in slope.eaves:
+		var a := edge[0]
+		var b := edge[1]
+		if a.distance_to(b) < 1.2:
 			continue
-		var over := out * 0.36 + Vector3.DOWN * 0.36 * rise
-		var drop := Vector3.DOWN * 0.16
-		_quad("Dach", house, [a, b, b + over, a + over], n, color)
-		_quad("Stein", house, [a + over, b + over, b + over + drop, a + over + drop], out, Color("9b9a95"))
+		_quad("Dach", house, [a, b, b + over, a + over], slope.normal, color)
+		_quad("Stein", house, [a + over, b + over, b + over + drop, a + over + drop], slope.out, Color("9b9a95"))
 		_quad("Stein", house, [a + over + drop, b + over + drop, b + drop, a + drop], Vector3.DOWN, TRIM)
-		if house.style in [1, 2, 4, 6] and (house.dormers > 0 or house.dormers < 0 and house.dice % 100 < 62) and length > 5.0 and high - low > 3.2 and rise > 0.62 and rise < 2.6:
-			var count := int((length - 1.4) / 3.7)
-			var step := 3.7
-			if house.dormers > 0:  # auf dem Foto gezählt
-				count = mini(house.dormers, int((length - 0.4) / 2.2))
-				step = length / count
-			for k in count:
-				if house.dormers < 0 and (house.dice / 3 + k * 7 + i) % 4 == 0:
-					continue
-				var foot := a + along * ((length - (count - 1) * step) / 2.0 + k * step)
-				_dormer(house, foot, along, -out, rise, outline, color)
 
-func _dormer(house: House, foot: Vector3, along: Vector3, into: Vector3, rise: float, outline: PackedVector2Array, color: Color) -> void:
-	var front := 1.0
-	var sill := front * rise
-	var top := sill + 1.5
-	var back := (top + 0.4) / rise
-	var at := func(u: float, depth: float, height: float) -> Vector3: return foot + along * u + into * depth + Vector3.UP * height
-	for corner in [at.call(-1.0, front, 0), at.call(1.0, front, 0), at.call(-1.0, back + 0.3, 0), at.call(1.0, back + 0.3, 0)]:
-		if not Geometry2D.is_point_in_polygon(Vector2(corner.x, corner.z), outline):
-			return
-	_quad("Stein", house, [at.call(-0.75, front, sill - 0.15), at.call(0.75, front, sill - 0.15), at.call(0.75, front, top), at.call(-0.75, front, top)], -into, house.tint)
-	_quad("Stein", house, [at.call(-0.56, front - 0.02, sill + 0.24), at.call(0.56, front - 0.02, sill + 0.24), at.call(0.56, front - 0.02, top - 0.1), at.call(-0.56, front - 0.02, top - 0.1)], -into, TRIM)
-	for side in [-0.25, 0.25]:
-		_quad("Stein", house, [at.call(side - 0.21, front - 0.04, sill + 0.33), at.call(side + 0.21, front - 0.04, sill + 0.33), at.call(side + 0.21, front - 0.04, top - 0.19), at.call(side - 0.21, front - 0.04, top - 0.19)], -into, Color("3b4a58"))
-	for side in [-0.75, 0.75]:
-		_quad("Stein", house, [at.call(side, front, sill - 0.1), at.call(side, front, top), at.call(side, top / rise, top)], along * signf(side), house.tint.darkened(0.12))
-	var slope := (into * -0.4 + Vector3.UP * (back - front + 0.25)).normalized()
-	_quad("Dach", house, [at.call(-0.95, front - 0.25, top), at.call(0.95, front - 0.25, top), at.call(0.95, back, top + 0.4), at.call(-0.95, back, top + 0.4)], slope, color)
-	_quad("Stein", house, [at.call(-0.95, front - 0.25, top), at.call(0.95, front - 0.25, top), at.call(0.95, front - 0.25, top - 0.12), at.call(-0.95, front - 0.25, top - 0.12)], -into, TRIM)
+## Gauben: auf der Schauseite so viele wie auf dem Foto, sonst die im Luftbild gefundenen. Der Zufall entscheidet nur, wo das Haus
+## nicht vermessen oder die Dachfläche dafür zu schmal ist.
+func _dormers(house: House, slopes: Array[Slope]) -> void:
+	var found: Array = house.data.get("g", [])
+	var narrow: Array = house.data.get("n", [])
+	var sides := []  # Flächen, die in dieselbe Richtung fallen
+	for slope in slopes:
+		var same := sides.filter(func(side): return side[0].out.dot(slope.out) > 0.9)
+		if same.is_empty():
+			sides.append([slope])
+		else:
+			same[0].append(slope)
+	var hit := []
+	for side: Array in sides:
+		var here := []  # [Dachfläche, Gaube]
+		for slope: Slope in side:
+			for g: Array in found:
+				if int(g[0]) == slope.face:
+					here.append([slope, g])
+		if house.dormers >= 0 and (house.main == null or house.main.gable or side[0].out.dot(house.main.normal) > 0.7):
+			if not house.data.is_empty() and side.any(func(slope): return slope.rise > 0.3 and slope.height > 2.0 and float(slope.face) not in narrow):
+				if hit.is_empty() or absi(here.size() - house.dormers) < absi(hit[1] - hit[0]):
+					hit = [house.dormers, here.size()]
+			if here.size() != house.dormers:
+				_spread(house, side, here)
+				continue
+		for pair in here:
+			var g: Array = pair[1]
+			_dormer(house, pair[0], g[1], g[2], g[3], g[4], int(g[5]) == 1, _tile(int(g[6])) if g.size() > 6 else pair[0].color)
+		if house.dormers < 0 and house.style in [1, 2, 4, 6] and house.dice % 100 < 62:
+			for slope: Slope in side:
+				if house.data.is_empty() or float(slope.face) in narrow:
+					for i in slope.eaves.size():
+						if _roomy(slope, i):
+							var length := slope.eaves[i][0].distance_to(slope.eaves[i][1])
+							_row(house, slope, i, int((length - 1.4) / 3.7), 3.7, [], true)
+	_hits.append_array(PackedInt32Array(hit))
 
-## Kamin nahe am First der größten Dachfläche
-func _chimney(house: House) -> void:
-	var best := 25.0
-	var ring := PackedVector3Array()
-	var normal := Vector3.UP
-	for r in house.roofs:
-		var n := _normal_raw(r[0])
-		if absf(n.normalized().y) < 0.94 and absf(n.y) * 0.5 > best:
-			best = absf(n.y) * 0.5
-			ring = r[0]
-			normal = n.normalized() * signf(n.y)
-	if ring.is_empty():
+## Reicht die Traufe für eine Reihe Gauben, von denen nur die Zahl bekannt ist?
+static func _roomy(slope: Slope, edge: int) -> bool:
+	return slope.eaves[edge][0].distance_to(slope.eaves[edge][1]) > 5.0 and slope.height > 3.2 and slope.rise > 0.62 and slope.rise < 2.6
+
+## Die Zahl vom Foto gleichmäßig auf die Traufen einer Dachseite verteilen, in der Größe der gemessenen
+func _spread(house: House, side: Array, measured: Array) -> void:
+	var edges := []  # [Dachfläche, Nummer der Traufe, Länge]
+	for slope: Slope in side:
+		for i in slope.eaves.size():
+			if _roomy(slope, i):
+				edges.append([slope, i, slope.eaves[i][0].distance_to(slope.eaves[i][1])])
+	edges.sort_custom(func(a, b): return a[2] > b[2])
+	var length: float = edges.reduce(func(sum, edge): return sum + edge[2], 0.0)
+	var rest := house.dormers
+	measured.sort_custom(func(a, b): return a[1][3] < b[1][3])
+	for edge in edges:
+		var count := mini(ceili(rest * edge[2] / length - 0.5), int((edge[2] - 0.4) / 2.2))
+		if count > 0:
+			_row(house, edge[0], edge[1], count, edge[2] / count, measured[measured.size() / 2][1] if not measured.is_empty() else [], false)
+		rest -= count
+		length -= edge[2]
+
+## Eine Reihe Gauben auf der Mitte einer Traufe. like = gemessene Gaube, deren Größe sie bekommen
+func _row(house: House, slope: Slope, edge: int, count: int, step: float, like: Array, gaps: bool) -> void:
+	var middle := ((slope.eaves[edge][0] + slope.eaves[edge][1]) / 2.0 - slope.corner).dot(slope.along)
+	var size: Array = like.slice(2, 5) if not like.is_empty() else [0.75, 1.9, 1.9 / slope.rise + 0.25]
+	for k in count:
+		if gaps and (house.dice / 3 + k * 7 + edge) % 4 == 0:
+			continue
+		var u := middle + (k - (count - 1) / 2.0) * step
+		var width := minf(size[1], step - 0.3)
+		if slope.holds(u, size[0], width, size[2]):
+			_dormer(house, slope, u, size[0], width, size[2], not like.is_empty() and int(like[5]) == 1, slope.color)
+
+## Eine Gaube auf dem Rechteck ab (u, v) der Dachfläche, mit Giebel oder mit Schleppdach. Sie bleibt über dem Rechteck und unter dessen
+## oberem Rand. Liegt es auf der Fläche, ragt sie also nirgends über First, Traufe oder Seitenkante.
+func _dormer(house: House, slope: Slope, u: float, v: float, width: float, depth: float, gabled: bool, color: Color) -> void:
+	const FRONT := 0.2  # Dachüberstand vorn und an den Seiten
+	const SIDE := 0.1
+	const EDGE := 0.13  # Stärke der Dachkante
+	if house.style == 6:  # Fotos der Fuggerei zeigen nur Schleppgauben mit Ziegeln, von oben sind sie kaum zu unterscheiden
+		gabled = false
+		color = slope.color
+	var foot := slope.at(u, v)
+	var at := func(x: float, deep: float, height: float) -> Vector3: return foot + slope.along * x - slope.out * deep + Vector3.UP * height
+	var half := width / 2.0
+	var wall := half - SIDE
+	var top := depth * slope.rise  # hier trifft das Dach der Gaube auf das große
+	var low := FRONT * slope.rise - 0.1
+	color.a -= 8 / 255.0  # daran erkennt der Selbsttest Gauben
+	var head: float  # Höhe der Wand vorn
+	if gabled:
+		var pitch := minf(0.84, (top - 1.0) / half)
+		var side_top := top - half * pitch
+		head = top - wall * pitch
+		_quad("Stein", house, [at.call(-wall, FRONT, low), at.call(wall, FRONT, low), at.call(wall, FRONT, head), at.call(0, FRONT, top), at.call(-wall, FRONT, head)], slope.out, house.tint)
+		for side: float in [-1.0, 1.0]:
+			var up := (slope.along * side * pitch + Vector3.UP).normalized()
+			_quad("Dach", house, [at.call(side * half, 0, side_top), at.call(0, 0, top), at.call(0, depth, top), at.call(side * half, side_top / slope.rise, side_top)], up, color)
+			_quad("Stein", house, [at.call(side * half, 0, side_top), at.call(0, 0, top), at.call(0, FRONT, top), at.call(side * half, FRONT, side_top)], -up, TRIM)  # sonst scheint von unten der Himmel durch
+			_quad("Stein", house, [at.call(side * half, 0, side_top), at.call(0, 0, top), at.call(0, 0, top - EDGE), at.call(side * half, 0, side_top - EDGE)], slope.out, TRIM)
+			_quad("Stein", house, [at.call(side * wall, FRONT, low), at.call(side * wall, FRONT, head), at.call(side * wall, head / slope.rise, head)], slope.along * side, house.tint.darkened(0.12))
+	else:
+		var front_top := minf(1.3, top - 0.1)  # im Höhenmodell vorn rund 1 m, egal wie steil das Dach ist, und es glättet
+		head = lerpf(front_top, top, FRONT / depth)
+		_quad("Stein", house, [at.call(-wall, FRONT, low), at.call(wall, FRONT, low), at.call(wall, FRONT, head), at.call(-wall, FRONT, head)], slope.out, house.tint)
+		var up := (Vector3.UP * depth + slope.out * (top - front_top)).normalized()
+		_quad("Dach", house, [at.call(-half, 0, front_top), at.call(half, 0, front_top), at.call(half, depth, top), at.call(-half, depth, top)], up, color)
+		_quad("Stein", house, [at.call(-half, 0, front_top), at.call(half, 0, front_top), at.call(half, FRONT, head), at.call(-half, FRONT, head)], -up, TRIM)
+		_quad("Stein", house, [at.call(-half, 0, front_top), at.call(half, 0, front_top), at.call(half, 0, front_top - EDGE), at.call(-half, 0, front_top - EDGE)], slope.out, TRIM)
+		for side: float in [-1.0, 1.0]:
+			_quad("Stein", house, [at.call(side * wall, FRONT, low), at.call(side * wall, FRONT, head), at.call(side * wall, depth, top)], slope.along * side, house.tint.darkened(0.12))
+	# Fensterband: ein heller Rahmen, darin die Scheiben
+	var sill := low + 0.3
+	var lintel := minf(head - 0.12, sill + 1.35)
+	var band := minf(wall - 0.12, half * 0.9)
+	if lintel - sill < 0.35:
 		return
-	var middle := Vector3.ZERO
-	var ridge := ring[0]
-	for p in ring:
-		middle += p / ring.size()
-		if p.y > ridge.y:
-			ridge = p
-	var at := middle.lerp(ridge, 0.55)
-	if not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), _flat(ring)):
+	_quad("Stein", house, [at.call(-band, FRONT - 0.02, sill), at.call(band, FRONT - 0.02, sill), at.call(band, FRONT - 0.02, lintel), at.call(-band, FRONT - 0.02, lintel)], slope.out, TRIM)
+	var panes := maxi(2, roundi(band * 2.0 / 0.62))
+	var pane := band * 2.0 / panes
+	for i in panes:
+		var x := -band + pane * i
+		_quad("Stein", house, [at.call(x + 0.06, FRONT - 0.04, sill + 0.08), at.call(x + pane - 0.06, FRONT - 0.04, sill + 0.08), at.call(x + pane - 0.06, FRONT - 0.04, lintel - 0.08), at.call(x + 0.06, FRONT - 0.04, lintel - 0.08)], slope.out, Color("3b4a58"))
+
+## Die gefundenen Kamine. Ist das Haus nicht vermessen, bekommt es einen nahe am First der größten Dachfläche.
+func _chimneys(house: House, slopes: Array[Slope]) -> void:
+	for k: Array in house.data.get("k", []):
+		for slope in slopes:
+			if slope.face == int(k[0]):
+				_chimney(house, slope, slope.at(k[1], k[2] + k[4] / 2.0), k[3] / 2.0, k[4] / 2.0, k[5])
+	if not house.data.is_empty() or house.style not in [1, 2, 4, 6]:
 		return
-	var out := Vector3(normal.x, 0, normal.z).normalized()
-	var side := Vector3.UP.cross(out)
-	_box(house, at + Vector3.DOWN * 0.8, side * 0.42, out * 0.3, 2.6, Color("8f5b49"))
-	_box(house, at + Vector3.UP * 1.8, side * 0.5, out * 0.38, 0.14, Color("8d8a86"))
+	var best: Slope
+	for slope in slopes:
+		if slope.normal.y < 0.94 and _area(slope.outline) > (25.0 if best == null else _area(best.outline)):
+			best = slope
+	if best:
+		var span := Vector2(INF, -INF)
+		for p in best.outline:
+			var u := (Vector3(p.x, 0, p.y) - best.corner).dot(best.along)
+			span = Vector2(minf(span.x, u), maxf(span.y, u))
+		var middle := (span.x + span.y) / 2.0
+		var up := best.height / best.rise * 0.8
+		if best.holds(middle, up - 0.4, 1.2, 0.8):
+			_chimney(house, best, best.at(middle, up), 0.42, 0.3, 1.8)
+
+func _chimney(house: House, slope: Slope, at: Vector3, half: float, deep: float, height: float) -> void:
+	var sunk := deep * slope.rise + 0.2  # so tief steckt er im Dach, damit unten kein Spalt bleibt
+	_box(house, at + Vector3.DOWN * sunk, slope.along * half, slope.out * deep, height + sunk, Color("8f5b49"))
+	_box(house, at + Vector3.UP * height, slope.along * (half + 0.07), slope.out * (deep + 0.07), 0.14, Color("8d8a86"))
 
 ## Überdachung: nur Dach und Stützen, damit man darunter durchgehen kann
 func _canopy(house: House) -> void:
@@ -796,7 +995,7 @@ func _canopy(house: House) -> void:
 		var tris := _faces(r[0], r[1], func(p: Vector3): return Vector2(p.x, p.z))
 		if n.y < 0.3 or tris.is_empty():
 			continue
-		_add(_tool(house.centre, "Dach"), tris, n, Color("8f9296"), func(_p: Vector3): return Vector2.ZERO)
+		_add(_tool(house.centre, "Dach"), tris, n, GRAVEL if house.cover(r[2]) < 0 else _cover(house, r[2], n.y), func(_p: Vector3): return Vector2.ZERO)
 		var below := PackedVector3Array()
 		for p in tris:
 			below.append(p + Vector3.DOWN * thick)

@@ -29,17 +29,26 @@ const ARROWS := {through = 1, left = 2, right = 4, slight_left = 2, slight_right
 var _streets: Streets
 var _lines := []
 var _signs := []
+var _stops := {}   # Straßenenden, an denen schon eine Haltlinie gemalt ist: [Straße, Ende]
 
 func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], nodes: Array[Dictionary], houses: Array, landmarks: Array[PackedVector2Array]) -> void:
 	_streets = streets
+	# Zuerst die Ampeln: Hält man schon vor einem Überweg, dann wird am Ende der Straße keine Haltlinie gemalt
+	var lights: Dictionary = preload("res://werkzeuge/ampeln.gd").new().build(streets, ways, nodes, _road_under)
+	for stop: Array in lights.haltlinien:
+		if stop[0].narrow:  # dort fährt man nicht in der rechten Hälfte, die Linie der Ampel passt besser
+			_stops[[stop[0], stop[1]]] = true
 	for road in streets._roads:
 		if not road.plans.is_empty():
 			_mark(road)
 	_crossings(ways, nodes)
+	for stop: Array in lights.haltlinien:
+		if not _stops.has([stop[0], stop[1]]) or stop[0].narrow:
+			_line(STOP, PackedVector2Array(stop[2]))
 	print("         %d Markierungen, %d Pfeile und Fahrräder" % [_lines.size(), _signs.size()])
 	var lists := {linien = _lines, zeichen = _signs}
 	lists.merge(preload("res://werkzeuge/moebel.gd").new().build(streets, ways, areas, houses))
-	lists.merge(preload("res://werkzeuge/oberleitung.gd").new().build(streets, ways, houses, landmarks.slice(2), lists.moebel))
+	lists.merge(preload("res://werkzeuge/oberleitung.gd").new().build(streets, ways, houses, landmarks.slice(2), lists.moebel, lights.masten))
 	var text := "{\n"
 	for key: String in lists:
 		text += "%s\"%s\": [\n%s\n]" % ["" if text == "{\n" else ",\n", key, ",\n".join(lists[key].map(func(row): return JSON.stringify(row)))]
@@ -111,7 +120,7 @@ func _approach(road: Streets.Road, i: int, d: int) -> void:
 	if plan.lanes[d] == 0 or not plan.marked or not INNER.has_point(road.middle[i]):
 		return
 	var way := d * 2.0 - 1.0
-	if road.signals[d]:
+	if road.signals[d] and not _stops.has([road, d]):
 		_stop_line(road, i, d)
 	var turns: PackedStringArray = plan.turns[d]
 	for k in turns.size():
@@ -128,6 +137,7 @@ func _approach(road: Streets.Road, i: int, d: int) -> void:
 			_sign(kind, road, j, (road.cuts[j][lane] + road.cuts[j][lane + 1]) / 2.0, d)
 
 func _stop_line(road: Streets.Road, i: int, d: int) -> void:
+	_stops[[road, d]] = true
 	var plan := road.plans[i]
 	var from: float = road.cuts[i][plan.lanes.x] if plan.split else (road.curbs[i].x + road.curbs[i].y) / 2.0
 	if plan.lanes[1 - d] == 0:

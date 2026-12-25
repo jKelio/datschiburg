@@ -33,6 +33,7 @@ var _tracks: Array[Track] = []
 var _near := {}    # Feld -> [Gleis, Punktnummer]
 var _walls := {}   # Feld -> [Anfang, Ende, Umriss der Wand]
 var _roofs := {}   # Feld -> [Umriss, Normale, Abstand, Unterkante, Oberkante]
+var _faces := {}   # Feld -> Dreiecke der fertigen Häuser
 var _in_way := {}  # Feld -> [Baum, Laterne oder Mast, Abstand dazu]
 var _masts := []   # Fußpunkte (Vector2)
 var _tops := []    # Höhe der Mastspitzen
@@ -40,14 +41,16 @@ var _ray := [Vector2.INF, Vector2.ZERO, []]  # zuletzt gefragt: Standpunkt, Rich
 var _loose := 0
 
 ## bare: Umrisse von Wahrzeichen, an denen keine Drähte hängen dürfen, weil Pfeiler vor den amtlichen Wänden stehen
-## furniture: Straßenmöbel, denen die Masten ausweichen
-func build(streets: Streets, ways: Array[Dictionary], houses: Array, bare: Array[PackedVector2Array], furniture: Array) -> Dictionary:
+## furniture, signals: Straßenmöbel und Ampelmasten, denen die Masten ausweichen
+func build(streets: Streets, ways: Array[Dictionary], houses: Array, bare: Array[PackedVector2Array], furniture: Array, signals: Array) -> Dictionary:
 	_streets = streets
 	_lay_tracks(ways)
 	_note_walls(houses, bare)
 	var city: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/stadt/stadt.json"))
 	for spot: Array in city.baeume + city.laternen:
 		_in_way.get_or_add(_bin(Vector2(spot[0], -spot[1])), []).append([Vector2(spot[0], -spot[1]), 1.3])
+	for mast: Array in signals:
+		_in_way.get_or_add(_bin(Vector2(mast[1], -mast[2])), []).append([Vector2(mast[1], -mast[2]), 0.9])
 	for piece: Array in furniture:
 		var side := Vector2.RIGHT.rotated(-deg_to_rad(piece[3]))
 		var half: float = maxf(Furniture.SIZES[piece[0]].x * piece[4] / 2.0 - 0.4, 0.0)
@@ -193,6 +196,15 @@ func _note_walls(houses: Array, bare: Array[PackedVector2Array]) -> void:
 				if Vector2(p.x, p.z).distance_to(b) > a.distance_to(b):
 					a = Vector2(p.x, p.z)
 			_note_wall(a, b, ring if holds else null)
+	for file in ResourceLoader.list_directory(Lod2Import.BAKED):  # nur dort gibt es die Erker, die amtlichen Wände kennen keine
+		var scene: Node = (load(Lod2Import.BAKED + "/" + file) as PackedScene).instantiate()
+		for part: MeshInstance3D in scene.get_children():
+			var faces := part.mesh.get_faces()
+			for i in range(0, faces.size(), 3):
+				var cell := _bin(Vector2(faces[i].x, faces[i].z))
+				if wanted.has(cell):
+					_faces.get_or_add(cell, []).append(faces.slice(i, i + 3))
+		scene.free()
 
 ## shape: Umriss der Wand, nur ihre Unter- und Oberkante oder null, wenn sie nichts halten darf
 func _note_wall(a: Vector2, b: Vector2, shape: Variant) -> void:
@@ -328,13 +340,26 @@ func _wall(p: Vector2, way: Vector2, level: float) -> Array:
 				best = [away, height if square and inside and tall.x < height + 0.05 and height > level + (0.05 if wall[2] is Vector2 else 0.3) else -INF]
 	if best[1] > -INF:
 		var end: Vector2 = p + way * (best[0] - 0.25)
-		if _is_barred(p, Vector3(end.x, best[1], end.y)):
+		if _is_barred(p, Vector3(end.x, best[1], end.y)) or _meets_bay(p, p + way * best[0], best[1]):
 			best[1] = -INF
 	if best[1] > -INF:
 		for statue: Vector2 in STATUES:
 			if Geometry2D.get_closest_point_to_segment(statue, p, p + way * best[0]).distance_to(statue) < 3.0:
 				best[1] = -INF
 	return best
+
+## Ragt dem Draht vor diesem Anker etwas entgegen, das mehr als einen halben Meter vor der Wand steht?
+func _meets_bay(p: Vector2, hook: Vector2, height: float) -> bool:
+	var end := Vector3(hook.x, height, hook.y)
+	var from := end.move_toward(_start(p, hook), 2.5)
+	end = end.move_toward(from, 0.5)
+	var cell := _bin(hook)
+	for x in range(cell.x - 1, cell.x + 2):
+		for y in range(cell.y - 1, cell.y + 2):
+			for face: PackedVector3Array in _faces.get(Vector2i(x, y), []):
+				if Geometry3D.segment_intersects_triangle(from, end, face[0], face[1], face[2]) != null:
+					return true
+	return false
 
 ## Unterkante und Oberkante der Wand an dieser Stelle
 static func _extent(wall: Array, at: Vector2) -> Vector2:

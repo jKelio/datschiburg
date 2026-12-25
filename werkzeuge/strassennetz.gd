@@ -3,9 +3,12 @@ extends RefCounted
 ## assets/stadt/strassen.json. Aufgerufen von gebiet_bauen.gd, einzeln mit
 ## godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen
 ##
-## Jede Spur ist eine Zeile [Tempo in m/s, Rang, Kreuzung oder -1, [Nummern der Anschlüsse], [Ost, Nord, Ost, Nord ...]].
+## Jede Spur ist eine Zeile [Tempo in m/s, Rang, Kreuzung oder -1, [Nummern der Anschlüsse], [Ost, Nord, Ost, Nord ...],
+## Zufahrt oder -1].
 ## Die Punkte liegen gleich weit auseinander, etwa alle zwei Meter. Bögen über Kreuzungen sind eigene Spuren. Spuren
 ## ohne Anschluss führen aus dem Gebiet hinaus. Von jeder Spur kommt man zu jeder anderen, wenn man die Welt draußen mitzählt.
+## Je Richtung gibt es eine Spur. Vor Kreuzungen mit aufgemalten Pfeilen teilt sie sich in eine je Fahrstreifen, jede führt
+## nur in die Richtungen auf ihrem Pfeil weiter. Alle Spuren derselben Zufahrt tragen dieselbe Nummer.
 
 const OUT := "res://assets/stadt/strassen.json"
 const RANKS := {primary = 4, primary_link = 4, secondary = 4, secondary_link = 4, tertiary = 3, tertiary_link = 3, unclassified = 2, residential = 2, living_street = 1}
@@ -14,11 +17,15 @@ const COBBLES := ["sett", "cobblestone", "unhewn_cobblestone", "paving_stones", 
 const STEP := 2.0      # Abstand der Punkte
 const BEYOND := 45.0   # so weit fahren die Autos über den Rand des Spielgebiets hinaus
 const LANE := 2.3      # so breit muss eine Spur mindestens sein
+const APART := 2.4     # so weit liegen zwei Spuren nebeneinander mindestens auseinander
 const PX := 2.5        # Bildpunkte der Bodenkarte je Meter
 const BIKE := 1.7      # Breite eines Radstreifens
 const GUTTER := 0.2    # Rinne zwischen Bordstein und Fahrbahn
 const CROSSING := 2.0  # halbe Breite eines Überwegs
 const EARLY := 5       # so viele Punkte vorher ziehen sich neue Fahrstreifen auf
+const AIMS := {sharp_left = -130.0, left = -85.0, slight_left = -40.0, through = 0.0, slight_right = 40.0, right = 85.0, sharp_right = 130.0}  # Pfeile in Grad nach rechts
+const BESIDE := 70.0   # weiter darf eine Ausfahrt nicht neben der Richtung des Pfeils liegen
+const BRANCH := Vector2i.MAX  # Knoten, an dem sich eine Spur in ihre Fahrstreifen teilt
 
 ## Querschnitt einer Straße: Fahrstreifen, Radstreifen und Parkstreifen. Bei Paaren steht zuerst, was links liegt oder
 ## gegen die Richtung der Linie führt.
@@ -58,8 +65,10 @@ class Road:
 	var plans: Array[Profile] = []      # Querschnitt an jedem dieser Punkte, an den Platz angepasst
 	var cuts: Array[PackedFloat32Array] = []  # Grenzen der Fahrstreifen von links nach rechts, gemessen nach rechts
 	var curbs := PackedVector2Array()   # Bordsteine links (negativ) und rechts
+	var asides := [PackedFloat32Array(), PackedFloat32Array()]  # Abstand der beiden Spuren von der Mittellinie nach rechts
+	var free := [[], []]  # rechts und links von Inseln und Hindernissen befahrbar, ebenso gemessen: [Anfang, Ende]
 	var ends := [0, 0]   # so viele Punkte vor dem Anfang und dem Ende hören die Spuren auf
-	var signals := [false, false]  # Ampel an Anfang und Ende
+	var signals := [false, false]  # Ampel an Anfang und Ende, für den Verkehr dorthin
 
 class Lane:
 	var points := PackedVector2Array()
@@ -72,6 +81,9 @@ class Lane:
 	var to := Vector2i.ZERO
 	var entry := false  # kommt von draußen
 	var exit := false   # führt nach draußen
+	var splits := false  # teilt sich in die Fahrstreifen auf, die in next stehen
+	var turns := PackedStringArray()  # Pfeile auf diesem Fahrstreifen, leer = in jede Richtung
+	var strips: Array[Lane] = []  # alle Fahrstreifen derselben Zufahrt von links nach rechts, auch dieser
 
 var _ground: PackedByteArray
 var _side := 0
@@ -79,19 +91,27 @@ var _cars: Array = []  # Parkplätze: [Stelle, Richtung]
 var _posts := {}  # Feld von 8 m -> Bäume, Laternen und Stücke von Mauern, Zäunen und Stegen
 var _is_house: Callable
 var _beside := {}  # Feld von 8 m -> [Punkt, Richtung, Fahrstreifen, gepflastert] aller Fahrbahnen
-var _halts := {}   # Überwege und Ampeln: Punkt -> [Überweg, Ampel]
+var _halts := {}   # Überwege und Ampeln: Punkt -> [Überweg, Ampel, Fahrtrichtung oder null, für die sie gilt]
 var _rails: Array[PackedVector2Array] = []
 var _roads: Array[Road] = []
 var _nodes := {}  # Punkt -> [Straße, ob sie dort beginnt]
 var _lanes: Array[Lane] = []
+var _approaches := 0  # Zufahrten mit mehreren Fahrstreifen
+var _split := 0       # so viele davon haben je Fahrstreifen eine Spur
 
 func build(ways: Array[Dictionary], nodes: Array[Dictionary], is_house: Callable) -> void:
 	_is_house = is_house
+	var along := {}  # Punkt -> Richtung der Straße
+	for way in ways:
+		if way.tags.get("highway") in RANKS:
+			for i in way.line.size():
+				along[key(way.line[i])] = _tangent(way.line, i)
 	for node in nodes:
 		var kind := crossing_kind(node.tags)
 		var signal_here: bool = node.tags.get("highway") == "traffic_signals" or node.tags.get("crossing") == "traffic_signals"
 		if kind != "" or signal_here:
-			_halts[key(node.at)] = [kind != "", signal_here]
+			var side: float = {forward = 1.0, backward = -1.0}.get(node.tags.get("traffic_signals:direction", node.tags.get("direction")), 0.0)
+			_halts[key(node.at)] = [kind != "", signal_here, along.get(key(node.at), Vector2.ZERO) * side]
 	var image := Image.load_from_file(ProjectSettings.globalize_path("res://assets/stadt/boden_sdf.png"))
 	image.convert(Image.FORMAT_RGBA8)
 	_ground = image.get_data()
@@ -119,6 +139,7 @@ func build(ways: Array[Dictionary], nodes: Array[Dictionary], is_house: Callable
 	_drop_underpasses()
 	for road in _roads:
 		_lay_out(road)
+	_part_ways()
 	_turn_narrow_ones()
 	_cross()
 	_keep_connected()
@@ -572,7 +593,10 @@ func _lay_out(road: Road) -> void:
 		pair[0].append(right)
 		pair[1].append(left)
 		var one := Vector2(left.x, right.y)
-		if inner[0][i] < -0.3 or inner[1][i] < -0.3:
+		var split: bool = inner[0][i] < -0.3 or inner[1][i] < -0.3
+		road.free[0].append(Vector2(-inner[0][i], right.y) if split else one)
+		road.free[1].append(Vector2(left.x, inner[1][i]) if split else one)
+		if split:
 			one = right if right.y - right.x > minf(LANE + 0.2, left.y - left.x) else left
 		alone.append(one)
 		if i > 1 and i < count - 2 or i == count / 2:
@@ -602,10 +626,15 @@ func _lay_out(road: Road) -> void:
 			for i in count:
 				var strip: Vector2 = strips[i]
 				asides[i] = clampf(asides[i], strip.x + 1.05, strip.y - 1.05) if strip.y - strip.x > 2.1 else (strip.x + strip.y) / 2.0
-		asides = _smooth_values(asides, 3)
+		road.asides[d] = _smooth_values(asides, 3)
+	if not road.oneway and not road.narrow:
+		_spread(road)
+	for d in 2:
+		if road.asides[d].is_empty():
+			continue
 		var lane := Lane.new()
 		for i in count:
-			lane.points.append(middle[i] + _right(_tangent(middle, i)) * asides[i])
+			lane.points.append(middle[i] + _right(_tangent(middle, i)) * road.asides[d][i])
 		if d == 1:
 			lane.points.reverse()
 		lane.speed = road.speed
@@ -619,6 +648,69 @@ func _lay_out(road: Road) -> void:
 		if not _meets_tram(lane.points) and not _leans(lane.points):
 			road.lanes[d] = lane
 
+## Spuren beider Richtungen, die sich zu nahe kommen, auseinanderrücken, soweit die Fahrbahn reicht
+static func _spread(road: Road) -> void:
+	var count := road.middle.size()
+	var moves := [PackedFloat32Array(), PackedFloat32Array()]
+	for i in count:
+		var right := maxf(0.0, road.free[0][i].y - 1.0 - road.asides[0][i])
+		var left := maxf(0.0, road.asides[1][i] - 1.0 - road.free[1][i].x)
+		# Hat eine Richtung mehrere Fahrstreifen, zählt der innerste
+		var first := minf(road.asides[0][i], _painted(road, i, 0, 0))
+		var second := maxf(road.asides[1][i], _painted(road, i, 1, 0))
+		var lack: float = maxf(0.0, APART - (first - road.asides[1][i]))
+
+		var a := 0.0 if first < road.asides[0][i] else minf(right, maxf(lack / 2.0, lack - left))
+		moves[1].append(-minf(left, lack - a))
+		if second > road.asides[1][i]:
+			a = maxf(a, minf(right, APART - (road.asides[0][i] - second)))
+		moves[0].append(maxf(a, 0.0))
+	for d in 2:
+		var wide := PackedFloat32Array()
+		for i in count:
+			var near: Array = Array(moves[d].slice(maxi(0, i - 2), i + 3))
+			wide.append(near.max() if d == 0 else near.min())
+		wide = _smooth_values(wide, 4)
+		for i in count:  # nicht näher an parkende Autos heran, als dort Platz ist
+			if d == 0:
+				road.asides[d][i] += minf(wide[i], maxf(0.0, road.free[d][i].y - 1.05 - road.asides[d][i]))
+			else:
+				road.asides[d][i] += maxf(wide[i], minf(0.0, road.free[d][i].x + 1.05 - road.asides[d][i]))
+
+## Dasselbe für getrennte Fahrbahnen, die in einem Punkt zusammenkommen: Jede Spur weicht nach rechts aus.
+func _part_ways() -> void:
+	var there := {}  # Feld von 4 m -> [Punkt, Richtung, Straße]
+	var single := _roads.filter(func(r): return r.oneway and r.lanes[0])
+	for road: Road in single:
+		var points: PackedVector2Array = road.lanes[0].points
+		for i in points.size():
+			there.get_or_add(Vector2i((points[i] / 4.0).floor()), []).append([points[i], _tangent(points, i), road])
+	for road: Road in single:
+		var points: PackedVector2Array = road.lanes[0].points
+		var asides: PackedFloat32Array = road.asides[0]
+		for i in points.size():
+			var along := _tangent(points, i)
+			var cell := Vector2i((points[i] / 4.0).floor())
+			var lack := 0.0
+			for x in range(cell.x - 1, cell.x + 2):
+				for y in range(cell.y - 1, cell.y + 2):
+					for other: Array in there.get(Vector2i(x, y), []):
+						var d: Vector2 = other[0] - points[i]
+						if other[2] != road and other[1].dot(along) < -0.7 and d.dot(_right(along)) < 0.5:
+							lack = maxf(lack, APART - d.length())
+			asides[i] += minf(lack / 2.0, maxf(0.0, road.free[0][i].y - 1.0 - asides[i]))
+		road.asides[0] = _smooth_values(asides, 3)
+		for i in points.size():
+			points[i] = road.middle[i] + _right(_tangent(road.middle, i)) * road.asides[0][i]
+		road.lanes[0].points = points
+
+## Mitte des Fahrstreifens k, von links gezählt, gemessen nach rechts. Ohne Pfeile in dieser Richtung INF oder -INF.
+static func _painted(road: Road, i: int, d: int, k: int) -> float:
+	if road.plans.is_empty() or road.plans[i].turns[1 - d].is_empty():
+		return INF if d == 0 else -INF
+	var cut: int = road.plans[i].lanes.x + (k if d == 0 else -1 - k)
+	return (road.cuts[i][cut] + road.cuts[i][cut + 1]) / 2.0
+
 ## Läge das Auto hier schief? An manchen Böschungen passt das Gelände nicht zur Straße.
 func _leans(points: PackedVector2Array) -> bool:
 	var bad := 0
@@ -629,15 +721,22 @@ func _leans(points: PackedVector2Array) -> bool:
 
 ## Käme auf dieser Spur eine Bahn entgegen?
 func _meets_tram(points: PackedVector2Array) -> bool:
-	var bad := 0
-	for i in range(1, points.size() - 1, 2):
-		var along := _tangent(points, i)
-		for rail in _rails:
-			for k in rail.size():
-				if rail[k].distance_squared_to(points[i]) < 9.0 and _tangent(rail, k).dot(along) < -0.8 and absf((rail[k] - points[i]).dot(_right(along))) < 2.1:
-					bad += 1
-					break
-	return bad > 4
+	return _against_trams(points) > 18.0
+
+## So viele Meter weit führt diese Linie im Gleis einer Bahn entgegen
+func _against_trams(points: PackedVector2Array) -> float:
+	var metres := 0.0
+	for i in range(1, points.size() - 1):
+		if _rail_at(points[i]) < 2.4 and _is_against_tram(points[i], _tangent(points, i)):
+			metres += points[i].distance_to(points[i - 1])
+	return metres
+
+func _is_against_tram(p: Vector2, along: Vector2) -> bool:
+	for rail in _rails:
+		for k in rail.size():
+			if rail[k].distance_squared_to(p) < 9.0 and _tangent(rail, k).dot(along) < -0.7 and absf((rail[k] - p).dot(_right(along))) < 2.1:
+				return true
+	return false
 
 ## Straßen, in denen keine zwei Autos aneinander vorbeikommen, werden nur in einer Richtung befahren. Welche das ist,
 ## entscheidet, wie viel vom Netz dadurch zusammenhängt.
@@ -725,6 +824,9 @@ func _cross() -> void:
 			for other: Road in arms:
 				if other != road and absf(mine.cross(_heading(other, k))) > 0.35 and arms.size() > 2:
 					trim = maxf(trim, clampf(other.width / 2.0, 1.6, 7.0) / absf(mine.cross(_heading(other, k))) + 2.2)
+			for lane in road.lanes:
+				if lane and lane.to == k:
+					trim = maxf(trim, _overlap(lane, arms))
 			trims[[road, k]] = minf(minf(trim, 12.0), _length(road.line) * 0.42)
 	for road in _roads:
 		if road.lanes[0] or road.lanes[1]:
@@ -733,63 +835,355 @@ func _cross() -> void:
 		if (road.lanes[0] or road.lanes[1]) and _length(road.line) - trims[[road, road.from]] - trims[[road, road.to]] < 9.0 and _nodes[road.from].size() > 2 and _nodes[road.to].size() > 2:
 			group[find.call(road.from)] = find.call(road.to)
 	var ids := {}
+	var guided := {}  # Kreuzungen mit Ampel oder Pfeilen: Dort führt von jeder Zufahrt zu jeder Ausfahrt genau ein Bogen
 	for road in _roads:
-		for lane in road.lanes:
-			if lane:
-				var most: int = maxi(0, (lane.points.size() - 2) / 2)
-				var a: int = 0 if lane.entry else mini(roundi(trims[[road, lane.from]] / STEP), most)
-				var b: int = 0 if lane.exit else mini(roundi(trims[[road, lane.to]] / STEP), most)
-				lane.points = lane.points.slice(a, lane.points.size() - b)
-				road.ends = [a, b] if lane.from == road.from else [b, a]
-				if group.has(lane.from) or group.has(lane.to):
-					if find.call(lane.from) == find.call(lane.to):
-						lane.knot = ids.get_or_add(find.call(lane.from), ids.size())
-				_lanes.append(lane)
+		for d in 2:
+			var lane: Lane = road.lanes[d]
+			if lane == null:
+				continue
+			var most: int = maxi(0, (lane.points.size() - 2) / 2)
+			var a: int = 0 if lane.entry else mini(roundi(trims[[road, lane.from]] / STEP), most)
+			var b: int = 0 if lane.exit else mini(roundi(trims[[road, lane.to]] / STEP), most)
+			lane.points = lane.points.slice(a, lane.points.size() - b)
+			road.ends = [a, b] if lane.from == road.from else [b, a]
+			_lanes.append(lane)
+			if find.call(lane.from) == find.call(lane.to):
+				lane.knot = ids.get_or_add(find.call(lane.from), ids.size())
+				continue
+			if not lane.exit:
+				var knot := lane.to
+				_fan_out(lane, d, a, b)
+				if (road.signals[1 - d] or not lane.strips.is_empty()) and _nodes[knot].filter(func(r): return r.lanes[0] or r.lanes[1]).size() > 2:
+					guided[find.call(knot)] = true
 	var leaving := {}
 	for lane in _lanes:
-		if not lane.entry:
+		if not lane.entry and lane.from != BRANCH:
 			leaving.get_or_add(lane.from, []).append(lane)
 	for lane: Lane in _lanes.duplicate():
-		if lane.exit:
+		if lane.exit or lane.splits:
+			continue
+		if guided.has(find.call(lane.to)):
+			if lane.knot < 0 and (lane.strips.is_empty() or lane.strips[0] == lane):
+				_lead_over(lane, leaving, ids.get_or_add(find.call(lane.to), ids.size()))
 			continue
 		var plain: bool = _nodes[lane.to].filter(func(r): return r.lanes[0] or r.lanes[1]).size() < 3
 		for onward: Lane in leaving.get(lane.to, []):
-			var d0 := _tangent(lane.points, lane.points.size() - 1)
-			var d1 := _tangent(onward.points, 0)
-			if onward.road == lane.road or d0.dot(d1) < -0.8:
+			if not _follows(lane, onward):
 				continue
 			var a := lane.points[-1]
 			var b := onward.points[0]
+			var d0 := _tangent(lane.points, lane.points.size() - 1)
+			var d1 := _tangent(onward.points, 0)
 			var pull := a.distance_to(b) * (0.36 if d0.dot(d1) > 0.3 else 0.5)
-			var bend := PackedVector2Array()
-			for i in 13:
-				bend.append(a.bezier_interpolate(a + d0 * pull, b - d1 * pull, b, i / 12.0))
-			var turn := Lane.new()
-			turn.points = _resample(bend, STEP) if a.distance_to(b) > STEP else PackedVector2Array([a, b])
-			turn.speed = minf(lane.speed, onward.speed)
-			turn.rank = lane.rank
-			turn.knot = -1 if plain and lane.knot < 0 and onward.knot < 0 else ids.get_or_add(find.call(lane.to), ids.size())
-			turn.next = [onward]
-			lane.next.append(turn)
-			_lanes.append(turn)
+			_connect(lane, onward, _bend(a, a + d0 * pull, b - d1 * pull, b), -1 if plain and lane.knot < 0 and onward.knot < 0 else ids.get_or_add(find.call(lane.to), ids.size()))
+
+## Treffen sich getrennte Fahrbahnen in einem Punkt, liegen die Spuren dort aufeinander. So weit davor muss man warten,
+## damit der Gegenverkehr vorbeikommt.
+static func _overlap(lane: Lane, arms: Array) -> float:
+	for other: Road in arms:
+		for onward in other.lanes:
+			if other != lane.road and onward and onward.from == lane.to and _heading(other, lane.to).dot(_heading(lane.road, lane.to)) > 0.7:
+				for j in mini(7, lane.points.size()):
+					if Array(onward.points.slice(0, 12)).all(func(p): return p.distance_to(lane.points[-1 - j]) > APART - 0.2):
+						return j * STEP
+				return 12.0
+	return 0.0
+
+static func _follows(lane: Lane, onward: Lane) -> bool:
+	return onward.road != lane.road and _tangent(lane.points, lane.points.size() - 1).dot(_tangent(onward.points, 0)) >= -0.8
+
+static func _bend(a: Vector2, by_a: Vector2, by_b: Vector2, b: Vector2) -> PackedVector2Array:
+	if a.distance_to(b) <= STEP:
+		return PackedVector2Array([a, b])
+	var out := PackedVector2Array()
+	for i in 13:
+		out.append(a.bezier_interpolate(by_a, by_b, b, i / 12.0))
+	return _resample(out, STEP)
+
+func _connect(lane: Lane, onward: Lane, points: PackedVector2Array, knot: int) -> void:
+	var turn := Lane.new()
+	turn.points = points
+	turn.speed = minf(lane.speed, onward.speed)
+	turn.rank = lane.rank
+	turn.knot = knot
+	turn.next = [onward]
+	lane.next.append(turn)
+	_lanes.append(turn)
+
+## Jeder Fahrstreifen mit Pfeil bekommt eine eigene Spur. Sie zweigt dort ab, wo er beginnt. Ist für einen davon kein Platz,
+## bleibt es bei der einen Spur. d = 0 in Richtung der Linie, a und b = so viele Punkte sind vorn und hinten abgeschnitten.
+func _fan_out(lane: Lane, d: int, a: int, b: int) -> void:
+	var road := lane.road
+	var count := road.middle.size()
+	var last := count - 1 - b
+	var at := func(t: int) -> int: return t if d == 0 else count - 1 - t  # in Fahrtrichtung gezählt -> auf der Linie
+	if road.plans.is_empty() or road.narrow and not road.oneway:
+		return
+	var turns: PackedStringArray = road.plans[at.call(last)].turns[1 - d]
+	if turns.is_empty():
+		return
+	var first := last
+	while first > 0 and road.plans[at.call(first - 1)].turns[1 - d] == turns and road.plans[at.call(first - 1)].lanes == road.plans[at.call(last)].lanes:
+		first -= 1
+	var used := []  # Fahrstreifen, die nicht vorher enden
+	for k in turns.size():
+		if not turns[k].begins_with("merge"):
+			used.append(k)
+	lane.strips = [lane]
+	for k in turns.size():
+		lane.turns.append_array(_meaning(turns, k))
+	if used.size() < 2 or last - first < 5:
+		return
+	_approaches += 1
+	var usual := PackedFloat32Array()
+	for t in count:
+		usual.append(road.asides[d][at.call(t)])
+	var asides := []
+	var split := last
+	for k: int in used:
+		var list := PackedFloat32Array()
+		for t in count:
+			list.append(usual[t] if t < first else _painted(road, at.call(mini(t, last)), d, k))
+		list = _smooth_values(list, 18)
+		for t in range(first, last + 1):
+			var room: Vector2 = road.free[d][at.call(t)]
+			if road.lanes[1 - d]:
+				var other: float = road.asides[1 - d][at.call(t)]
+				room = Vector2(maxf(room.x, other + APART - 1.0), room.y) if d == 0 else Vector2(room.x, minf(room.y, other - APART + 1.0))
+			list[t] = clampf(list[t], room.x + 1.0, maxf(room.x + 1.0, room.y - 1.0))
+		list = _smooth_values(list, 3)
+		asides.append(list)
+		for t in range(a, last + 1):
+			if absf(list[t] - usual[t]) > 0.05:
+				split = mini(split, maxi(t - 1, a))
+				break
+	if split - a < 4:
+		split = a
+	var strips: Array[Lane] = []
+	var kept := []
+	var lost := PackedStringArray()  # Richtungen von Fahrstreifen ohne Platz, die ein Nachbar übernimmt
+	var beside := PackedFloat32Array()
+	for n in used.size():
+		var strip := Lane.new()
+		for t in range(split, last + 1):
+			var i: int = at.call(t)
+			strip.points.append(road.middle[i] + _right(_tangent(road.middle, i)) * asides[n][t])
+		strip.turns = _meaning(turns, used[n])
+		var tight := not beside.is_empty() and range(mini(first + 8, last), last + 1).any(func(t): return absf(asides[n][t] - beside[t]) < APART - 0.1)
+		if tight or not _has_room(strip.points) or _meets_tram(strip.points) or _leans(strip.points):
+			(strips[-1].turns if strips else lost).append_array(strip.turns)
+			continue
+		if split > a:
+			strip.points[0] = lane.points[split - a]
+		strip.speed = lane.speed
+		strip.rank = lane.rank
+		strip.road = road
+		strip.from = BRANCH if split > a else lane.from
+		strip.to = lane.to
+		strip.entry = lane.entry and split == a
+		strip.turns.append_array(lost)
+		lost.clear()
+		beside = asides[n]
+		strips.append(strip)
+		kept.append(n)
+	if strips.size() < 2:
+		return
+	_split += 1
+	for strip in strips:
+		strip.strips = strips
+	for t in range(split, last + 1):
+		road.asides[d][at.call(t)] = asides[kept[0]][t]  # daran hält die Gegenrichtung Abstand
+	lane.strips = strips
+	_lanes.append_array(strips)
+	if split == a:
+		_lanes.erase(lane)
+		return
+	lane.points = lane.points.slice(0, split - a + 1)
+	lane.next.assign(strips)
+	lane.splits = true
+	lane.to = BRANCH
+
+## Richtungen eines Fahrstreifens. Ohne Pfeil darf man geradeaus und zu der Seite, auf der kein anderer mehr liegt.
+static func _meaning(turns: PackedStringArray, k: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for turn in turns[k].split(";"):
+		if AIMS.has(turn):
+			out.append(turn)
+		elif turn in ["none", ""]:
+			out.append("through")
+			if k == 0:
+				out.append("left")
+			if k == turns.size() - 1:
+				out.append("right")
+	return out
+
+## Passt entlang dieser Punkte ein Auto durch, ohne Bordstein, Insel, Pfosten oder parkende Autos zu streifen?
+func _has_room(points: PackedVector2Array) -> bool:
+	for p in points:
+		if not City.AREA.grow(-1.0).has_point(p):
+			continue
+		if _road_at(p) < 0.8 or _is_house.call(p):
+			return false
+		var cell := Vector2i((p / 8.0).floor())
+		for x in range(cell.x - 1, cell.x + 2):
+			for y in range(cell.y - 1, cell.y + 2):
+				for post: Vector2 in _posts.get(Vector2i(x, y), []):
+					if post.distance_to(p) < 1.25:
+						return false
+		if _cars.any(func(car): return car[0].distance_to(p) < 2.0):
+			return false
+	return true
+
+## Bögen über eine Kreuzung mit Ampel oder Pfeilen: von jedem Fahrstreifen dieser Zufahrt zu den Ausfahrten, zu denen sein
+## Pfeil zeigt. Große Kreuzungen bestehen aus mehreren Knoten, der Weg darüber ist trotzdem ein einziger Bogen.
+func _lead_over(first: Lane, leaving: Dictionary, knot: int) -> void:
+	var found := {}  # Ausfahrt -> [Länge, Stücke dazwischen]
+	var open := [[first, [], 0.0]]
+	while open:
+		var here: Array = open.pop_back()
+		for onward: Lane in leaving.get(here[0].to, []):
+			if not _follows(here[0], onward) or onward in here[1]:
+				continue
+			var length: float = here[2] + _length(onward.points) + here[0].points[-1].distance_to(onward.points[0])
+			if onward.knot >= 0:
+				if here[1].size() < 5:
+					open.append([onward, here[1] + [onward], length])
+			elif not found.has(onward) or length < found[onward][0]:
+				found[onward] = [length, here[1]]
+	var ways := []  # [Winkel, Ausfahrten nebeneinander von links nach rechts, Stücke dazwischen]
+	var ahead := _tangent(first.points, first.points.size() - 1)
+	for onward: Lane in found:
+		var side_by_side: Array = [onward] if onward.splits or onward.strips.is_empty() else onward.strips
+		if side_by_side[0] == onward:
+			ways.append([rad_to_deg(ahead.angle_to(onward.points[mini(8, onward.points.size() - 1)] - onward.points[0])), side_by_side, found[onward][1]])
+	if ways.any(func(w): return absf(w[0]) < 150.0):
+		ways = ways.filter(func(w): return absf(w[0]) < 150.0)  # niemand wendet
+	ways.sort_custom(func(v, w): return v[0] < w[0])
+	var strips: Array[Lane] = first.strips
+	if strips.is_empty():
+		strips.append(first)
+	var kinds := []
+	for strip in strips:
+		for turn in strip.turns:
+			if turn not in kinds:
+				kinds.append(turn)
+	kinds.sort_custom(func(v, w): return AIMS[v] < AIMS[w])
+	var pick := _assign(ways.map(func(w): return w[0]), kinds.map(func(turn): return AIMS[turn]))
+	var done := []  # [Fahrstreifen, Ausfahrt, Stücke dazwischen, Bogen]
+	for n in ways.size():
+		# Teilt sich die Straße nur, gelten die Pfeile erst der nächsten Kreuzung
+		var from: Array = strips.filter(func(strip): return kinds.is_empty() or ways.size() == 1 or kinds[pick[n]] in strip.turns and absf(ways[n][0] - AIMS[kinds[pick[n]]]) < BESIDE)
+		var to: Array = ways[n][1]
+		for i in maxi(from.size(), to.size()) if from else 0:  # der Reihe nach, damit sich niemand kreuzt
+			var strip: Lane = from[i if from.size() >= to.size() else i * from.size() / to.size()]
+			var onward: Lane = to[i if to.size() >= from.size() else i * to.size() / from.size()]
+			done.append([strip, onward, ways[n][2], PackedVector2Array()])
+	for i in 2:  # beim zweiten Mal nimmt auch der erste Bogen Rücksicht auf die anderen
+		for one: Array in done:
+			one[3] = _over(one[0], one[1], one[2], done.filter(func(other): return other[0] != one[0] and other[1] != one[1]).map(func(other): return other[3]))
+	for one: Array in done:
+		_connect(one[0], one[1], one[3], knot)
+
+## Ausfahrten den Pfeilen zuordnen, beide von links nach rechts sortiert: je Ausfahrt die Nummer des Pfeils
+static func _assign(angles: Array, aims: Array) -> Array:
+	var best := []
+	var least := INF
+	var open := [[]]
+	while open and aims:
+		var part: Array = open.pop_back()
+		if part.size() < angles.size():
+			for k in range(part[-1] if part else 0, aims.size()):
+				open.append(part + [k])
+			continue
+		var cost := 0.0
+		for k in aims.size():
+			cost += 0.0 if k in part else 60.0  # jeder Pfeil soll irgendwohin führen
+		for n in part.size():
+			cost += absf(angles[n] - aims[part[n]])
+		if cost < least:
+			least = cost
+			best = part
+	return best
+
+## Verlauf eines Bogens: am liebsten ein einziger Schwung, wenn der überall auf der Fahrbahn und neben den Bögen beside
+## der anderen Fahrstreifen bleibt, sonst den Stücken nach. Der Platz zum Bordstein geht vor.
+func _over(lane: Lane, onward: Lane, pieces: Array, beside: Array) -> PackedVector2Array:
+	var a := lane.points[-1]
+	var b := onward.points[0]
+	var d0 := _tangent(lane.points, lane.points.size() - 1)
+	var d1 := _tangent(onward.points, 0)
+	var far := a.distance_to(b)
+	var choice: Array[PackedVector2Array] = []
+	var corner = Geometry2D.line_intersects_line(a, d0, b, d1)
+	if corner != null and (corner - a).dot(d0) > 1.0 and (b - corner).dot(d1) > 1.0 and absf(d0.cross(d1)) > 0.2:
+		for pull: float in [0.6, 0.72, 0.84, 0.95]:
+			choice.append(_bend(a, a.lerp(corner, pull), b.lerp(corner, pull), b))
+	for pull: float in [0.36, 0.45, 0.55]:
+		choice.append(_bend(a, a + d0 * far * pull, b - d1 * far * pull, b))
+	var chain := PackedVector2Array()
+	for piece: Lane in pieces:
+		chain.append_array(piece.points)
+	for beyond: float in [1.0, 0.0] if chain else []:  # so weit daneben, wie sein Fahrstreifen liegt, oder darauf
+		var line := PackedVector2Array([a - d0 * STEP, a])
+		for i in chain.size():
+			var out := _right(_tangent(chain, i))
+			line.append(chain[i] + out * beyond * lerpf((a - chain[0]).dot(_right(_tangent(chain, 0))), (b - chain[-1]).dot(_right(_tangent(chain, chain.size() - 1))), i / (chain.size() - 1.0)))
+		line.append_array([b, b + d1 * STEP])
+		line = _resample(line, STEP)
+		choice.append(_smooth(line, 8).slice(1, -1))
+		choice.append(_smooth(line, 3).slice(1, -1))
+	var best := choice[0]
+	var most := -INF
+	for points in choice:
+		var room := 1.1
+		var apart := APART
+		for p in points.slice(1, -1):
+			if City.AREA.grow(-1.0).has_point(p):
+				room = minf(room, _road_at(p))
+				var cell := Vector2i((p / 8.0).floor())
+				for x in range(cell.x - 1, cell.x + 2):
+					for y in range(cell.y - 1, cell.y + 2):
+						for post: Vector2 in _posts.get(Vector2i(x, y), []):
+							room = minf(room, post.distance_to(p) - 0.3)
+			for other: PackedVector2Array in beside:
+				for i in other.size() - 1:
+					apart = minf(apart, Geometry2D.get_closest_point_to_segment(p, other[i], other[i + 1]).distance_to(p))
+		room += (apart if room > 0.8 else 0.0) - 0.15 * _against_trams(points)
+		if room > most + 0.05:
+			most = room
+			best = points
+	best[0] = a
+	best[-1] = b
+	return best
 
 ## An Ampeln und Zebrastreifen hält man schon vor dem Überweg, die Spur endet dort an der Haltlinie
 func _mind_crossings(road: Road, trims: Dictionary) -> void:
 	var total := _length(road.line)
 	var ends := [road.from, road.to]
 	var stops := [trims[[road, road.from]], trims[[road, road.to]]]
+	var aimed := [false, false]  # Eine Ampel gilt ausdrücklich dem Verkehr zu diesem Ende
+	var shared := false          # Ein Überweg liegt vor beiden Enden
 	var far := 0.0
 	for i in road.line.size():
 		far += road.line[i].distance_to(road.line[maxi(i - 1, 0)])
 		var halt: Array = _halts.get(key(road.line[i]), [])
+		if halt.is_empty():
+			continue
+		var near := 0
 		for e in 2:
 			var away := far if e == 0 else total - far
-			if halt.is_empty() or away > trims[[road, ends[e]]] + 9.0 or _nodes[ends[e]].size() < 3:
+			var way: float = halt[2].dot(_tangent(road.line, i)) * (e * 2.0 - 1.0)
+			aimed[e] = aimed[e] or halt[1] and way > 0.1
+			if away > trims[[road, ends[e]]] + (14.0 if halt[0] and halt[1] else 9.0) or _nodes[ends[e]].size() < 3:
 				continue
-			road.signals[e] = road.signals[e] or halt[1]
+			near += 1
+			road.signals[e] = road.signals[e] or halt[1] and way > -0.1  # sonst gilt sie der Gegenrichtung
 			if halt[0] and away > 0.5:
 				stops[e] = maxf(stops[e], away + CROSSING + 1.2)
-	if total - stops[0] - stops[1] > 12.0:
+		shared = shared or near == 2
+	if shared and aimed[0] != aimed[1]:
+		road.signals = aimed
+	if total - stops[0] - stops[1] > 7.0:
 		for e in 2:
 			trims[[road, ends[e]]] = stops[e]
 
@@ -828,6 +1222,7 @@ func _keep_connected() -> void:
 func _write() -> void:
 	var number := {}
 	var knots := {}
+	var approaches := {}
 	for lane in _lanes:
 		number[lane] = number.size()
 	var rows := []
@@ -836,7 +1231,8 @@ func _write() -> void:
 		var flat := []
 		for p in lane.points:
 			flat.append_array([snappedf(p.x, 0.01), snappedf(-p.y, 0.01)])
-		rows.append(JSON.stringify([snappedf(lane.speed, 0.1), lane.rank, knots.get_or_add(lane.knot, knots.size()) if lane.knot >= 0 else -1, lane.next.map(func(l): return number[l]), flat]))
+		var approach: int = approaches.get_or_add(lane.strips[0], approaches.size()) if lane.strips.size() > 1 and not lane.splits else -1
+		rows.append(JSON.stringify([snappedf(lane.speed, 0.1), lane.rank, knots.get_or_add(lane.knot, knots.size()) if lane.knot >= 0 else -1, lane.next.map(func(l): return number[l]), flat, approach]))
 		sum += _length(lane.points)
 	FileAccess.open(OUT, FileAccess.WRITE).store_string("[\n" + ",\n".join(rows) + "\n]\n")
-	print("         %d Fahrspuren mit %.1f km, %d Kreuzungen, %d Einfahrten von außen" % [rows.size(), sum / 1000.0, knots.size(), _lanes.filter(func(l): return l.entry).size()])
+	print("         %d Fahrspuren mit %.1f km, %d Kreuzungen, %d Einfahrten von außen, an %d von %d Zufahrten eine Spur je Fahrstreifen" % [rows.size(), sum / 1000.0, knots.size(), _lanes.filter(func(l): return l.entry).size(), _split, _approaches])

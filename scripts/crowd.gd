@@ -14,7 +14,7 @@ const PLACES := [
 	[Vector2(-812, 326), 20.0, 14],   # Bahnhofsvorplatz
 	[Vector2(-72, -360), 20.0, 10],   # Domplatz
 	[Vector2(153, 712), 14.0, 8],     # Ulrichsplatz
-	[Vector2(-392, -76), 18.0, 8],    # Kennedy-Platz am Staatstheater
+	[Vector2(-391, -102), 9.0, 8],    # Vorplatz des Staatstheaters
 	[Vector2(515, 325), 18.0, 8],     # Willy-Brandt-Platz
 ]
 ## Haltestellen: Hier warten die Leute und stehen meistens

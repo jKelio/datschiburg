@@ -236,6 +236,53 @@ def wartehaus():
     return m
 
 
+# ------------------------------------------------------------------------------------------------ Ampeln
+
+SCHWARZ, GELB = '#26292B', '#F0B414'
+
+
+def signal(m, x, oben, glas, anzahl, tafel=False):
+    """Gehäuse vor einem Mast, vorn schließt es bei y = 0,22 ab. oben = Höhe des obersten Glases, glas = dessen Radius. Die
+    Gläser selbst zeichnet ampel.gdshader, ihre Stellen stehen in signal_lamps.gd. tafel = schwarze Fläche mit weißem Rand"""
+    abstand, rand = glas * 2 + .03, glas + .035
+    unten = oben - abstand * (anzahl - 1)
+    klotz(m, x - rand, x + rand, .06, .22, unten - rand, oben + rand, SCHWARZ, boden=True)
+    if tafel:
+        for d, y, farbe in ((.20, .085, '#ECEAE2'), (.165, .097, SCHWARZ)):
+            klotz(m, x - rand - d, x + rand + d, .075, y, unten - rand - d, oben + rand + d, farbe, boden=True)
+    for k in range(anzahl):  # Blenden gegen die Sonne
+        z, r, tief = oben - k * abstand, glas + .012, glas * 1.05
+        for i in range(8):
+            a, b = (math.radians(-10 + 200 * (i + j) / 8) for j in (0, 1))
+            P = [(x + r * math.cos(w), y, z + r * math.sin(w)) for w, y in ((a, .22), (b, .22), (b, .22 + tief), (a, .22 + tief))]
+            m.flaeche(P[::-1], SCHWARZ)
+            m.flaeche(P, SCHWARZ)
+
+
+def ampelmast(*weit):
+    """Drei Lichter neben der Fahrbahn und auf einem Ausleger noch einmal darüber, so weit vom Mast weg wie genannt"""
+    m, hoch = Netz(), 5.75 if weit else 3.42
+    dick = .06 + .025 * len(weit)
+    drehkoerper(m, 0, 0, [(dick + .03, TIEF), (dick + .03, .16), (dick, .20), (dick, 1.1), (dick * .85, hoch), (0, hoch + .03)], 10, STAHL, cols=[DUNKEL, DUNKEL, STAHL, STAHL, STAHL])
+    signal(m, 0, 3.10, .15, 3)
+    for z in (2.35, 3.20):
+        klotz(m, -.03, .03, 0, .07, z, z + .05, DUNKEL, boden=True)
+    if weit:
+        rohr(m, [(0, 0, 5.30), (.35, 0, 5.52), (1.2, 0, 5.62), (weit[-1] + .15, 0, 5.72)], [.06, .06, .055, .04], STAHL, seg=8)
+    for x in weit:
+        signal(m, x, 5.98, .15, 3, True)
+    return m
+
+
+def fussgaengerampel():
+    m = Netz()
+    drehkoerper(m, 0, 0, [(.08, TIEF), (.08, .14), (.05, .17), (.05, 2.86), (0, 2.88)], 10, STAHL, cols=[DUNKEL, DUNKEL, STAHL, STAHL])
+    signal(m, 0, 2.70, .11, 2)
+    klotz(m, -.05, .05, -.11, -.03, .98, 1.17, GELB, boden=True)  # der Taster zeigt zum Gehweg
+    klotz(m, -.028, .028, -.118, -.11, 1.02, 1.09, '#B8231B')
+    return m
+
+
 # ------------------------------------------------------------------------------------------------ Litfaßsäule
 
 def litfass():
@@ -293,6 +340,7 @@ MODELLE = {
     'Steinbank': steinbank, 'Steinsitz': steinsitz, 'Steinblock': steinblock, 'Papierkorb': papierkorb, 'Poller': poller,
     'Buegel': buegel, 'Klemme': klemme, 'Rad_rot': lambda: fahrrad('#B23A32'), 'Rad_blau': lambda: fahrrad('#2F5D86'), 'Rad_schwarz': lambda: fahrrad('#33363A', True),
     'Rad_mint': lambda: fahrrad('#8FBFA8', True), 'Briefkasten': briefkasten, 'Schaltkasten': schaltkasten, 'Wartehaus': wartehaus, 'Litfasssaeule': litfass,
+    'Ampelmast': ampelmast, 'Ampelausleger': lambda: ampelmast(3.6), 'Ampelausleger_lang': lambda: ampelmast(3.6, 7.0), 'Fussgaengerampel': fussgaengerampel,
 }
 
 if __name__ == '__main__':

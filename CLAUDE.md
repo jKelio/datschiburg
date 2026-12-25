@@ -16,16 +16,21 @@ godot --path . -- --fotos --nur=rathausplatz,herkules --bilder=.bilder
 godot --path . -- --fotos --autos --bilder=.bilder  # alle Automodelle auf zwei Bögen
 godot --path . -- --fotos "--blick=500,1.8,-33,447,3,-28" --bilder=.bilder   # von Ost,Höhe,Nord nach Ost,Höhe,Nord, mehrere mit ;
 godot --headless --path . --script werkzeuge/gebiet_bauen.gd   # Gelände, Karten, stadt.json, strassen.json neu, danach --import
-godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen   # nur Fahrspuren, Markierungen, Oberleitung und Möbel, 23 s
+godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen   # nur Fahrspuren, Ampeln, Markierungen, Oberleitung und Möbel, 23 s
 godot --path . -- --test --nur-strasse --bilder=.bilder   # nur die Prüfungen von Markierungen, Oberleitung und Möbeln, 10 s
 godot --path . -- --test --nur-verkehr --bilder=.bilder   # dieselben und die des Verkehrs
+godot --path . -- --test --nur-figuren --bilder=.bilder   # nur werkzeuge/pruefung_figuren.gd, ebenso ampeln (45 s), haeuser und ton
+godot --path . -- --fotos --figuren --bilder=.bilder      # Bögen dazu: Figuren, Leute, Gesichter, Spielfigur, Cabrio. Mit --haeuser drei Blicke von oben, mit --ampeln Leuchten, Masten und Kreuzungen (2 min)
 cd werkzeuge && python wahrzeichen.py ../assets/wahrzeichen [rathaus]   # Rathaus, Perlachturm, Dom, St. Ulrich, danach --import
 cd werkzeuge && python autos.py ../assets/fahrzeuge [kombi]    # die acht Autos, danach --import
 cd werkzeuge && python moebel.py ../assets/requisiten    # die Straßenmöbel, danach --import
+cd werkzeuge && python dachdaten.py    # Dächer neu vermessen, gut 3 min, Quellen im Kopf der Datei
 blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen [augustusbrunnen]   # die drei Brunnen, danach --import
+blender --background --factory-startup --python werkzeuge/figuren.py -- <MPFB>/data <Pakete> assets/figur [mann1]   # die elf Menschen, danach --import
+blender --background --factory-startup --python werkzeuge/toene.py -- assets/ton [dom]   # die Geräusche, Aufnahmen vorher nach daten/ton, danach --import
 ```
 
-Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du die Bilder in `.bilder/` angesehen hast. `rathausplatz` und `herkules` sind die wichtigsten Ansichten. Neue Spielmechanik bekommt eine Prüfung in `werkzeuge/selbsttest.gd`, neue Orte einen Eintrag in `VIEWS`.
+Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du die Bilder in `.bilder/` angesehen hast. `rathausplatz` und `herkules` sind die wichtigsten Ansichten. Neue Spielmechanik bekommt eine Prüfung in `werkzeuge/selbsttest.gd` oder in der `pruefung_<thema>.gd` ihres Themas (`THEMES`), neue Orte einen Eintrag in `VIEWS`. Mit `--audio-driver Dummy` vor `--path` läuft alles stumm.
 
 ## Koordinaten
 
@@ -40,23 +45,29 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - `scripts/main.gd` steuert den Ablauf, `city.gd` baut die Welt, `car.gd` / `player.gd` / `camera_rig.gd` die Steuerung, `tram.gd`, `crowd.gd` und `pigeons.gd` das Leben in der Stadt, `hud.gd` Minikarte und Ortsnamen.
 - `terrain.gd` liefert Bodennetz, Kollision und die Höhe an jeder Stelle: `Terrain.height` für den Boden, `Terrain.walk` für Passanten, die auch über Stege und Treppen gehen. Alles, was auf dem Boden steht, holt sich seine Höhe dort.
 - `lod2_import.gd` baut aus den amtlichen Kacheln fertige Häuser und legt sie in `assets/stadt/haeuser` ab. Diese Dateien gehören ins Repo, die `.gml` nicht. Fehlen die `.gml`, benutzt das Spiel die abgelegten Häuser. Beide Fälle prüfen.
+- Dächer: `dachdaten.py` misst im Luftbild Farbe und Deckung jeder Dachfläche, `gaubennetz.py` sucht Gauben und Kamine, `luftbild.py` liest die Kacheln. Geschosse, Deckung und Putz kommen teils aus OpenStreetMap. Alles steht in `assets/stadt/daecher.json`, das Format oben in `dachdaten.py`. Es gilt Foto vor OpenStreetMap vor Messung vor Schätzung.
 - `barriers.gd` stellt Mauern, Hecken, Zäune und Stege auf, `tree_mesh.gd` baut die Bäume.
 - `werkzeuge/gebiet_bauen.gd` erzeugt aus DGM1, LoD2 und OpenStreetMap alles Übrige in `assets/stadt`. Die Quellen in `daten/` liegen nicht im Repo, Download siehe README.
 - Wahrzeichen: `wahrzeichen.py` ruft `rathaus.py`, `perlach.py` (Perlachturm, St. Peter, Stützmauer und Treppe), `ulrich.py` (beide Ulrichskirchen) und `dom.py` auf. Beim Dom kommt der Baukörper aus dem amtlichen Auszug `werkzeuge/daten/dom.json`, bei den anderen stehen die amtlichen Maße im Skript. Gemeinsame Bauteile liegen in `kirche.py`. `brunnen.py` läuft in Blender, mit dem Figurenbaukasten `statuen.py`. `City._landmark` stellt alles auf, die Brunnen nach dem Gelände, die anderen bringen ihre Höhe mit (`FUSS`). Knoten mit der Endung `_fein` sieht man bis 70 m, sie haben weder Schatten noch Kollision, `_figuren` hat keine Kollision.
 - Passanten: `crowd.gd` stellt sie auf (`PLACES`, `STOPS`, `WALKERS`), bewegt sie und weiß, wer oder was im Weg ist. `passerby.gd` entscheidet und weicht aus, `walker.gd` folgt den Fußwegen.
 - Verkehr: `werkzeuge/strassennetz.gd` leitet aus OpenStreetMap die Fahrspuren ab (`strassen.json`, je Zeile Tempo, Rang, Kreuzung, Anschlüsse, Punkte) und lässt weg, wo kein Auto durchpasst oder das Gelände schief liegt. `traffic.gd` setzt Autos in die Umgebung und regelt die Kreuzungen (`may_cross`), `driver.gd` ist das einzelne Auto: ein `Car`, das eingefroren auf der Spur geführt wird. Kurz bevor das Auto des Spielers es trifft, übernimmt die Physik (`crash`).
+- Ampeln: `werkzeuge/ampeln.gd` macht aus den Ampeln in OpenStreetMap Anlagen mit Zufahrten, Überwegen, Phasen und Masten (`ampeln.json`, Format oben in der Datei). `signals.gd` schaltet nach Bedarf und hält Bahnen den Weg frei, `signal_lamps.gd` zeigt die Lichter. Autos halten nach `Driver._way_to_red`, Passanten nach `Signals.barrier`. Vor Kreuzungen mit Pfeilen hat jeder Fahrstreifen eine eigene Spur (`Lane.aim`: Richtung einer reinen Abbiegespur).
 - Straßenraum: `strassenraum.gd` läuft nach `strassennetz.gd`, leitet aus den Querschnitten die Fahrbahnmarkierungen ab und ruft `moebel.gd` (Bänke, Papierkörbe, Räder, Poller und so weiter aus `daten/osm/strassenraum.json`) und `oberleitung.gd` (Fahrdraht, Spanndrähte, Masten) auf. Alles steht in `assets/stadt/strassenraum.json`, das Format oben in `strassenraum.gd`. Im Spiel stellen es `road_marks.gd`, `overhead.gd` und `furniture.gd` dar. Die Modelle der Möbel baut `moebel.py`.
 - Autos: `autos.py` baut acht Modelle mit dem Baukasten `blech.py`, das Taxi ist die Limousine mit Dachschild. Maße, Fahrwerte, Farben und Häufigkeit stehen in `Car.MODELS`. `main.gd` parkt ein Auto nur dort, wo es nichts berührt (`_fits`).
+- Menschen: `figuren.py` baut mit `makehuman.py` je Mensch eine `.glb` mit mehreren Köpfen, Oberteilen und Hosen am Skelett von `figur.glb`. Was zusammenpasst, steht in `leute.json`. `Figure.setup` behält je ein Teil, `Figure.random_look` würfelt Kleidung und Farben. Alle Animationen kommen aus `figur.glb`.
+- Geräusche: `sound.gd` spielt alles, Lautstärke der Gruppen in `VOLUME`, Pegel und Reichweite in `PLACED`. `toene.py` macht alle Schleifen gleich laut, gemischt wird nur in `sound.gd`.
 - Es gibt fast keine Szenendateien. Die Welt entsteht im Code, damit Änderungen als Text im Diff sichtbar sind.
 - Bezeichner in GDScript sind englisch, Kommentare deutsch. Die Python-Werkzeuge und Shader sind deutsch benannt.
 
 ## Regeln und Stolperfallen
 
-- **Erzeugte Dateien nicht von Hand ändern:** `assets/stadt/*`, `assets/wahrzeichen/*` und `assets/fahrzeuge/*` kommen aus `werkzeuge/`, die Häuser aus `lod2_import.gd`. Skript ändern, neu erzeugen, importieren. Ausnahme: Wer ein Wahrzeichen in Blender übernimmt, entfernt es aus `wahrzeichen.py`.
+- **Erzeugte Dateien nicht von Hand ändern:** `assets/stadt/*`, `assets/wahrzeichen/*`, `assets/fahrzeuge/*`, `assets/ton/*` und `assets/figur/*` (außer `figur.glb`) kommen aus `werkzeuge/`, die Häuser aus `lod2_import.gd`. Skript ändern, neu erzeugen, importieren. Ausnahme: Wer ein Wahrzeichen in Blender übernimmt, entfernt es aus `wahrzeichen.py`.
 - **Fassaden haben keine Texturen.** `fassade.gdshader` zeichnet Fenster, Läden und Türen aus UV (Meter auf der Wand), UV2 (Wandlänge, Traufhöhe), COLOR.a (16 × Fassadentyp + 8 × Fenstergröße) und CUSTOM0 bis CUSTOM3. Die Belegung steht oben in der Datei.
-- **Geschosse werden zweimal gerechnet:** in `fassade.gdshader` und in `Lod2Import._storeys`. Weichen sie ab, sitzen Erker neben den Fenstern.
-- **`VERSION` in `lod2_import.gd` erhöhen,** wenn sich das Ergebnis des Imports ändert, sonst bleiben die alten Häuser stehen. Änderungen an `fassaden.json`, `stadt.json`, `boden_sdf.png` und `gelaende.res` erkennt das Spiel selbst.
-- **Bekannte Fassaden** stehen in `daten/fassaden.json`, die Felder erklärt `daten/lod2/LIESMICH.txt`. Vorlage sind freie Fotos von Wikimedia Commons. Google Street View scheidet aus, die Richtlinien verbieten das Ablesen von Daten.
+- **Geschosse werden zweimal gerechnet:** in `fassade.gdshader` und in `Lod2Import._storeys`. Weichen sie ab, sitzen Erker neben den Fenstern. Mehr als 7 passen nicht in `CUSTOM1`, solche Häuser werden nach der Traufhöhe geschätzt.
+- **`VERSION` in `lod2_import.gd` erhöhen,** wenn sich das Ergebnis des Imports ändert, sonst bleiben die alten Häuser stehen. Änderungen an `fassaden.json`, `daecher.json`, `stadt.json`, `boden_sdf.png` und `gelaende.res` erkennt das Spiel selbst.
+- **Bekannte Fassaden** stehen in `daten/fassaden.json`, die Felder erklärt `daten/lod2/LIESMICH.txt`. Vorlage sind freie Fotos von Wikimedia Commons und Panoramax. Google Street View scheidet aus, die Richtlinien verbieten das Ablesen von Daten.
+- **Feld `dach` nur eintragen, wenn man das Dach auf dem Foto gut sieht.** Rote Dächer wirken von unten oft grau, sonst gilt das Luftbild.
+- **Dachflächen sind durchnummeriert:** `daecher.json` zählt die RoofSurface-Vielecke der `.gml`. Nach neuen `.gml` muss `dachdaten.py` laufen. `COLOR.a` der Dächer ist die Deckung, dazu 8 für Gauben und 16 für Überstände (`dach.gdshader`), daran erkennt sie der Selbsttest.
 - **Wasser:** Bäche und Kanäle haben ein Bett im Gelände und darüber ein eigenes Netz (`wasser.res`). `boden.gdshader` malt nur die Brunnenbecken.
 - **Wahrzeichen:** `stein.gdshader` erkennt Glas, Wasser, Ziegel, Backstein und Kupfer oder Bronze am Farbton. Wer dort Farben ändert, prüft das in den Bildern.
 - **Fenster am Dom** mit `an_wand()` setzen, nicht mit `an()`. Die amtlichen Wände stehen leicht schief, sonst flimmern sie oder schweben. `Netz.flaeche` kann nur konvexe Vielecke und zeigt nur ihre Vorderseite. Überstände und freistehende Giebel brauchen deshalb Unter- und Rückseiten, sonst scheint der Himmel durch.
@@ -66,7 +77,10 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Zufall im Verkehr hat einen festen Start** (`rng.seed` in `Traffic.setup`). Wer mehrere Läufe vergleichen will, muss ihn nach dem Start ändern, `seed()` allein reicht nicht.
 - **`Terrain.on` und `Terrain.height` erwarten Ost und Süd,** nicht Nord.
 - **Kollisionsebene 8 gehört den Passanten,** nur die Spielfigur stößt daran. Ebene 16 (`Furniture.SHY`) ist für sie da: unsichtbare hohe Wände um Bänke, denn sie prüfen den Weg in Brusthöhe und liefen sonst darüber.
-- **Neues Straßenmöbel:** Funktion in `moebel.py`, Maße in `Furniture.SIZES`, Regel in `moebel.gd`. Der Selbsttest vergleicht Maße und Netz. Reihenfolge beachten: Fahrspuren, dann Möbel, dann Masten, jedes weicht den vorigen aus.
+- **Neues Straßenmöbel:** Funktion in `moebel.py`, Maße in `Furniture.SIZES`, Regel in `moebel.gd`. Der Selbsttest vergleicht Maße und Netz.
+- **Reihenfolge im Straßenraum:** Fahrspuren, Ampeln, Markierungen, Möbel, Oberleitungsmasten, jedes weicht den vorigen aus.
+- **Ampeln weiter als 300 m vom Spieler ruhen** (`Signals.REACH`), Prüfungen dürfen nur nahe zählen.
+- **Blinker und Bremslichter** erkennt `stein.gdshader` an den Farben `BLINKER`, `ROT` und `DUNKELROT` aus `autos.py`.
 - **Vulkan spiegelt die Projektion:** `PROJECTION_MATRIX[1][1]` ist negativ. `markierung.gdshader` und `draht.gdshader` nehmen den Betrag, damit Linien und Drähte in der Ferne nicht dünner als ein Bildpunkt werden.
 - **Hauswände und Dächer halten Strahlen nur von außen auf.** Ob eine Stelle im Freien liegt, sagt `Crowd.is_outside`.
 - **Animationen:** Neue in `Figure.UPRIGHT` eintragen, alle anderen werden beim Start entfernt.
@@ -74,7 +88,11 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **ROUGHNESS ist in allen Shadern 1.0.** Nur Laub hat 0.5, daran erkennt `kontur.gdshader` Baumkronen und zeichnet dort zartere Linien.
 - **Zufall in Shadern** nur mit `zufall()` und `rauschen()` aus `rauschen.gdshaderinc`. Mit der üblichen `sin()`-Formel zerfielen die Wolken in Rechtecke.
 - **Sonnenrichtung:** `main.gd` gibt sie als globalen Shader-Parameter `sonne` weiter, für die Schatten in den Fensterlaibungen. Angelegt ist er in `project.godot` unter `[shader_globals]`.
-- **Kleidung und Gesicht** malt `figur.gdshader` nach der Ruhepose, die `figur_vorbereiten.py` in die UVs geschrieben hat.
+- **Kleidung und Gesicht** malt `figur.gdshader` in den Koordinaten eines mittleren Körpers, die `figuren.py` in UV und UV2 schreibt. Stoff und Schnitt stehen als Zahl in COLOR.
+- **Neue Kleidung oder Haare:** Lizenz im Kopf jeder `.mhclo` lesen, auch in CC0-Paketen steckt AGPL3 und CC BY. Figuren sind immer erwachsen und bekleidet.
+- **Tempo der Spielfigur:** Wer die Grenzen in `player.gd` ändert, ändert auch `Sound.GAITS`. Wie weit ein Schritt trägt, sagt `Figure.step`, es folgt aus `PACE` und `STRIDE`.
+- **Neue Schleife:** in `ENDLESS` von `pruefung_ton.gd` eintragen, OGG auch in `Sound.ENDLESS`. WAV wird beim Import zu QOA und braucht den Vorlauf aus `toene.py`, sonst knackt es. 3D-Abspieler blenden 10 ms ein, darum `anlauf()`.
+- **Uhr im Selbsttest:** `sound.clock` stellen, sonst schlägt der Perlachturm mitten in einer Prüfung.
 - **Materialnamen in den .glb zählen:** `Fassade`, `Dach`, `Stein`, `Lack`. Danach werden die Shader zugewiesen.
 - **`boden_sdf.png.import` nicht zurücksetzen.** Die Datei ist eine Abstandskarte, kein Bild. „Fix Alpha Border“ und die 3D-Erkennung müssen aus bleiben.
 - **Tuschelinien brauchen Forward+**, im Kompatibilitätsmodus fehlen sie.
@@ -84,12 +102,12 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 
 ## Stand und offene Punkte
 
-Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, Fahrbahnmarkierungen, Oberleitung, 551 Bänke und andere Straßenmöbel, Tauben, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
+Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, 40 Ampelanlagen, Blinker, Fahrbahnmarkierungen, Oberleitung, 551 Bänke und andere Straßenmöbel, Tauben, Geräusche, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
 
-1. **Fassaden:** 469 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
-2. **Verkehr:** Es fehlen Ampeln und Blinker, und in fahrende Autos kann man nicht einsteigen. Je Richtung nutzen die Autos nur eine Spur, aufgemalte Abbiegespuren bleiben leer. Am Königsplatz wartet man bis zu 40 s. An der Halderstraße (−710, −402) und einigen Böschungen ist das Gelände auf der Fahrbahn uneben, dort fährt niemand.
+1. **Fassaden:** 597 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
+2. **Verkehr:** In fahrende Autos kann man nicht einsteigen. Am Königsplatz dauert Rot wegen der vielen Bahnen bis zu 100 s. An der Halderstraße (−710, −402) und einigen Böschungen ist das Gelände auf der Fahrbahn uneben, dort fährt niemand.
 3. **Straßenraum:** Am Bahnhof fehlen die Züge, die Gleise sind in `daten/osm/augsburg.json` enthalten. Weitere Möbel wie Pflanzkübel brauchen erst einen Eintrag in `daten/osm/strassenraum.txt` und einen neuen Abruf. Am Königsplatz stehen in Wirklichkeit moderne Lichtstelen statt der alten Laternen.
-4. **Figuren:** Austausch gegen die Universal Base Characters von Quaternius (gleiches Skelett) in `figure.gd`.
-5. **Danach:** Ton, Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
+4. **Figuren:** Mimik, Lidschlag und bewegte Finger fehlen.
+5. **Danach:** Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
-Gemessen auf einer RTX 4090 bei 1600 × 900: 1,9 bis 5,2 ms je Bild, je nach Ansicht, der Verkehr kostet davon 0,4 bis 1,4 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.
+Gemessen auf einer RTX 4090 bei 1600 × 900: 2,0 bis 5,1 ms je Bild, je nach Ansicht, der Verkehr kostet davon 0,4 bis 1,4 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.

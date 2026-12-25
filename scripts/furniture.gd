@@ -1,7 +1,8 @@
 class_name Furniture
 extends RefCounted
-## Straßenmöbel: stellt auf, was strassenraum.json an Bänken, Papierkörben, Fahrrädern, Pollern und Ähnlichem nennt, und
-## mauert die Sitzränder um die Bauminseln am Königsplatz. Die Modelle kommen aus moebel.py, die Standorte aus moebel.gd.
+## Straßenmöbel: stellt auf, was strassenraum.json an Bänken, Papierkörben, Fahrrädern, Pollern und Ähnlichem nennt, dazu die
+## Ampelmasten aus ampeln.json, und mauert die Sitzränder um die Bauminseln am Königsplatz. Die Modelle kommen aus moebel.py,
+## die Standorte aus moebel.gd und ampeln.gd.
 
 const SIZES := {  # Breite, Höhe und Tiefe der Modelle über dem Boden
 	Bank = Vector3(2.2, 0.88, 0.60), Bank_gruen = Vector3(2.2, 0.88, 0.60), Bank_braun = Vector3(2.2, 0.88, 0.60), Bank_orange = Vector3(2.2, 0.88, 0.60),
@@ -12,11 +13,15 @@ const SIZES := {  # Breite, Höhe und Tiefe der Modelle über dem Boden
 	Buegel = Vector3(0.05, 0.84, 1.04), Klemme = Vector3(0.11, 0.37, 1.46),
 	Rad_rot = Vector3(0.62, 1.03, 1.79), Rad_blau = Vector3(0.62, 1.03, 1.79), Rad_schwarz = Vector3(0.62, 1.06, 1.79), Rad_mint = Vector3(0.62, 1.06, 1.79),
 	Briefkasten = Vector3(0.40, 1.38, 0.33), Schaltkasten = Vector3(1.16, 1.23, 0.38), Wartehaus = Vector3(4.16, 2.57, 1.58), Litfasssaeule = Vector3(1.52, 3.60, 1.52),
+	Ampelmast = Vector3(0.38, 3.45, 0.76), Ampelausleger = Vector3(7.96, 6.36, 0.76), Ampelausleger_lang = Vector3(14.76, 6.36, 0.76),
+	Fussgaengerampel = Vector3(0.28, 2.88, 0.68),
 }
+const ROUND := {Litfasssaeule = 0.66, Papierkorb = 0.215, Poller = 0.08, Ampelmast = 0.08, Ampelausleger = 0.11, Ampelausleger_lang = 0.14, Fussgaengerampel = 0.07}  # Radius, wo ein Zylinder reicht
 const SHY := 16         # eigene Kollisionsebene für Passanten: Sie prüfen den Weg in Brusthöhe und würden über Bänke laufen
 const CHEST := 1.4      # so hoch reicht dort die unsichtbare Wand
 const CELL := 50.0      # so große Felder werden gemeinsam gezeichnet
 const RANGE := 110.0    # weiter weg sieht man die Möbel nicht mehr
+const HIGH := 190.0     # die Ampeln schon
 const SLIM := 65.0      # Fahrräder und Bügel sind so dünn, dass sie schon früher nur noch flimmern
 const EDGE := 0.42      # Breite der Sitzränder
 
@@ -27,7 +32,7 @@ static func build(city: City, street: Dictionary) -> void:
 	shy.collision_layer = SHY
 	shy.collision_mask = 0
 	var cells := {}  # [Modell, Feld] -> Standorte
-	for spot: Array in street.moebel:
+	for spot: Array in street.moebel + Signals.masts():
 		var turn := Basis(Vector3.UP, deg_to_rad(spot[3]))
 		var at := Terrain.on(spot[1], -spot[2])
 		var place := Transform3D(turn * Basis.from_scale(Vector3(spot[4], 1.0, 1.0)), at)
@@ -56,7 +61,7 @@ static func _draw(city: City, id: String, list: Array, mesh: Mesh) -> void:
 	part.multimesh = multi
 	part.position = middle
 	part.material_override = city.materials.Requisite
-	part.visibility_range_end = (SLIM if id.begins_with("Rad") or id in ["Buegel", "Klemme"] else RANGE) + CELL * 0.5
+	part.visibility_range_end = (SLIM if id.begins_with("Rad") or id in ["Buegel", "Klemme"] else HIGH if SignalLamps.HEADS.has(id) else RANGE) + CELL * 0.5
 	city.add_child(part)
 
 static func _fence(id: String, body: StaticBody3D, shy: StaticBody3D, place: Transform3D, stretch: float) -> void:
@@ -66,10 +71,10 @@ static func _fence(id: String, body: StaticBody3D, shy: StaticBody3D, place: Tra
 				[Vector3(0, 2.49, 0), Vector3(size.x, 0.12, size.z)], [Vector3(-0.45, 0.22, 0.31), Vector3(2.0, 0.45, 0.38)]]:
 			_box(body, place * Transform3D(Basis.IDENTITY, wall[0]), wall[1])
 		return
-	if id == "Litfasssaeule" or id == "Poller" or id == "Papierkorb":
+	if ROUND.has(id):
 		var shape := CollisionShape3D.new()
 		shape.shape = CylinderShape3D.new()
-		shape.shape.radius = 0.66 if id == "Litfasssaeule" else size.x * 0.5
+		shape.shape.radius = ROUND[id]
 		shape.shape.height = size.y
 		shape.position = place.origin + Vector3.UP * size.y * 0.5
 		body.add_child(shape)

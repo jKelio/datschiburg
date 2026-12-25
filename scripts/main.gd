@@ -14,6 +14,7 @@ var car: Car = null
 var trams: Array[Tram] = []
 var crowd := Crowd.new()
 var traffic := Traffic.new()
+var sound := Sound.new()
 
 func _ready() -> void:
 	_environment()
@@ -52,6 +53,7 @@ func _ready() -> void:
 	flock.setup(city.props, 26, city.materials.Requisite)
 	flock.disturbers = [player, cars[0]]
 	add_child(hud)
+	add_child(sound)
 	if "--test" in OS.get_cmdline_user_args() or "--fotos" in OS.get_cmdline_user_args():
 		var test := Node.new()
 		test.set_script(load("res://werkzeuge/selbsttest.gd"))

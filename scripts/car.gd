@@ -10,6 +10,7 @@ extends VehicleBody3D
 ##   cabin   Fensterkante, dann Vorderkante, Hinterkante und Breite des Aufbaus darüber
 ##   plates  Kennzeichen vorn und hinten: Abstand von der Wagenmitte nach vorn, Höhe
 ##   seat    nur bei offenen Wagen: Dort sitzt die Spielfigur, während sie fährt
+##   smoked  nur wo hinten das gelbe Glas fehlt: Der Blinker sitzt hinter dem dunkelroten
 ## Fahrwerte:
 ##   mass    Kilogramm
 ##   pull    Beschleunigung aus dem Stand in m/s², sie nimmt bis zum Höchsttempo auf null ab
@@ -36,7 +37,7 @@ const MODELS := {
 	limousine = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
 		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
 		mass = 1580.0, pull = 12.4, top = 165.0, stop = 9.2, turn = [0.65, 0.08], grip = [2.4, 2.4], drive = "hinten", spring = 38.0, sway = 0.25,
-		share = 12, colors = ["2c3e58", "2a2c31", "a7adb3", "6b2226", "4b5a52", "e4e1d8"]},
+		share = 12, colors = ["2c3e58", "2a2c31", "a7adb3", "6b2226", "4b5a52", "e4e1d8"], smoked = true},
 	kombi = {scene = preload("res://assets/fahrzeuge/kombi.glb"), size = Vector3(1.83, 1.47, 4.68),
 		axles = [1.46, -1.28], track = 0.7725, wheel = 0.322, cabin = [0.99, 0.62, -2.05, 1.46], plates = [Vector2(2.342, 0.485), Vector2(-2.311, 0.74)],
 		mass = 1450.0, pull = 11.0, top = 150.0, stop = 8.8, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "vorn", spring = 44.0, sway = 0.26,
@@ -60,7 +61,7 @@ const MODELS := {
 	taxi = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
 		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
 		mass = 1620.0, pull = 11.4, top = 150.0, stop = 9.0, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "hinten", spring = 36.0, sway = 0.25,
-		share = 0, colors = ["e6d2b5"]},  # Hellelfenbein. Taxis warten an festen Plätzen, siehe main.gd
+		share = 0, colors = ["e6d2b5"], smoked = true},  # Hellelfenbein. Taxis warten an festen Plätzen, siehe main.gd
 }
 const REST := 0.16  # Länge der ausgefederten Aufhängung
 static var GRAVITY: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -73,7 +74,11 @@ var spec: Dictionary:
 	get: return MODELS[model]
 var size: Vector3:  # Breite ohne Spiegel, Höhe, Länge
 	get: return MODELS[model].size
+var blinker := 0          # links -1, rechts 1
+var braking := false      # Bremslicht
 var _wheels: Array[VehicleWheel3D] = []
+var _body: MeshInstance3D
+var _lights := Vector4.ZERO  # was davon gerade leuchtet, siehe stein.gdshader
 var _calm := 0.0
 static var _materials := {}  # je Farbe eines, sonst hätte jedes der über hundert Autos eigene
 
@@ -90,11 +95,11 @@ func _ready() -> void:
 		s.position = box.get_center()
 		add_child(s)
 	var parts: Node3D = spec.scene.instantiate()
-	var body: MeshInstance3D = parts.get_node("Karosserie").duplicate()
-	for i in body.mesh.get_surface_count():
-		var is_paint := body.mesh.surface_get_material(i).resource_name == "Lack"
-		body.set_surface_override_material(i, _material(color if is_paint else Color.WHITE))
-	add_child(body)
+	_body = parts.get_node("Karosserie").duplicate()
+	for i in _body.mesh.get_surface_count():
+		var is_paint := _body.mesh.surface_get_material(i).resource_name == "Lack"
+		_body.set_surface_override_material(i, _material(color if is_paint else Color.WHITE))
+	add_child(_body)
 	if parts.has_node("Scheibe"):
 		var glass: MeshInstance3D = parts.get_node("Scheibe").duplicate()
 		glass.material_override = _glass()
@@ -166,6 +171,13 @@ func _glass() -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
+func _show_lights() -> void:
+	var beat := (plate.hash() % 100 + 1) / 100.0  # nicht alle blinken im selben Takt
+	var now := Vector4(float(blinker < 0), float(blinker > 0), float(braking), -beat if spec.has("smoked") else beat)
+	if now != _lights:
+		_lights = now
+		_body.set_instance_shader_parameter("leuchten", now)
+
 ## Geschwindigkeit in Fahrtrichtung (negativ = rueckwaerts)
 func forward_speed() -> float:
 	return -linear_velocity.dot(global_basis.z)
@@ -195,6 +207,8 @@ func _slow_down(deceleration: float) -> void:
 func _physics_process(delta: float) -> void:
 	var v := forward_speed()
 	if not driven:
+		braking = false
+		_show_lights()
 		engine_force = 0.0
 		_slow_down(8.4)
 		_calm = _calm + delta if linear_velocity.length() < 0.35 else 0.0  # die Federung zittert immer ein wenig
@@ -208,7 +222,8 @@ func _physics_process(delta: float) -> void:
 	brake = 0.0
 	engine_force = 0.0
 	var power: float = mass * spec.pull / (4.0 if spec.drive == "alle" else 2.0)  # je angetriebenem Rad
-	if gas > 0.0 and v < -0.8 or gas < 0.0 and v > 0.8:
+	braking = gas > 0.0 and v < -0.8 or gas < 0.0 and v > 0.8
+	if braking:
 		_slow_down(spec.stop)
 	elif gas > 0.0:
 		engine_force = -power * gas * (1.0 - clampf(v * 3.6 / spec.top, 0.0, 1.0))
@@ -222,6 +237,8 @@ func _physics_process(delta: float) -> void:
 			w.wheel_friction_slip = 1.25 if hand else spec.grip[1]
 	if hand:
 		_slow_down(4.6)
+		braking = true
+	_show_lights()
 	if global_basis.y.y < 0.25 and linear_velocity.length() < 1.5 or Input.is_action_just_pressed("aufrichten"):
 		_stand_up()
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dvfk6dq6ws3uu"
-path="res://.godot/imported/frisuren.glb-24673f121e58da4248d2eec378f81980.scn"
+uid="uid://dq4658lw3nfat"
+path="res://.godot/imported/mann5.glb-9afdd63015b6d4fe83447f01d266f2e1.scn"
 
 [deps]
 
-source_file="res://assets/figur/frisuren.glb"
-dest_files=["res://.godot/imported/frisuren.glb-24673f121e58da4248d2eec378f81980.scn"]
+source_file="res://assets/figur/mann5.glb"
+dest_files=["res://.godot/imported/mann5.glb-9afdd63015b6d4fe83447f01d266f2e1.scn"]
 
 [params]
 
@@ -25,7 +25,7 @@ nodes/import_as_skeleton_bones=false
 nodes/use_name_suffixes=true
 nodes/use_node_type_suffixes=true
 meshes/ensure_tangents=true
-meshes/generate_lods=false
+meshes/generate_lods=true
 meshes/create_shadow_meshes=true
 meshes/light_baking=1
 meshes/lightmap_texel_size=0.2

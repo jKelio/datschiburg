@@ -11,6 +11,9 @@ const FAR := 230.0        # so weit reicht der Verkehr, danach fährt das Auto a
 const CELL := 40.0
 const BEND := 2.4         # Querbeschleunigung, die man in Kurven in Kauf nimmt, in m/s²
 const PATIENCE := 7.0     # so lange wartet man höchstens auf Vorfahrtsberechtigte
+const TURN := 30.0        # ab diesem Winkel in Grad biegt man ab
+const OVER := 5.5         # so weit hinter der Haltlinie ist auch der Überweg zu Ende
+const LEAD := 6.0         # mit so viel Vorsprung darf jemand aus einer anderen Zufahrt in dieselbe Ausfahrt vorausfahren
 
 class Lane:
 	var points := PackedVector2Array()
@@ -20,6 +23,12 @@ class Lane:
 	var rank := 2
 	var knot := -1     # Nummer der Kreuzung, auf der dieses Stück liegt
 	var next := PackedInt32Array()
+	var weight := 1.0  # so gern biegt man hierhin ab, verglichen mit den anderen Möglichkeiten
+	var lights := []   # Haltlinien mit Ampel: [Meter, Signals.Group]
+	var light: Signals.Group  # die Ampel für die Kreuzung am Ende
+	var back := 0.0    # so viele Meter davor liegt ihre Haltlinie, dort wartet man auch auf freie Fahrt
+	var hold := 0.0    # so weit fährt man auf diesem Bogen vor, um den Gegenverkehr durchzulassen
+	var aim := 0       # reine Abbiegespur: links -1, rechts 1
 	var drivers: Array[Driver] = []
 
 static var lanes: Array[Lane] = []
@@ -59,12 +68,14 @@ func setup() -> void:
 		add_child(d)
 		d.leave()
 		cars.append(d)
+	add_child(Signals.new())
 
 static func _load() -> void:
 	if not lanes.is_empty():
 		for lane in lanes:
 			lane.drivers.clear()
 		return
+	var approaches := {}  # Nummer der Zufahrt -> ihre Fahrstreifen
 	for row: Array in (load("res://assets/stadt/strassen.json") as JSON).data:
 		var lane := Lane.new()
 		lane.rank = row[1]
@@ -83,11 +94,62 @@ static func _load() -> void:
 			var turn := absf((lane.points[i] - a).angle_to(b - lane.points[i])) if i > 0 and i < count - 1 else 0.0
 			var radius := a.distance_to(b) / 2.0 / maxf(turn, 0.001)
 			lane.limits.append(clampf(sqrt(BEND * radius), 2.4, row[0]))
+		if row[5] >= 0:
+			approaches.get_or_add(int(row[5]), []).append(lane)
 		lanes.append(lane)
+	_weigh(approaches)
+	for strips: Array in approaches.values():
+		for strip: Lane in strips:
+			var turns := Array(strip.next).map(func(id): return bend(strip.points, lanes[lanes[id].next[0]].points))
+			if turns.all(func(angle): return angle > TURN):
+				strip.aim = 1
+			elif turns.all(func(angle): return angle < -TURN):
+				strip.aim = -1
+	_set_lights()
 	for id in lanes.size():
 		if lanes[id].knot < 0 and lanes[id].length > 16.0:
 			for i in range(3, lanes[id].points.size() - 4, 2):
 				_cells.get_or_add(Vector2i((lanes[id].points[i] / CELL).floor()), []).append([id, i])
+
+## So viel Grad liegen zwischen dem Ende einer Spur und dem Anfang einer anderen, links negativ. Am Bogen dazwischen sieht
+## man es nicht immer, manche knicken erst auf den letzten Metern.
+static func bend(from: PackedVector2Array, to: PackedVector2Array) -> float:
+	return rad_to_deg((from[-1] - from[-2]).angle_to(to[1] - to[0]))
+
+## Wie oft man wohin fährt: Große Straßen ziehen mehr an. Von den Fahrstreifen einer Zufahrt bekommt jeder so viel, wie
+## die Straßen hinter ihm wert sind.
+static func _weigh(approaches: Dictionary) -> void:
+	for lane in lanes:
+		lane.weight = lane.rank * lane.rank
+	for strips: Array in approaches.values():
+		var leading := {}  # Ausfahrt -> so viele Fahrstreifen führen dorthin
+		var goals := strips.map(func(strip): return Array(strip.next).map(func(arc): return lanes[arc].next[0] if lanes[arc].next else arc))
+		for list: Array in goals:
+			for goal: int in list:
+				leading[goal] = leading.get(goal, 0) + 1
+		var sum := 0.0
+		for i in strips.size():
+			strips[i].weight = goals[i].reduce(func(so_far, goal): return so_far + float(lanes[goal].rank * lanes[goal].rank) / leading[goal], 0.01)
+			sum += strips[i].weight
+		for strip: Lane in strips:
+			strip.weight *= strip.rank * strip.rank / sum
+
+static func _set_lights() -> void:
+	Signals.prepare()
+	for plant in Signals.plants:
+		for g in plant.groups:
+			for halt: Array in g.halts:
+				var lane := lanes[halt[0]]
+				lane.lights.append([float(halt[1]), g])
+				var left: float = lane.length - halt[1]
+				while left < 40.0 and lane.next and lanes[lane.next[0]].knot < 0:  # die Kreuzung kommt erst nach dem nächsten Stück
+					lane = lanes[lane.next[0]]
+					left += lane.length
+				if left < 40.0:
+					lane.light = g
+					lane.back = left if left < 10.4 else 0.0  # von weiter weg bewirbt sich niemand um die Kreuzung
+			for spot: Array in g.waits:
+				lanes[spot[0]].hold = spot[1]
 
 func _physics_process(delta: float) -> void:
 	_beat += 1
@@ -114,7 +176,7 @@ func _is_done(d: Driver) -> bool:
 	var gap := d.here.distance_to(Crowd.flat(Passerby.viewer))
 	if gap > FAR + 30.0 or d.is_over():
 		return true
-	return gap > 40.0 and d.stood > (25.0 if gap > 90.0 else 60.0) and not _is_seen(d.global_position)
+	return gap > 40.0 and not d.at_red and d.stood > (25.0 if gap > 90.0 else 60.0) and not _is_seen(d.global_position)
 
 ## Könnte man diese Stelle gerade sehen? Häuser verdecken vieles.
 func _is_seen(at: Vector3) -> bool:
@@ -196,48 +258,96 @@ static func lane_near(at: Vector2, ahead: Vector2, reach: float) -> Array:
 # ---------------------------------------------------------------- Kreuzungen
 
 ## Darf das Auto jetzt über die Kreuzung? Wer hineinfährt, hat seinen Weg für sich allein. Um freie Kreuzungen bewirbt
-## man sich beim Heranfahren, die größere Straße geht vor, sonst wer zuerst da war.
+## man sich beim Heranfahren, die größere Straße geht vor, sonst wer zuerst da war. An einer Ampel bewirbt sich nur, wer
+## Grün hat. Dort lassen Linksabbieger den Gegenverkehr durch und fahren dazu schon halb in die Kreuzung (yielding).
 static func may_cross(d: Driver, knot: int) -> bool:
 	var inside: Array = _knots.get_or_add(knot, [])
-	if d in inside:
+	if d in inside and not d.yielding:
 		return true
 	var queue: Array = _queues.get_or_add(knot, [])
-	if d not in queue:
-		queue.append(d)
-		d.arrived = Time.get_ticks_msec()
-		d.waited = 0.0
-	for other in lanes[d.before].drivers:  # der Reihe nach
-		if other != d and not other.crossing.is_empty() and other.before == d.before and not other in inside and (d.lane_id() != d.before or other.along > d.along):
+	if not d.yielding:
+		if d not in queue:
+			queue.append(d)
+			d.arrived = Time.get_ticks_msec()
+			d.waited = 0.0
+		d.second = lanes[d.before].drivers.any(func(other): return other != d and not other.crossing.is_empty() and other.before == d.before and other not in inside and (d.lane_id() != d.before or other.along > d.along))
+		if d.second:  # der Reihe nach
 			return false
-	d.jammed = not _has_room_behind(d, knot)
+	if d.turn < -TURN and lanes[d.before].light and lanes[d.before].light.since < 0.4:
+		return false  # erst müssen sich bei Grün auch die von gegenüber gemeldet haben
+	d.jammed = not _has_room_behind(d, knot) or not d.yielding and not _has_room_inside(d, inside)
 	if d.jammed:
 		return false
-	for other: Driver in inside:
-		if _in_conflict(d, other):
-			return false
+	var free := not inside.any(func(other): return other != d and _in_conflict(d, other))
 	for other: Driver in queue:
-		if other != d and not other.jammed and other.before != d.before and _goes_first(other, d) and _in_conflict(d, other):
-			return false
+		if other.second and lanes[other.before].light:
+			continue  # bei Grün bewerben sich alle auf einmal, da zählt nur, wer vorn steht
+		if free and other != d and not other.jammed and other.before != d.before and _goes_first(other, d) and (_in_conflict(d, other) or _awaits(d, other)):
+			free = false
+	if free:
+		d.yielding = false
+	elif d.yielding or d.pause == 0 or lanes[d.before].light == null or inside.any(func(other): return _in_conflict(d, other, true)):
+		return false
+	else:
+		d.yielding = true
 	queue.erase(d)
-	inside.append(d)
+	if d not in inside:
+		inside.append(d)
 	return true
 
 static func _goes_first(a: Driver, b: Driver) -> bool:
-	var rank_a := 10 if a.waited > PATIENCE else lanes[a.before].rank
-	var rank_b := 10 if b.waited > PATIENCE else lanes[b.before].rank
+	var light := lanes[a.before].light
+	if b.yielding and light and (light.state == Signals.RED or light == lanes[b.before].light or light in lanes[b.before].light.against):
+		return false  # der Gegenverkehr hat schon Rot oder a steht noch neben ihm an der Haltlinie, erst wird die Kreuzung geräumt
+	var rank_a := _standing(a)
+	var rank_b := _standing(b)
 	if rank_a != rank_b:
 		return rank_a > rank_b
 	return a.arrived < b.arrived or a.arrived == b.arrived and a.number < b.number
 
+## Wer hat Vorfahrt? Bei Grün zählt nur, ob jemand links abbiegt.
+static func _standing(d: Driver) -> int:
+	if d.waited > PATIENCE:
+		return 10
+	return (5 if d.turn < -TURN else 6) if lanes[d.before].light else lanes[d.before].rank
+
 ## Kommen sich zwei Wege über die Kreuzung in die Quere? Wer aus derselben Straße kommt, fährt hinterher. Das geht nur
-## schief, wenn einer davon in einer Schleife zurückkommt.
-static func _in_conflict(a: Driver, b: Driver) -> bool:
+## schief, wenn einer davon in einer Schleife zurückkommt. part: nur bis zu der Stelle, an der a den Gegenverkehr abwartet
+static func _in_conflict(a: Driver, b: Driver, part := false) -> bool:
+	if _merge(a, b):  # nur nebeneinander geht es nicht, und wer schon vorn auf der Kreuzung wartet, fährt voraus
+		var lead := a.left() - b.left()
+		return (lead > 0.0 or not a.yielding) and absf(lead) < (a.size.z + b.size.z) / 2.0 + Driver.GAP + 2.0 * maxf(0.0, (a.speed - b.speed) * signf(lead))
+	var ahead := b if b.left() < a.left() else a
+	if _join(a, b) and not ahead.yielding and absf(a.left() - b.left()) > (a.size.z + b.size.z) / 2.0 + Driver.GAP + LEAD:
+		return false  # einer ist weit genug voraus, der andere fährt hinterher
 	var together := a.before == b.before
-	for k in a.crossing.size():
-		for i in range(b.crossed, b.crossing.size()):
+	var stays := b.yielding and (lanes[b.before].light.state == Signals.GREEN or b.arrived > a.arrived)  # sonst räumt es jetzt
+	for k in range(a.crossed, a.pause + 1 if part else a.crossing.size()):
+		for i in range(b.crossed, b.pause + 1 if stays else b.crossing.size()):
 			if a.crossing[k].distance_squared_to(b.crossing[i]) < 4.4 and not (together and absi(k - i) < 5):
 				return true
 	return false
+
+## Münden an einer Ampel zwei Wege in dieselbe Ausfahrt?
+static func _join(a: Driver, b: Driver) -> bool:
+	return a.before != b.before and lanes[a.before].light and lanes[b.before].light and a.crossing[-1].distance_squared_to(b.crossing[-1]) < 1.0
+
+## Kommen sie dabei aus zwei Fahrstreifen einer Zufahrt? Dann fädelt sich einer hinter dem anderen ein.
+static func _merge(a: Driver, b: Driver) -> bool:
+	return lanes[a.before].light == lanes[b.before].light and _join(a, b)
+
+## Will other, das noch an der Haltlinie steht, vor d in dieselbe Ausfahrt? Darauf, dass es gleich weit genug voraus ist,
+## kann sich d erst verlassen, wenn es rollt.
+static func _awaits(d: Driver, other: Driver) -> bool:
+	return _join(d, other) and not _merge(d, other) and other.left() < d.left()
+
+## Höchsttempo hinter allen, hinter denen es sich einfädelt. Sie fahren noch daneben, zählen aber schon wie davor.
+static func behind_others(d: Driver, knot: int) -> float:
+	var want := INF
+	for other: Driver in _knots.get(knot, []):
+		if other != d and _join(d, other) and (not other.yielding or _merge(d, other)) and other.left() < d.left():
+			want = minf(want, Driver._following(maxf(d.left() - other.left() - (d.size.z + other.size.z) / 2.0, 0.0), other.speed))
+	return want
 
 ## Ist hinter der Kreuzung Platz? Sonst bliebe man mitten darauf stehen.
 static func _has_room_behind(d: Driver, knot: int) -> bool:
@@ -247,6 +357,23 @@ static func _has_room_behind(d: Driver, knot: int) -> bool:
 				if other != d and other.along - other.size.z / 2.0 < d.size.z + 2.5 and other.speed < 2.0:
 					return false
 			return true
+	return true
+
+## Wartet vor ihm ein Linksabbieger mitten auf der Kreuzung? Dann fährt nur hinein, wer an ihm vorbeikommt oder hinter ihm
+## so viel Platz hat, dass der Überweg frei bleibt.
+static func _has_room_inside(d: Driver, inside: Array) -> bool:
+	var ahead := inside.filter(func(other): return other != d and (other.before == d.before or _merge(d, other)))
+	for first: Driver in ahead:
+		if not first.yielding:
+			continue
+		var place := first.marks[first.pause]
+		var room := place
+		for other: Driver in ahead:
+			if -other.to_line - other.size.z / 2.0 < place:
+				room -= other.size.z + Driver.GAP
+		var tail := first.crossing[first.marks.bsearch(maxf(room, 0.0))]
+		if room < d.size.z + OVER and Array(d.crossing).any(func(p): return p.distance_squared_to(tail) < 4.4):
+			return false
 	return true
 
 static func clear_knot(d: Driver, knot: int) -> void:

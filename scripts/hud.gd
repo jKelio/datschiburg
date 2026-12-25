@@ -14,6 +14,8 @@ var _place := Label.new()
 var _speed := Label.new()
 var _hint := Label.new()
 var _shown := ""
+var _note := ""
+var _note_ends := 0
 
 func _ready() -> void:
 	var mat := ShaderMaterial.new()
@@ -90,6 +92,11 @@ func place_at(p: Vector2) -> String:
 	var i := _nearest(p)
 	return _names[_of[i]] if _spots[i].distance_to(p) < 60.0 else "Innenstadt"
 
+## Kurze Meldung, sie verdrängt so lange den Hinweis
+func note(text: String) -> void:
+	_note = text
+	_note_ends = Time.get_ticks_msec() + 1500
+
 func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 	var mat: ShaderMaterial = _map.material
 	mat.set_shader_parameter("ort", Vector2(who.global_position.x, who.global_position.z))
@@ -105,4 +112,4 @@ func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 			_place.modulate.a = 0.0
 			create_tween().tween_property(_place, "modulate:a", 1.0, 0.6)
 	_speed.text = "" if kmh < 0.0 else "%d km/h" % roundi(kmh)
-	_hint.text = hint
+	_hint.text = _note if Time.get_ticks_msec() < _note_ends else hint

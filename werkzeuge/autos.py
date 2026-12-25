@@ -553,6 +553,7 @@ def oldtimer():
     w.unten += [Teil(oval.buffer(.020, quad_segs=2), CHROM, hoch=.012), Teil(oval, GUMMI, hoch=-.02)]
     w.unten += [Teil(shapely.box(-1, z, 9, z + .014) & oval, CHROM, hoch=0.) for z in (.545, .598, .651)]
     w.unten.append(Teil(strich(u.seite([(1.80, .70), (1.0, .72), (-1.0, .70), (-1.72, .66)]), .020), CHROM, hoch=.008))
+    w.leuchte(Polygon(kreis(g(33), .545, .028, 3)), rahmen=CHROM, farbe=BLINKER, saum=.012)
     c = g(141)
     w.leuchte(Polygon(kreis(c, .62, .045, 3)), rahmen=CHROM, farbe=ROT, saum=.014)
     w.leuchte(Polygon(kreis(c, .745, .030, 3)), rahmen=CHROM, farbe=BLINKER, saum=.012)
@@ -601,10 +602,10 @@ def cabrio():
     w.grill(rund([(-1, .27), (.40, .28), (.46, .37), (.38, .43), (-1, .44)], .03), (.31, .35, .39))
     a, b = g(28), g(76)
     lampe = rund([(a, .545), (a + .20, .535), (b, .615), (b - .10, .69), (a + .10, .66), (a + .01, .60)], .035)
-    w.leuchte(lampe, (Polygon(kreis(a + .13, .60, .048, 3)), LICHT), (Polygon(kreis(a + .27, .62, .036, 3)), LICHT))
+    w.leuchte(lampe, (Polygon(kreis(a + .13, .60, .048, 3)), LICHT), (Polygon(kreis(a + .27, .62, .036, 3)), LICHT), (shapely.box(b - .12, 0, 9, 2), BLINKER))
     c = g(143)
-    for d, f in ((0, ROT), (.15, ROT)):
-        w.leuchte(Polygon(kreis(c + d, .73, .058, 4)), (Polygon(kreis(c + d, .73, .024, 2)), LICHT if d else DUNKELROT), farbe=f)
+    for d, kern in ((0, BLINKER), (.15, LICHT)):
+        w.leuchte(Polygon(kreis(c + d, .73, .058, 4)), (Polygon(kreis(c + d, .73, .030, 3)), kern), farbe=ROT)
     w.linie([(.60, 1.2), (.64, .76), (.65, .46), (.60, .30), (.52, .235), (-.50, .235), (-.58, .32), (-.62, .60), (-.60, 1.2)])
     w.griff(-.44, .735)
     w.deckel += [Teil(strich([(-1, 1.76), (.40, 1.73), (.58, 1.55), (.63, 1.1), (.64, .75)]), FUGE), Teil(strich([(.56, -1.0), (.60, -1.35), (.55, -1.80), (-1, -1.84)]), FUGE)]
