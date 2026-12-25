@@ -2,14 +2,13 @@ class_name Hud
 extends CanvasLayer
 ## Minikarte, Ortsnamen, Tacho und Hinweise.
 
-const PLACES := [["Rathausplatz", -20, -18], ["Rathausplatz", -30, 14], ["Rathausplatz", 5, -30], ["Fischmarkt", 34, 6], ["Am Perlachberg", 66, 58], ["Karolinenstraße", 4, 92], ["Karolinenstraße", -8, 150],
-	["Philippine-Welser-Straße", -66, -36], ["Philippine-Welser-Straße", -72, -90], ["Annastraße", -124, -5], ["Annastraße", -130, 60], ["Steingasse", -50, 62], ["Unter dem Bogen", -99, -2], ["Elias-Holl-Platz", 96, -40],
-	["Hunoldsgraben", 72, -90], ["Hunoldsgraben", 100, -190], ["Obstmarkt", -51, 220], ["Karlstraße", -50, 165], ["Leonhardsberg", 80, 184], ["Schmiedberg", 9, 230], ["Hoher Weg", -32, 316], ["Hoher Weg", -44, 400], ["Domplatz", -102, 362],
-	["Fronhof", -166, 390], ["Frauentorstraße", -112, 528], ["Peutingerstraße", -80, 334], ["Spenglergäßchen", 0, 339], ["Moritzplatz", -4, -196], ["Moritzplatz", 30, -190], ["Maximilianstraße", 16, -90], ["Maximilianstraße", 20, -130],
-	["Maximilianstraße", 62, -250], ["Maximilianstraße", 80, -311], ["Maximilianstraße", 97, -372], ["Maximilianstraße", 114, -434], ["Maximilianstraße", 131, -507], ["Maximilianstraße", 143, -566], ["Maximilianstraße", 152, -620], ["Fuggerplatz", -76, -153],
-	["Judenberg", 58, -161], ["Bürgermeister-Fischer-Straße", -70, -220], ["Zeugplatz", -45, -303], ["Apothekergäßchen", -3, -292], ["Katharinengasse", 1, -436], ["Hallstraße", 60, -503], ["Kapuzinergasse", 58, -593], ["Ulrichsplatz", 162, -690],
-	["Ulrichsplatz", 158, -745], ["Armenhausgasse", 65, -649], ["Milchberg", 205, -760], ["Weite Gasse", 60, -774], ["Kitzenmarkt", 53, -864], ["Wintergasse", 98, -267], ["Dominikanergasse", 170, -381], ["Predigerberg", 209, -480]]
+# Muss sichtbar bleiben, das verlangen die Lizenzen
+const CREDITS := "Karte © OpenStreetMap-Mitwirkende  ·  Gelände und Gebäude: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert"
 
+var _names := PackedStringArray()    # Straßen und Plätze
+var _spots := PackedVector2Array()   # Punkte darauf (x, z)
+var _of := PackedInt32Array()        # Nummer des Namens zu jedem Punkt
+var _search := 0.0
 var _map := ColorRect.new()
 var _place := Label.new()
 var _speed := Label.new()
@@ -25,7 +24,7 @@ uniform vec2 ort; uniform float dreh; uniform float radius = 95.0; uniform float
 void fragment() {
 	vec2 q = (UV - 0.5) * 2.0; float r = length(q); float fw = fwidth(r);
 	vec2 m = mat2(vec2(cos(dreh), sin(dreh)), vec2(-sin(dreh), cos(dreh))) * q * radius + ort;
-	vec3 c = texture(karte, (m - vec2(-195.0, -592.0)) / vec2(495.0, 1567.0)).rgb;
+	vec3 c = texture(karte, (m - vec2(-1000.0, -600.0)) / 1600.0).rgb;
 	vec2 a = mat2(vec2(cos(blick), sin(blick)), vec2(-sin(blick), cos(blick))) * q * 12.0; a.y += 0.25;
 	float pf = max(abs(a.x) * 1.7 + a.y - 0.55, -a.y - 1.0 - 0.0);
 	float pfeil = max(abs(a.x) * 2.1 - (a.y + 1.1), a.y - 0.7 + 0.35 * (1.0 - min(1.0, abs(a.x) * 1.6)));
@@ -42,7 +41,8 @@ void fragment() {
 	_map.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
 	add_child(_map)
 	var credit := Label.new()
-	credit.text = "Karte © OpenStreetMap-Mitwirkende"
+	credit.name = "Quellen"
+	credit.text = CREDITS
 	credit.add_theme_font_size_override("font_size", 13)
 	credit.add_theme_color_override("font_outline_color", Color("221c26"))
 	credit.add_theme_constant_override("outline_size", 4)
@@ -66,26 +66,43 @@ void fragment() {
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if l == _hint else HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(l)
 
-static func place_at(p: Vector2) -> String:
-	var best := "Innenstadt"
-	var dist := 70.0
-	for e in PLACES:
-		var d := p.distance_to(Vector2(e[1], e[2]))
-		if d < dist:
-			dist = d
-			best = e[0]
+## places = [[Name, [Ost, Nord, Ost, Nord ...]], ...]
+func load_places(places: Array) -> void:
+	for entry: Array in places:
+		for i in range(0, entry[1].size(), 2):
+			_spots.append(Vector2(entry[1][i], -entry[1][i + 1]))
+			_of.append(_names.size())
+		_names.append(entry[0])
+
+## Nächster Punkt auf einer benannten Straße oder einem Platz
+func _nearest(p: Vector2) -> int:
+	var best := 0
+	for i in _spots.size():
+		if p.distance_squared_to(_spots[i]) < p.distance_squared_to(_spots[best]):
+			best = i
 	return best
+
+func street_near(at: Vector3) -> Vector3:
+	var p := _spots[_nearest(Vector2(at.x, at.z))]
+	return Terrain.on(p.x, p.y)
+
+func place_at(p: Vector2) -> String:
+	var i := _nearest(p)
+	return _names[_of[i]] if _spots[i].distance_to(p) < 60.0 else "Innenstadt"
 
 func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 	var mat: ShaderMaterial = _map.material
 	mat.set_shader_parameter("ort", Vector2(who.global_position.x, who.global_position.z))
 	mat.set_shader_parameter("dreh", -view_yaw)
 	mat.set_shader_parameter("blick", who.global_rotation.y - view_yaw)
-	var here := place_at(Vector2(who.global_position.x, -who.global_position.z))
-	if here != _shown:
-		_shown = here
-		_place.text = here
-		_place.modulate.a = 0.0
-		create_tween().tween_property(_place, "modulate:a", 1.0, 0.6)
+	_search -= get_process_delta_time()
+	if _search <= 0.0:
+		_search = 0.3
+		var here := place_at(Vector2(who.global_position.x, who.global_position.z))
+		if here != _shown:
+			_shown = here
+			_place.text = here
+			_place.modulate.a = 0.0
+			create_tween().tween_property(_place, "modulate:a", 1.0, 0.6)
 	_speed.text = "" if kmh < 0.0 else "%d km/h" % roundi(kmh)
 	_hint.text = hint

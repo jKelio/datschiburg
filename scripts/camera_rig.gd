@@ -52,9 +52,9 @@ func _physics_process(delta: float) -> void:
 			var fwd := -target.global_basis.z
 			yaw = lerp_angle(yaw, atan2(-fwd.x, -fwd.z), 1.0 - exp(-2.6 * delta))
 			pitch = lerpf(pitch, -0.17, 1.0 - exp(-1.5 * delta))
-	var want := target.global_position + Vector3.UP * (1.55 if in_car else 1.62)
+	var want: Vector3 = target.global_position + Vector3.UP * (0.35 + target.size.y * 0.82 if in_car else 1.62)  # hohe und lange Wagen brauchen mehr Abstand
 	global_position = want if global_position.distance_to(want) > 12.0 else global_position.lerp(want, 1.0 - exp(-18.0 * delta))
 	rotation = Vector3(pitch, yaw, 0)
-	spring_length = lerpf(spring_length, 5.9 if in_car else 3.5, 1.0 - exp(-6.0 * delta))
+	spring_length = lerpf(spring_length, 3.85 + target.size.z * 0.48 if in_car else 3.5, 1.0 - exp(-6.0 * delta))
 	camera.h_offset = lerpf(camera.h_offset, 0.0 if in_car else 0.42, 1.0 - exp(-6.0 * delta))
 	camera.fov = lerpf(camera.fov, 62.0 + clampf(speed * 0.55, 0.0, 16.0), 1.0 - exp(-4.0 * delta))

@@ -1,54 +1,51 @@
 class_name City
 extends Node3D
-## Baut die Stadt auf: Boden, Haeuser, Wahrzeichen, Baeume, Laternen und Cafes.
-## Koordinaten: x = Osten, z = Sueden, 1 Einheit = 1 Meter, Ursprung = Rathausplatz.
+## Baut die Stadt auf: Gelände, Häuser, Wahrzeichen, Bäume, Laternen, Mauern und Cafés.
+## Koordinaten: x = Osten, z = Süden, 1 Einheit = 1 Meter, Ursprung = Rathausplatz auf Höhe 0.
 
-const AREA := Rect2(-195, -592, 495, 1567)
+const AREA := Rect2(-1000, -600, 1600, 1600)  # quadratisch, das verlangt die Kollision des Geländes
 const LANDMARKS := ["rathaus", "perlachturm", "augustusbrunnen", "merkurbrunnen", "herkulesbrunnen", "dom", "st_ulrich"]
 const CAFES := [[Vector2(-51, -31), "Schirm_gruen"], [Vector2(-43, 13), "Schirm_hell"]]
+const CELL := 160.0  # Bäume und Laternen sind je Feld zusammengefasst, gezeichnet werden nur sichtbare Felder
 
 var data: Dictionary
 var materials := {}
 var props: Node
+var houses := 0  # Zahl der amtlichen Gebäude
+
+## Treppen und Portalstufen, die Passanten benutzen: halbe Breite, dann der Weg darüber (Ost, Höhe, Süd)
+const STEPS := [
+	[1.0, Vector3(54.9, -0.5, -17.0), Vector3(54.75, -0.51, -20.0), Vector3(54.1, -2.65, -24.98), Vector3(53.98, -2.65, -25.88), Vector3(53.2, -5.65, -31.85)],  # Perlachberg
+	[2.0, Vector3(30.2, -0.36, 23.65), Vector3(31.0, -0.08, 23.65), Vector3(32.5, -0.08, 23.65)],  # Rathaus
+	[1.9, Vector3(117.4, 7.4, 812.1), Vector3(117.4, 7.7, 812.9), Vector3(117.4, 7.7, 815.4)],  # St. Ulrich, Portal am Turm
+	[0.7, Vector3(148.0, 6.2, 771.9), Vector3(149.2, 7.1, 772.0), Vector3(150.4, 7.1, 772.0)],  # St. Ulrich, Nordportal
+	[0.7, Vector3(-98.25, 3.25, -451.7), Vector3(-98.0, 3.6, -450.7), Vector3(-97.75, 3.6, -449.7)],  # Dom, Nordportal
+]
 
 func build() -> void:
 	data = (load("res://assets/stadt/stadt.json") as JSON).data
-	for pair in [["Fassade", "fassade"], ["Dach", "dach"], ["Stein", "stein"]]:
+	for pair in [["Fassade", "fassade"], ["Dach", "dach"], ["Stein", "stein"], ["Requisite", "stein"], ["Laub", "laub"]]:
 		materials[pair[0]] = ShaderMaterial.new()
 		materials[pair[0]].shader = load("res://shaders/%s.gdshader" % pair[1])
+	materials.Stein.set_shader_parameter("bauwerk", true)  # Putz, Ziegel und Patina, nur für Unbewegtes
 	props = load("res://assets/requisiten/requisiten.glb").instantiate()
-	_ground()
-	var houses: Node3D = load("res://assets/stadt/stadt.glb").instantiate()
-	add_child(houses)
-	var official := Lod2Import.run(self)
-	for block: MeshInstance3D in houses.get_children():
-		var c := block.get_aabb().get_center()
-		if _count_in(official, Rect2(c.x - 45, c.z - 45, 90, 90)) >= 5:
-			block.queue_free()  # amtliche Gebaeude ersetzen die Naeherung
-			continue
-		paint(block)
-		if AREA.grow(20).has_point(Vector2(c.x, c.z)):
-			solid(block)
+	Terrain.build(self)
+	houses = Lod2Import.run(self)
 	for id in LANDMARKS:
-		var scene: Node3D = load("res://assets/wahrzeichen/%s.glb" % id).instantiate()
-		add_child(scene)
-		for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			paint(part)
-			solid(part)
-	_scatter("Baum", data.baeume, 0.75, 1.25, 0.28, 3.0)
-	_scatter("Laterne", data.laternen, 1.0, 1.0, 0.13, 4.0)
+		_landmark(id)
+	for kind in 3:  # drei verschiedene Bäume, damit sie sich nicht gleichen
+		var spots: Array = range(kind, data.baeume.size(), 3).map(func(i): return data.baeume[i])
+		_scatter("Baum%d" % kind, spots, 0.28, 3.0, 0.0, TreeMesh.build(kind, materials.Requisite, materials.Laub))
+	_scatter("Laterne", data.laternen, 0.13, 4.0)
+	Barriers.build(self)
+	for steps: Array in STEPS:
+		for i in range(1, steps.size() - 1):
+			Terrain.add_deck(steps[i], steps[i + 1], steps[0])
 	for cafe in CAFES:
 		var spots := []
 		for i in 9:
 			spots.append([cafe[0].x + (i % 3 - 1) * 4.7, cafe[0].y + (i / 3 - 1) * 4.7])
-		_scatter(cafe[1], spots, 1.0, 1.0, 0.5, 1.0, 0.25)
-
-func _count_in(points: PackedVector2Array, area: Rect2) -> int:
-	var n := 0
-	for p in points:
-		if area.has_point(p):
-			n += 1
-	return n
+		_scatter(cafe[1], spots, 0.5, 1.0, 0.25)
 
 func paint(part: MeshInstance3D) -> void:
 	for i in part.mesh.get_surface_count():
@@ -62,52 +59,74 @@ func solid(part: MeshInstance3D) -> void:
 	body.add_child(shape)
 	part.add_child(body)
 
-func _ground() -> void:
-	var plane := MeshInstance3D.new()
-	plane.mesh = PlaneMesh.new()
-	plane.mesh.size = Vector2(3200, 3600)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/boden.gdshader")
-	mat.set_shader_parameter("karte", load("res://assets/stadt/boden_sdf.png"))
-	plane.material_override = mat
-	plane.position = Vector3(50, 0, 190)
-	add_child(plane)
-	var body := StaticBody3D.new()
-	var boxes := [[Vector3(1400, 4, 2600), Vector3(50, -2, 190)]]
-	var c := AREA.get_center()  # unsichtbare Grenze am Rand der Kartendaten
-	for side in [-1, 1]:
-		boxes.append([Vector3(2, 40, AREA.size.y), Vector3(c.x + side * AREA.size.x / 2, 20, c.y)])
-		boxes.append([Vector3(AREA.size.x, 40, 2), Vector3(c.x, 20, c.y + side * AREA.size.y / 2)])
-	for b in boxes:
-		var s := CollisionShape3D.new()
-		s.shape = BoxShape3D.new()
-		s.shape.size = b[0]
-		s.position = b[1]
-		body.add_child(s)
-	add_child(body)
+## Wahrzeichen auf das Gelände stellen. Die Modelle stehen auf einer Ebene, am Hang wachsen ihre Mauern nach unten.
+## Teile namens _figuren sind außer Reichweite und brauchen keine Kollision. Teile namens _fein sind Zierrat, den man nur
+## aus der Nähe sieht, auch ohne Schatten.
+func _landmark(id: String) -> void:
+	const NEAR := 70.0
+	var scene: Node3D = load("res://assets/wahrzeichen/%s.glb" % id).instantiate()
+	add_child(scene)
+	var parts := scene.find_children("*", "MeshInstance3D", true, false)
+	var surfaces := parts.map(func(part): return range(part.mesh.get_surface_count()).map(func(i): return part.mesh.surface_get_arrays(i)))
+	var ground := PackedFloat32Array()
+	for list: Array in surfaces:
+		for arrays: Array in list:
+			for p: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+				if p.y < 0.1:
+					ground.append(Terrain.height(p.x, p.z))
+	ground.sort()
+	var level := ground[ground.size() * 2 / 3]  # eher etwas höher, damit kein Portal im Boden versinkt
+	if parts[0].position.y != 0.0:
+		level = parts[0].position.y  # bis auf die Brunnen bringen alle ihre Höhe mit
+	for n in parts.size():
+		var part: MeshInstance3D = parts[n]
+		var mesh := ArrayMesh.new()
+		for i in surfaces[n].size():
+			var arrays: Array = surfaces[n][i]
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for k in points.size():
+				if points[k].y < 0.1:
+					points[k].y = minf(points[k].y, Terrain.height(points[k].x, points[k].z) - level - 0.4)
+			arrays[Mesh.ARRAY_VERTEX] = points
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(i, part.mesh.surface_get_material(i))
+		part.mesh = mesh
+		part.position.y = level
+		paint(part)
+		if part.name.ends_with("_fein"):
+			part.visibility_range_end = NEAR
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif not part.name.ends_with("_figuren"):
+			solid(part)
 
-## Viele gleiche Gegenstaende auf einmal zeichnen; spots = [[Ost, Nord], ...]
-func _scatter(id: String, spots: Array, small: float, big: float, radius: float, height: float, wobble := 0.0) -> void:
+## Viele gleiche Gegenstände auf einmal zeichnen; spots = [[Ost, Nord, Größe], ...], die Größe darf fehlen
+## Ohne eigenes Netz kommt es aus requisiten.glb.
+func _scatter(id: String, spots: Array, radius: float, height: float, wobble := 0.0, mesh: Mesh = null) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = props.get_node(id).mesh
-	multi.instance_count = spots.size()
+	var cells := {}
 	var body := StaticBody3D.new()
-	for i in spots.size():
-		var s := rng.randf_range(small, big)
-		var pos := Vector3(spots[i][0] + rng.randf_range(-wobble, wobble), 0, -spots[i][1] + rng.randf_range(-wobble, wobble))
+	for spot: Array in spots:
+		var s: float = spot[2] if spot.size() > 2 else 1.0
+		var pos := Terrain.on(spot[0] + rng.randf_range(-wobble, wobble), -spot[1] + rng.randf_range(-wobble, wobble))
 		var turn := rng.randf_range(-0.2, 0.2) if wobble > 0.0 else rng.randf() * TAU
-		multi.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * s), pos))
+		cells.get_or_add(Vector2i((Vector2(pos.x, pos.z) / CELL).floor()), []).append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * s), pos))
 		var shape := CollisionShape3D.new()
 		shape.shape = CylinderShape3D.new()
-		shape.shape.radius = radius
+		shape.shape.radius = radius * s
 		shape.shape.height = height
 		shape.position = pos + Vector3.UP * height / 2
 		body.add_child(shape)
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multi
-	node.material_override = materials.Stein
-	add_child(node)
 	add_child(body)
+	for list: Array in cells.values():
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = mesh if mesh else props.get_node(id).mesh
+		multi.instance_count = list.size()
+		for i in list.size():
+			multi.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = multi
+		if mesh == null:
+			node.material_override = materials.Requisite
+		add_child(node)
