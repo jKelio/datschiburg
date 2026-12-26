@@ -4,7 +4,7 @@ extends Node3D
 ## Koordinaten: x = Osten, z = Süden, 1 Einheit = 1 Meter, Ursprung = Rathausplatz auf Höhe 0.
 
 const AREA := Rect2(-1000, -600, 1600, 1600)  # quadratisch, das verlangt die Kollision des Geländes
-const LANDMARKS := ["rathaus", "perlachturm", "augustusbrunnen", "merkurbrunnen", "herkulesbrunnen", "dom", "st_ulrich"]
+const LANDMARKS := ["rathaus", "perlachturm", "augustusbrunnen", "merkurbrunnen", "herkulesbrunnen", "dom", "st_ulrich", "hauptbahnhof", "st_moritz", "zeughaus", "michaelsgruppe", "schaezlerpalais", "rotes_tor"]
 const CAFES := [[Vector2(-51, -31), "Schirm_gruen"], [Vector2(-43, 13), "Schirm_hell"]]
 const TABLE := Vector2(0.95, -0.2)  # so weit (Ost, Süd) steht der Tisch neben seinem Schirm, die Stühle reichen einen Meter um ihn herum
 const CELL := 160.0  # Bäume und Laternen sind je Feld zusammengefasst, gezeichnet werden nur sichtbare Felder
@@ -21,6 +21,10 @@ const STEPS := [
 	[1.9, Vector3(117.4, 7.4, 812.1), Vector3(117.4, 7.7, 812.9), Vector3(117.4, 7.7, 815.4)],  # St. Ulrich, Portal am Turm
 	[0.7, Vector3(148.0, 6.2, 771.9), Vector3(149.2, 7.1, 772.0), Vector3(150.4, 7.1, 772.0)],  # St. Ulrich, Nordportal
 	[0.7, Vector3(-98.25, 3.25, -451.7), Vector3(-98.0, 3.6, -450.7), Vector3(-97.75, 3.6, -449.7)],  # Dom, Nordportal
+	[44.2, Vector3(-847.51, 2.75, 370.39), Vector3(-848.90, 3.56, 371.21), Vector3(-853.07, 3.56, 373.69)],  # Hauptbahnhof, Stufen und Vorhalle
+	[5.5, Vector3(-898.26, 2.45, 347.38), Vector3(-897.44, 2.87, 348.75), Vector3(-852.31, 2.87, 424.88), Vector3(-851.49, 2.45, 426.26)],  # Hausbahnsteig, darunter liegt im Gelände die Baugrube
+	[2.0, Vector3(-37.26, 0.29, 234.94), Vector3(-36.21, 0.58, 234.61), Vector3(-35.93, 0.63, 234.52)],  # St. Moritz, Westportal
+	[1.8, Vector3(-16.81, -0.24, 214.09), Vector3(-16.49, 0.35, 215.09), Vector3(-16.30, 0.35, 215.66)],  # St. Moritz, Nordportal
 ]
 
 func build() -> void:
@@ -74,16 +78,16 @@ func _landmark(id: String) -> void:
 	add_child(scene)
 	var parts := scene.find_children("*", "MeshInstance3D", true, false)
 	var surfaces := parts.map(func(part): return range(part.mesh.get_surface_count()).map(func(i): return part.mesh.surface_get_arrays(i)))
-	var ground := PackedFloat32Array()
-	for list: Array in surfaces:
-		for arrays: Array in list:
-			for p: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
-				if p.y < 0.1:
-					ground.append(Terrain.height(p.x, p.z))
-	ground.sort()
-	var level := ground[ground.size() * 2 / 3]  # eher etwas höher, damit kein Portal im Boden versinkt
-	if parts[0].position.y != 0.0:
-		level = parts[0].position.y  # bis auf die Brunnen bringen alle ihre Höhe mit
+	var level: float = parts[0].position.y  # bis auf die Brunnen bringen alle ihre Höhe mit
+	if level == 0.0:
+		var ground := PackedFloat32Array()
+		for list: Array in surfaces:
+			for arrays: Array in list:
+				for p: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+					if p.y < 0.1:
+						ground.append(Terrain.height(p.x, p.z))
+		ground.sort()
+		level = ground[ground.size() * 2 / 3]  # eher etwas höher, damit kein Portal im Boden versinkt
 	for n in parts.size():
 		var part: MeshInstance3D = parts[n]
 		var mesh := ArrayMesh.new()

@@ -13,6 +13,8 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 	platz_west = [Vector3(12, 3.0, -8), Vector3(-60, 8, -12)],
 	maximilianstrasse = [Vector3(28, 2.6, -168), Vector3(62, 9, -260)],
 	merkur = [Vector3(26, 1.9, -199), Vector3(37.5, 6.2, -190)],
+	moritz = [Vector3(21.8, 1.7, -170.7), Vector3(8.6, 13, -208.5)],
+	rotes_tor = [Vector3(353, 1.7, -981), Vector3(380, 17.5, -1001)],
 	herkules = [Vector3(103, 2.4, -415), Vector3(128, 12, -520)],
 	ulrich = [Vector3(155, 2.6, -690), Vector3(166, 24, -800)],
 	dom = [Vector3(-66, 2.5, 352), Vector3(-106, 22, 420)],
@@ -26,14 +28,17 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 	fahrbahn = [Vector3(-445, 4, 40), Vector3(-425, 0, 95)],
 	park = [Vector3(-296, 2.2, -283), Vector3(-312, 1.2, -304)],
 	fuggerstrasse = [Vector3(-352, 2.6, -40), Vector3(-425, 8, 90)],
-	hauptbahnhof = [Vector3(-792, 2.2, -318), Vector3(-868, 8, -362)],
+	hauptbahnhof = [Vector3(-794.7, 2, -358.7), Vector3(-852.7, 8, -374.6)],
+	bahnhof_gleise = [Vector3(-894.1, 13, -453.8), Vector3(-874.5, 6, -377)],
 	lechviertel = [Vector3(233, 1.8, -127), Vector3(207, 3.2, -68)],
 	fuggerei = [Vector3(500, 1.8, -33.4), Vector3(447, 3, -28.3)],
 	innenstadt = [Vector3(-560, 190, -620), Vector3(0, -40, -40)],
+	zeughaus = [Vector3(-38, 1.9, -314), Vector3(-59, 12, -300.5)],
+	schaezler = [Vector3(108, 1.8, -410), Vector3(80, 10, -440)],
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "ton"]
+const THEMES := ["ampeln", "figuren", "haeuser", "ton", "bahnhof", "moritz", "zeughaus"]
 
 var main: Node
 var folder := "user://test"
