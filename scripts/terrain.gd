@@ -13,6 +13,9 @@ static var _far := PackedFloat32Array()
 static var _width := 0  # Rasterpunkte je Zeile
 static var _far_width := 0
 static var _decks := {}  # Feld von 16 m -> Stege: [Anfang, Ende, halbe Breite]
+static var bridge := {}  # Brücke über die Bahn aus gleise.json: from, dir, cuts = [Meter ab from, rechter Rand, linker Rand, Höhe]
+static var _bridge_box := Rect2()
+static var material: ShaderMaterial
 
 static func load_data() -> void:
 	if not _near.is_empty():
@@ -23,15 +26,75 @@ static func load_data() -> void:
 	_far = far.get_data().to_float32_array()
 	_width = near.get_width()
 	_far_width = far.get_width()
+	_load_bridge()
 
-## Höhe des Bodens an der Stelle (x, z)
+static func _load_bridge() -> void:
+	var data: Dictionary = Rails.data().bruecke[0]
+	bridge = {from = Vector2(data.anfang[0], -data.anfang[1]), dir = Vector2(data.richtung[0], -data.richtung[1]), cuts = data.schnitte, piers = data.pfeiler, ends = data.widerlager, below = data.darunter}
+	_bridge_box = Rect2(bridge.from, Vector2.ZERO)
+	for cut: Array in bridge.cuts:
+		_bridge_box = _bridge_box.expand(bridge_point(cut[0], cut[1])).expand(bridge_point(cut[0], cut[2]))
+
+## Stelle auf der Brücke: Meter entlang der Achse, Meter nach links
+static func bridge_point(along: float, left: float) -> Vector2:
+	return bridge.from + bridge.dir * along + Vector2(bridge.dir.y, -bridge.dir.x) * left
+
+## Umkehrung davon
+static func _on_axis(p: Vector2) -> Vector2:
+	var q: Vector2 = p - bridge.from
+	return Vector2(q.dot(bridge.dir), q.dot(Vector2(bridge.dir.y, -bridge.dir.x)))
+
+## Querschnitt an dieser Stelle: rechter Rand, linker Rand, Höhe. Davor und dahinter gilt der erste oder letzte.
+static func _cut_at(along: float) -> Vector3:
+	var cuts: Array = bridge.cuts
+	var i := 0
+	while i < cuts.size() - 2 and cuts[i + 1][0] < along:
+		i += 1
+	var t := clampf((along - cuts[i][0]) / (cuts[i + 1][0] - cuts[i][0]), 0.0, 1.0)
+	return Vector3(cuts[i][1], cuts[i][2], cuts[i][3]).lerp(Vector3(cuts[i + 1][1], cuts[i + 1][2], cuts[i + 1][3]), t)
+
+## Höhe der Fahrbahn über der Bahn, sonst -INF
+static func _bridge_height(p: Vector2) -> float:
+	var at := _on_axis(p)
+	if at.x < bridge.cuts[0][0] or at.x > bridge.cuts[-1][0]:
+		return -INF
+	var cut := _cut_at(at.x)
+	return cut.z if at.y >= cut.x and at.y <= cut.y else -INF
+
+static func bridge_box() -> Rect2:
+	if bridge.is_empty():
+		_load_bridge()
+	return _bridge_box
+
+static func on_bridge(p: Vector2) -> bool:
+	if bridge.is_empty():
+		_load_bridge()
+	return _bridge_box.has_point(p) and _bridge_height(p) > -INF
+
+## Wo die Straße hinter den Widerlagern weitergeht: Meter bis zur Fahrbahn der Brücke, auf ihr unter null, und ihre Höhe dort.
+## Zwischen den Widerlagern liegt unten die Bahn, dort ist der Abstand INF.
+static func bridge_ramp(p: Vector2) -> Vector2:
+	if bridge.is_empty():
+		_load_bridge()
+	var at := _on_axis(p)
+	if at.x > bridge.ends[0] - 2.0 and at.x < bridge.ends[1] + 2.0:
+		return Vector2(INF, 0.0)
+	var along := clampf(at.x, bridge.cuts[0][0], bridge.cuts[-1][0])
+	var cut := _cut_at(along)
+	var aside := maxf(cut.x - at.y, at.y - cut.y)
+	return Vector2(aside if along == at.x else Vector2(at.x - along, maxf(aside, 0.0)).length(), cut.z)
+
+## Höhe des Bodens an der Stelle (x, z), auf der Brücke über die Bahn die Höhe der Fahrbahn
 static func height(x: float, z: float) -> float:
 	if _near.is_empty():
 		load_data()
 	var u := x - City.AREA.position.x
 	var v := z - City.AREA.position.y
 	if u >= 0.0 and v >= 0.0 and u <= City.AREA.size.x and v <= City.AREA.size.y:
-		return _between(_near, _width, u, v)
+		var ground := _between(_near, _width, u, v)
+		if _bridge_box.has_point(Vector2(x, z)):
+			return maxf(ground, _bridge_height(Vector2(x, z)))
+		return ground
 	return _between(_far, _far_width, (x - FAR.position.x) / FAR_STEP, (z - FAR.position.y) / FAR_STEP)
 
 ## Punkt auf dem Boden
@@ -67,11 +130,19 @@ static func _between(grid: PackedFloat32Array, width: int, u: float, v: float) -
 static func build(city: City) -> void:
 	load_data()
 	var mat := ShaderMaterial.new()
+	material = mat
 	mat.shader = load("res://shaders/boden.gdshader")
 	mat.set_shader_parameter("karte", load("res://assets/stadt/boden_sdf.png"))
 	mat.set_shader_parameter("belag", load("res://assets/stadt/boden_belag.png"))
 	mat.set_shader_parameter("hoehen", ImageTexture.create_from_image(load("res://assets/stadt/gelaende.res")))
 	mat.set_shader_parameter("hoehen_fern", ImageTexture.create_from_image(load("res://assets/stadt/gelaende_fern.res")))
+	var corners := [bridge_point(bridge.ends[0], -20.0), bridge_point(bridge.ends[1], -20.0), bridge_point(bridge.ends[1], 20.0), bridge_point(bridge.ends[0], 20.0)]
+	mat.set_shader_parameter("bruecke", range(4).map(func(i: int): return Vector4(corners[i].x, -corners[i].y, corners[(i + 1) % 4].x - corners[i].x, corners[i].y - corners[(i + 1) % 4].y)))
+	var road := bridge_point(bridge.below[0], -16.0)
+	var way := (bridge_point(bridge.below[1], 17.0) - road).normalized()
+	mat.set_shader_parameter("darunter", Vector4(road.x, -road.y, way.x, -way.y))
+	mat.set_shader_parameter("darunter_halb", bridge.below[2])
+	mat.set_shader_parameter("schotter_fern", _far_ballast())
 	var mesh := _chunk_mesh()
 	var area := City.AREA
 	for x in range(int(area.position.x), int(area.end.x), CHUNK):
@@ -117,6 +188,23 @@ static func build(city: City) -> void:
 			wall.position = box[1]
 			body.add_child(wall)
 	city.add_child(body)
+
+## Schotter rund um die Bodenkarte: je Punkt des groben Rasters der Abstand zum Rand des Schotters, 0.5 = Rand, 1 = 8 m innen
+static func _far_ballast() -> ImageTexture:
+	const WIDE := 14.0  # so weit reicht er neben dem Gleis
+	var data := Rails.data()
+	var out := PackedByteArray()
+	out.resize(_far_width * _far_width)
+	for piece: Array in data.gleise:
+		var a := (Vector2(data.knoten[piece[0]][0], -data.knoten[piece[0]][1]) - FAR.position) / FAR_STEP
+		var b := (Vector2(data.knoten[piece[1]][0], -data.knoten[piece[1]][1]) - FAR.position) / FAR_STEP
+		var box := Rect2(a, Vector2.ZERO).expand(b).grow((WIDE + 8.0) / FAR_STEP).intersection(Rect2(0, 0, _far_width - 1, _far_width - 1))
+		for y in range(ceili(box.position.y), floori(box.end.y) + 1):
+			for x in range(ceili(box.position.x), floori(box.end.x) + 1):
+				var away := Geometry2D.get_closest_point_to_segment(Vector2(x, y), a, b).distance_to(Vector2(x, y)) * FAR_STEP
+				var at := y * _far_width + x
+				out[at] = maxi(out[at], int(clampf(0.5 + (WIDE - away) / 16.0, 0.0, 1.0) * 255.0))
+	return ImageTexture.create_from_image(Image.create_from_data(_far_width, _far_width, false, Image.FORMAT_L8, out))
 
 static func _ground(city: City, mesh: Mesh, mat: Material, at: Vector3, box: AABB) -> void:
 	var part := MeshInstance3D.new()

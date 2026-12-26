@@ -1,5 +1,5 @@
 // Boden aus Abstandskarten: Straßen, Plätze, Grün und Gleise bleiben aus jeder Nähe scharf.
-// karte.r Straße, .g Platz, .b Grün (0.5 = Rand, +-4 m), .a Abstand zur Gleismitte / 4 m
+// karte.r Straße, .g Platz, .b Grün (0.5 = Rand, +-4 m), .a Abstand zur Mitte der Straßenbahngleise / 4 m
 // belag.r Schotter, .g Wasser, .b gepflasterte Straße, .a Treppe (0.5 = Rand, +-4 m)
 // hoehen: Geländehöhe je Meter, hoehen_fern: alle zehn Meter rund um das Spielgebiet
 shader_type spatial;
@@ -9,10 +9,14 @@ uniform sampler2D karte : filter_linear, repeat_disable;
 uniform sampler2D belag : filter_linear, repeat_disable;
 uniform sampler2D hoehen : filter_nearest, repeat_disable;
 uniform sampler2D hoehen_fern : filter_linear, repeat_disable;
+uniform sampler2D schotter_fern : filter_linear, repeat_disable; // Schotter neben den Gleisen, wo die Karten enden (0.5 = Rand, +-8 m)
 const vec2 ECKE = vec2(-1000.0, -600.0); // Nordwestecke des Spielgebiets (x, z), wie City.AREA
 const float SEITE = 1600.0;
 const vec2 FERN_ECKE = vec2(-2500.0, -1900.0); // wie Terrain.FAR
-const vec2 BAHN = vec2(0.504, -0.864); // Richtung der Gleise am Hauptbahnhof (Ost, Nord), für die Schwellen
+uniform bool fest = false; // Fahrbahn der Brücke über die Bahn: Das Netz bringt seine Höhe mit, darunter liegt Schotter
+uniform vec4 bruecke[4];   // ihre vier Seiten: Punkt und Richtung (Ost, Nord), innen liegt links
+uniform vec4 darunter;     // die Straße unter ihr: Punkt und Richtung
+uniform float darunter_halb;
 varying vec3 welt;
 
 bool im_gebiet(vec2 p) { vec2 q = p - ECKE; return min(q.x, q.y) >= 0.0 && max(q.x, q.y) <= SEITE; }
@@ -24,11 +28,22 @@ float hoehe(vec2 p) {
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec2 p = welt.xz;
-	float s = im_gebiet(p) ? 1.0 : 10.0;
-	NORMAL = normalize(vec3(hoehe(p - vec2(s, 0.0)) - hoehe(p + vec2(s, 0.0)), 2.0 * s, hoehe(p - vec2(0.0, s)) - hoehe(p + vec2(0.0, s))));
-	VERTEX.y += hoehe(p);
-	welt.y += hoehe(p);
+	if (!fest) {
+		vec2 p = welt.xz;
+		float s = im_gebiet(p) ? 1.0 : 10.0;
+		NORMAL = normalize(vec3(hoehe(p - vec2(s, 0.0)) - hoehe(p + vec2(s, 0.0)), 2.0 * s, hoehe(p - vec2(0.0, s)) - hoehe(p + vec2(0.0, s))));
+		VERTEX.y += hoehe(p);
+		welt.y += hoehe(p);
+	}
+}
+
+bool unter_bruecke(vec2 p) {
+	if (distance(p, bruecke[0].xy) > 130.0) return false;
+	for (int i = 0; i < 4; i++) {
+		vec2 q = p - bruecke[i].xy;
+		if (bruecke[i].z * q.y - bruecke[i].w * q.x < 0.0) return false;
+	}
+	return true;
 }
 
 float linie(float d, float breite, float fw) { return 1.0 - smoothstep(breite - fw, breite + fw, abs(d)); }
@@ -40,6 +55,13 @@ void fragment() {
 	vec4 k = drin ? textureLod(karte, uv, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
 	vec4 bl = drin ? textureLod(belag, uv, 0.0) : vec4(0.0);
 	vec4 bd = (bl - 0.5) * 8.0;
+	if (!drin) bd.r = (textureLod(schotter_fern, ((welt.xz - FERN_ECKE) / 10.0 + 0.5) / vec2(textureSize(schotter_fern, 0)), 0.0).r - 0.5) * 16.0;
+	if (fest) bd.r = -4.0;
+	else if (unter_bruecke(p)) {
+		float fahrbahn = clamp(darunter_halb - abs(dot(p - darunter.xy, vec2(-darunter.w, darunter.z))), -4.0, 4.0);
+		k = vec4(0.5 + fahrbahn / 8.0, 0.0, 0.0, 1.0);
+		bd = vec4(-fahrbahn, -4.0, -4.0, -4.0);
+	}
 	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 blick = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 d = (k.rgb - 0.5) * 8.0;
@@ -112,14 +134,8 @@ void fragment() {
 	rasen *= 1.0 + 0.35 * fein * (rauschen(p * vec2(38.0, 21.0)) - 0.5);
 	c = mix(c, rasen, smoothstep(-fw, fw, d.b + 0.10 * (rauschen(p * 4.0) - 0.5)));
 
-	// Schotterbett der Bahn, Schwellen quer zu den Gleisen
-	float g = k.a * 4.0;
-	float korn = zufall(floor(p * 14.0));
-	vec3 schotter = srgb(vec3(0.565, 0.535, 0.505)) * (0.82 + 0.20 * flecken) * mix(1.0, 0.72 + 0.56 * korn, fein);
-	float schwelle = 1.0 - smoothstep(0.13 - fw, 0.13 + fw, abs(fract(dot(p, BAHN) / 0.62) - 0.5) * 0.62);
-	schotter = mix(schotter, srgb(vec3(0.60, 0.585, 0.56)) * (0.9 + 0.2 * korn * fein), schwelle * (1.0 - smoothstep(1.28 - fw, 1.28 + fw, g)) * nah);
-	float bahn = smoothstep(-fw, fw, bd.r);
-	c = mix(c, schotter, bahn);
+	// Schotter der Bahn, Schwellen und Schienen liegen in rails.gd darüber
+	c = mix(c, schotter(p, fw), smoothstep(-fw, fw, bd.r));
 
 	// Fahrbahn mit hellem Bordstein, in der Altstadt gepflastert
 	vec3 asphalt = srgb(vec3(0.475, 0.48, 0.495)) * (0.86 + 0.24 * flecken) * (1.0 + 0.10 * fein * (zufall(floor(p * 45.0)) - 0.5));
@@ -132,10 +148,10 @@ void fragment() {
 	c = mix(c, mix(asphalt, kopfstein, smoothstep(-fw, fw, bd.b)), strasse);
 	c = mix(c, srgb(vec3(0.90, 0.88, 0.83)), linie(d.r, 0.10, fw) * (1.0 - smoothstep(0.1, 0.5, fw)));
 
-	// Gleise: Straßenbahn mit 1 m Spurweite im Pflaster, Bahn mit 1,435 m im Schotter
-	float spur = bd.r > 0.0 ? 0.752 : 0.52;
-	c = mix(c, srgb(vec3(0.665, 0.635, 0.60)), (1.0 - smoothstep(1.12 - fw, 1.12 + fw, g)) * 0.75 * (1.0 - bahn));
-	c = mix(c, srgb(vec3(0.20, 0.225, 0.25)), linie(g - spur, 0.055, fw) * (1.0 - smoothstep(0.15, 0.6, fw)));
+	// Gleise der Straßenbahn mit 1 m Spurweite im Pflaster
+	float g = k.a * 4.0;
+	c = mix(c, srgb(vec3(0.665, 0.635, 0.60)), (1.0 - smoothstep(1.12 - fw, 1.12 + fw, g)) * 0.75);
+	c = mix(c, srgb(vec3(0.20, 0.225, 0.25)), linie(g - 0.52, 0.055, fw) * (1.0 - smoothstep(0.15, 0.6, fw)));
 
 	// Treppen: die Kante jeder Stufe folgt der Höhe
 	float treppe = smoothstep(-fw, fw, bd.a);

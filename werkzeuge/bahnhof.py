@@ -6,7 +6,9 @@ vom 23. Mai 2026. Ein Foto der fertig umgebauten Stadtseite gab es Ende 2026 nic
 
 Maße im Achsenkreuz des Baus: a von Nord nach Süd ab der Mitte des Mittelbaus, n zur Stadt ab seiner Schauseite, z über dem
 Rathausplatz. An den Wänden zählt x von außen gesehen nach rechts: zur Stadt ist x = -a, zum Gleis x = a."""
+import json
 from bisect import bisect
+from pathlib import Path
 from kirche import *
 from rathaus import kante, kasten, profilzug, rechteck, schieben, simsstueck
 
@@ -14,7 +16,7 @@ FUSS = 2.0
 PUTZ, STEIN, SCHATTIG, GRANIT, STUFE = '#F0D294', '#DDD0B0', '#D2C4A2', '#ABA69B', '#9C968A'
 RAHMEN, TUER, SAEULE, SPARREN, LEIBHOLZ, BRETT = '#3B2A26', '#4B3630', '#24272E', '#3A2D27', '#DAD6CB', '#B8A985'
 BLECH, BLECH_ALT, KUPFER_NEU, RINNE, ANSCHLUSS, KIES = '#8F989D', '#6E6A66', '#94705D', '#3C4145', '#4C5257', '#B9B4A8'
-WEISSDACH, DACHGLAS, STAHL, WELLBLECH, BAHNSTEIG, KANTE = '#DADCDA', '#B4C6C8', '#8B8D89', '#C3C6C3', '#B7B2A8', '#8F8B83'
+WEISSDACH, DACHGLAS, STAHL, WELLBLECH = '#DADCDA', '#B4C6C8', '#8B8D89', '#C3C6C3'
 
 W0 = math.radians(-59.34)
 U = np.array((math.cos(W0), math.sin(W0)))
@@ -30,7 +32,7 @@ ENDWAND = 43.5                   # von hier bis zum Kopfbau springt das Erdgesch
 VOR, TIEF = .05, -.20            # Gewände stehen so weit vor, Fenster so weit zurück
 
 BODEN = 3.56                     # Boden der Vorhalle, drei Stufen über dem Vorplatz
-BAHNSTEIG_Z = 2.87               # Belag des Hausbahnsteigs, knapp über dem Gelände an seinen Enden
+BAHNSTEIG_Z = 3.40               # hier beginnen die Wände am Gleis, der Belag aus gleise.json liegt ein paar Zentimeter höher
 KAEMPFER, BOGEN = 7.0, .965      # Mitte und Radius der Rundbögen im Erdgeschoss
 BALKEN, DECKE = 8.97, 9.22       # Unterkante der Deckenbalken und Bretterdecke der Vorhalle
 DACHWAND, DACHKANTE = 10.21, 9.50   # Pultdach der Vorhalle an der Wand und vorn
@@ -675,7 +677,6 @@ ALTE_DAECHER = [
     (-143.4, -103.4, -77.0, -69.1, 7.1),
     (-132.5, -104.9, -92.1, -84.5, 7.1), (-95.5, -39.5, -92.1, -84.4, 7.1), (48.1, 79.0, -92.1, -84.3, 7.0),
 ]
-STEIG = -31.2  # Kante des Hausbahnsteigs, 1,6 m neben der Achse von Gleis 1
 
 
 def dachplatte(m, a0, a1, n0, n1, z0, z1, dick, oben, unten, rand):
@@ -727,19 +728,64 @@ def altes_dach(m, a0, a1, n0, n1, z, reihen=None, farbe='#A89C92', feld=8.):
             block(m, a - .10, a + .10, n - .10, n + .10, FUSS, z - .5, '#59615F', deckel=False)
 
 
+def umrisse():
+    """Bahnsteige aus gleise.json im Achsenkreuz des Baus: [[(a, n), ...], ...]"""
+    daten = json.loads((Path(__file__).parent.parent / 'assets/stadt/gleise.json').read_text('utf8'))
+    return [[(float((np.array(p) - MITTE) @ U), float((np.array(p) - MITTE) @ V)) for p in b['umriss']] for b in daten['bahnsteige']]
+
+
+def breite(ring, a):
+    """Von wo bis wo ein Bahnsteig an der Stelle a reicht: [(n0, n1), ...]"""
+    n = sorted(n0 + (n1 - n0) * (a - a0) / (a1 - a0) for (a0, n0), (a1, n1) in zip(ring, ring[1:] + ring[:1]) if (a0 <= a) != (a1 <= a))
+    return list(zip(n[::2], n[1::2]))
+
+
+def ueber(ringe, a0, a1, n0, n1):
+    """Dachkanten so weit zurücknehmen, dass sie nicht über den Bahnsteig hinausragen, sonst streifen sie die Züge"""
+    for i in range(33):
+        a = a0 + (a1 - a0) * i / 32
+        steige = [s for r in ringe for s in breite(r, a) if s[0] < (n0 + n1) / 2 < s[1]]
+        for s in steige:
+            n0, n1 = max(n0, s[0] + .16), min(n1, s[1] - .16)
+    return a0, a1, n0, n1
+
+
+def leuchte(m, a, n, z):
+    """Schlanker Mast mit zwei flachen Leuchten quer zum Bahnsteig"""
+    block(m, a - .16, a + .16, n - .16, n + .16, z - .3, z + .06, '#8E8B84', boden=False)
+    block(m, a - .045, a + .045, n - .045, n + .045, z, z + 5.1, '#6F7678', deckel=False)
+    block(m, a - .03, a + .03, n - 1.25, n + 1.25, z + 5.06, z + 5.12, '#6F7678', boden=True)
+    for q in (-1, 1):
+        block(m, a - .13, a + .13, *sorted((n + q * .55, n + q * 1.3)), z + 5.0, z + 5.08, '#E9ECEA', boden=True)
+
+
 def bahnsteige(m):
-    """Dächer über den Bahnsteigen und der Boden des Hausbahnsteigs"""
-    for d in NEUE_DAECHER:
-        neues_dach(m, *d)
-    for d in ALTE_DAECHER:
-        altes_dach(m, *d)
+    """Dächer über den Bahnsteigen und Leuchten, wo keines ist. Die Bahnsteige selbst baut platforms.gd aus gleise.json."""
+    ringe = umrisse()
+    daecher = []
+    for art, liste in ((neues_dach, NEUE_DAECHER), (altes_dach, ALTE_DAECHER)):
+        for d in liste:
+            daecher.append(ueber(ringe, *d[:4]))
+            art(m, *daecher[-1], *d[4:])
+    for ring in ringe:
+        von, bis = min(a for a, _ in ring), max(a for a, _ in ring)
+        mitte = sum(n for _, n in ring) / len(ring)
+        haus = mitte > -35  # dort stehen die Leuchten vor dem Gebäude im Weg, nur die freien Enden bekommen welche
+        for i in range(int((bis - von - 12) // 22) + 1):
+            a = von + 8 + i * 22
+            if haus and -92 < a < 86 or any(d[0] - 3 < a < d[1] + 3 and d[2] - 3 < mitte < d[3] + 3 for d in daecher):
+                continue
+            n0, n1 = max(breite(ring, a), key=lambda s: s[1] - s[0])
+            if n1 - n0 > 4.5:
+                leuchte(m, a, (n0 + n1) / 2, 3.45)
     # Hausbahnsteig: neues Dach vor den Flügeln, an beiden Enden das alte in zwei Höhen
-    neues_dach(m, -37.2, 35.1, -31.0, -19.62, 8.45, ((-32.9, -24.6), (-22.9, -15.8), (-3.6, 4.2), (16.3, 23.3), (25.0, 30.2)), -.2, (-28.6, -22.4))
+    vorn = ueber(ringe, -89.8, 83.0, -31.0, -19.5)[2]
+    neues_dach(m, -37.2, 35.1, vorn, -19.62, 8.45, ((-32.9, -24.6), (-22.9, -15.8), (-3.6, 4.2), (16.3, 23.3), (25.0, 30.2)), -.2, (-28.6, -22.4))
     for a0, a1, n1, z1 in ((-55.8, -37.3, -19.38, 9.1), (35.2, 71.0, -19.36, 9.1), (71.0, 83.0, -22.72, 8.9)):
         dachplatte(m, a0, a1, -27.0, n1, 8.6, z1, .30, '#A39A8F', '#9B958A', '#6A6762')
-        dachplatte(m, a0, a1, -31.0, -27.0, 7.5, 7.1, .24, '#A39A8F', '#9B958A', '#6A6762')
+        dachplatte(m, a0, a1, vorn, -27.0, 7.5, 7.1, .24, '#A39A8F', '#9B958A', '#6A6762')
         block(m, a0, a1, -27.02, -26.98, 7.05, 8.35, '#8D877C', boden=True, deckel=False)
-    dachplatte(m, -89.8, -55.8, -30.3, -26.2, 7.5, 7.1, .24, '#8F8A84', '#9B958A', '#6A6762')
+    dachplatte(m, -89.8, -55.8, max(vorn, -30.3), -26.2, 7.5, 7.1, .24, '#8F8A84', '#9B958A', '#6A6762')
     hof = [(-57.6, -19.4), (-60, -16.9), (-60, -16.4), (-78.2, -16.4), (-78.2, -19.7), (-75.1, -22.6), (-74.3, -21.6), (-63.4, -21.6), (-61.9, -23.2),
            (-58.2, -23.2), (-55.8, -25.5), (-55.8, -19.4)]
     for z, unten in ((7.5, False), (7.2, True)):
@@ -751,14 +797,6 @@ def bahnsteige(m):
         for i in range(zahl):
             a = a0 + (a1 - a0) * (i + .5) / zahl
             block(m, a - .10, a + .10, -27.1, -26.9, FUSS, 7.0, '#59615F', deckel=False)
-    # Unter dem Hausbahnsteig liegt im Gelände die Baugrube des Tunnels, erst 0,2 m vor der Kante ist der Boden wieder eben
-    a0, a1, z = -44.0, 44.5, BAHNSTEIG_Z
-    m.flaeche([punkt(a0, STEIG, z), punkt(a1, STEIG, z), punkt(a1, HINTEN + .35, z), punkt(a0, HINTEN + .35, z)], BAHNSTEIG)
-    for a, b in ((a0, a0 - 1.6), (a1, a1 + 1.6)):
-        f = [punkt(a, HINTEN, z), punkt(a, STEIG, z), punkt(b, STEIG, z - .42), punkt(b, HINTEN, z - .42)]
-        m.flaeche(f if b > a else f[::-1], BAHNSTEIG)
-    blatt(m, gleis(STEIG), [(a0 - 1.6, FUSS), (a1 + 1.6, FUSS), (a1 + 1.6, z - .42), (a1, z), (a0, z), (a0 - 1.6, z - .42)], 0, KANTE)
-    tafel(m, gleis(STEIG - .01), a0, a1, z - .14, z, 0, '#CFCBC2')
 
 
 def hauptbahnhof():

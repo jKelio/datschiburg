@@ -4,7 +4,7 @@ extends RefCounted
 ## Aufnahme der Autofahrt als ton.wav neben die Bilder.
 
 const ENDLESS := ["bach", "bahn_motor", "bahn_rollen", "brunnen", "hupe", "menge", "motor_last_1700", "motor_last_3000", "motor_last_5000", "motor_last_850",
-	"motor_leer_1700", "motor_leer_3000", "motor_leer_5000", "motor_leer_850", "quietschen", "reifen", "stadt", "verkehr_fahrt", "verkehr_stand"]
+	"motor_leer_1700", "motor_leer_3000", "motor_leer_5000", "motor_leer_850", "quietschen", "reifen", "stadt", "verkehr_fahrt", "verkehr_stand", "zug_diesel", "zug_gueter", "zug_lok", "zug_rollen"]
 const RATE := 44100
 
 var test: Node
@@ -27,6 +27,7 @@ func run(node: Node) -> void:
 	await _check_car()
 	await _check_bell()
 	await _check_horns()
+	await _check_trains()
 	await _check_clock()
 	await _check_mute()
 	_check_limit()
@@ -224,16 +225,17 @@ func _check_car() -> void:
 		gears[sound.gear] = true
 	check("Der Motor schaltet hoch", gears.size() >= 3 and highest < 5300.0, "%d Gänge, höchstens %d U/min" % [gears.size(), highest])
 	check("Beim Fahren quietscht nichts", not sound._skid.playing)
-	Input.action_release("vor")
+	await _check_curves(car)
 	Input.action_press("springen")
 	Input.action_press("links")
-	var squeal := false
-	for i in 50:
+	var squeal := 0.0
+	car.linear_velocity = -car.global_basis.z * 20.0
+	for i in 60:
 		await test.ticks(1)
-		squeal = squeal or sound._skid.playing
+		squeal = maxf(squeal, _skid())
 	Input.action_release("springen")
 	Input.action_release("links")
-	check("Reifen quietschen beim Rutschen", squeal)
+	check("Reifen quietschen beim Rutschen", squeal > 0.2, "mit Handbremse bei 72 km/h bis %.0f dB" % linear_to_db(squeal))
 	for impact: Array in [[2.5, "aufprall_klein"], [15.0, "aufprall_gross"]]:
 		car.global_transform = Transform3D(Basis(), Vector3(0, 300.05, -149.0 + car.size.z / 2.0 + 1.0))
 		car.angular_velocity = Vector3.ZERO
@@ -256,6 +258,51 @@ func _check_car() -> void:
 	main.player.position = Terrain.on(-37, 13, 0.1)
 	ground.free()
 	await test.ticks(5)
+
+func _skid() -> float:
+	return sound._skid.volume_linear if sound._skid.playing else 0.0
+
+## Fahren wie mit der Tastatur: bei 50 km/h kurz nach links tippen, dann eine Kurve nach rechts. Danach geradeaus, dabei das Gas
+## immer wieder loslassen und ein Rad kurz vom Boden heben. Das Auto soll dabei klingen, als wäre nichts.
+func _check_curves(car: Car) -> void:
+	var start := Transform3D(Basis(), Vector3(100, 300.05, 150))
+	car.global_transform = start
+	car.angular_velocity = Vector3.ZERO
+	car.linear_velocity = Vector3(0, 0, -13.9)  # nur einmal: Wer das Tempo in jedem Takt setzt, drückt die Federung zusammen
+	var squeal := 0.0
+	for i in 200:
+		_hold("links", i >= 60 and i < 75)
+		_hold("rechts", i >= 100 and i < 170)
+		_hold("vor", car.linear_velocity.length() < 13.9)
+		await test.ticks(1)
+		if i >= 40:
+			squeal = maxf(squeal, _skid())
+	check("In gewöhnlichen Kurven quietscht nichts", squeal < 0.04, "höchstens %.0f dB" % linear_to_db(maxf(squeal, 0.001)))
+	car.global_transform = start
+	car.angular_velocity = Vector3.ZERO
+	var shifts := 0
+	var gaps := 0
+	var lifted := false
+	for i in 280:
+		if i % 40 == 0:
+			car.linear_velocity = Vector3(0, 0, -10.0)
+		_hold("vor", i % 40 < 20)
+		car._wheels[0].wheel_rest_length = 0.0 if i >= 170 and i < 182 else Car.REST
+		var before := sound.gear
+		await test.ticks(1)
+		if i >= 80:
+			shifts += int(sound.gear != before)
+			lifted = lifted or not car._wheels[0].is_in_contact()
+			gaps += int(not sound._tyres.playing)
+	Input.action_release("vor")
+	check("Wer das Gas antippt, bringt den Motor nicht zum Schalten", shifts <= 1, "%d-mal in gut drei Sekunden" % shifts)
+	check("Hebt ein Rad ab, rollt das Auto hörbar weiter", lifted and gaps == 0, "%d Takte ohne Rollgeräusch" % gaps)
+
+func _hold(action: String, down: bool) -> void:
+	if down:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
 
 func _key(code: Key, down: bool) -> void:
 	var event := InputEventKey.new()
@@ -364,6 +411,48 @@ func _check_horns() -> void:
 	test._fast(1)
 	test._show_people(hidden)
 	main.traffic.limit = Traffic.MOST
+
+## Ein Zug kommt an Gleis 2 oder 3 an, hält und fährt ab: Er rollt hörbar ein, im Stand summt nur die Lok, die Türen zischen,
+## piepen und fallen zu, und beim Anfahren zieht der Antrieb an
+func _check_trains() -> void:
+	var station: Dictionary = Platforms.list.filter(func(p: Dictionary) -> bool: return p.name == "2/3")[0]
+	var spot := Platforms.spot(station, Platforms.along(station, Platforms.MIDDLE), 0.5)
+	main.player.position = Terrain.walk(spot.x, spot.y) + Vector3.UP * 0.1
+	var t: Train = null
+	for i in 6000:
+		var near := Railway.trains.filter(func(o: Train) -> bool: return o.route.track in station.tracks and not o.served and o.stop - o.front < 90.0 and o.speed > 5.0)
+		if near:
+			t = near[0]
+			break
+		main.railway._run(0.25)
+	if t == null:
+		check("Zug für die Tonprobe gefunden", false)
+		return
+	await test.ticks(60)
+	heard.clear()
+	test._fast(6)
+	var roll := [0.0, 0.0, 0.0]  # am lautesten beim Einfahren, im Stand, beim Ausfahren
+	var hum := [0.0, 0.0, 0.0]
+	var stood := 0.0
+	for i in 60 * 150:
+		await test.ticks(1)
+		if t.served and (t.speed > 9.0 or not is_instance_valid(t)):
+			break
+		for pair: Sound.Pair in sound._trains:
+			if pair.who == t and pair.wanted:
+				var phase := 0 if t.wait <= 0.0 and not t.served and t.doors == 0.0 else (1 if t.speed == 0.0 else 2)
+				stood += float(phase == 1) / 60.0
+				if phase != 1 or stood > 1.0:
+					hum[phase] = maxf(hum[phase], pair.loops[0].volume_linear if pair.loops[0].playing else 0.0)
+					roll[phase] = maxf(roll[phase], pair.loops[1].volume_linear if pair.loops[1].playing else 0.0)
+	test._fast(1)
+	var own := heard.filter(func(h: Array) -> bool: return t.exits().any(func(door: Array) -> bool: return door[0].distance_to(h[1]) < 1.1))
+	var doors := own.map(func(h: Array) -> String: return h[0]).filter(func(id: String) -> bool: return id.begins_with("zug_"))
+	check("Zug rollt hörbar ein und aus, im Stand summt er nur", roll[0] > 0.1 and roll[1] == 0.0 and roll[2] > 0.1 and hum[1] > 0.02 and hum[2] > hum[1] * 1.5, "Rollen %.2f, %.2f, %.2f, Antrieb %.2f, %.2f, %.2f" % (roll + hum))
+	check("Türen zischen, piepen und schließen", doors == ["zug_tueren_auf", "zug_piepen", "zug_tueren_zu"], ", ".join(doors))
+	heard.clear()
+	t.whistled.emit()
+	check("Der Pfiff kommt vom Zug", _heard("zug_pfiff") == 1 and heard[-1][1].distance_to(t.route.at(t.front)) < 3.0)
 
 # ---------------------------------------------------------------- Uhr, Stummschalten, Zahl der Töne
 

@@ -2,6 +2,7 @@ extends SceneTree
 ## Baut Gelände, Bodenkarte, Gleise, Bäume, Ortsnamen und Minikarte aus amtlichen Daten und OpenStreetMap:
 ## godot --headless --path . --script werkzeuge/gebiet_bauen.gd
 ## Die Quellen in daten/ liegen nicht im Repo, der Download steht in der README. Danach --import laufen lassen.
+## Gleise, Bahnsteige und die Brücke über die Bahn kommen aus gleise.json, das schreibt vorher gleise.py.
 ## Gerechnet wird in Spielkoordinaten (x = Osten, z = Süden), geschrieben wird in stadt.json Ost und Nord.
 
 const OUT := "res://assets/stadt/"
@@ -11,7 +12,7 @@ const TILES := 16    # Arbeitsstücke je Zeile
 const REACH := 4.3   # so weit rechnen wir Abstände über den Rand hinaus, in Metern
 const SPAN := 1601   # Rasterpunkte des Geländes je Zeile
 const DGM := Rect2(638000, 5357000, 4000, 4000)  # Osten, Norden der 16 Höhenkacheln
-enum {ROAD, PLAZA, GREEN, TRACK, BALLAST, WATER, COBBLE, ASPHALT, STEPS, PATH, ISLAND, COVER, LAYERS}
+enum {ROAD, PLAZA, GREEN, TRACK, BALLAST, WATER, COBBLE, ASPHALT, STEPS, PATH, ISLAND, COVER, RAIL, LAYERS}
 
 const HOUSE_TILES := ["640_5358", "638_5358"]  # Gebäudekacheln im Spielgebiet
 const LINES := ["1", "2", "3", "4", "6"]
@@ -49,6 +50,7 @@ const CARS := 130    # so viele Autos parken höchstens am Straßenrand
 const CLIMB := 0.85  # so hoch kommt man mit einem Schritt oder Sprung
 const BED := 0.5     # so weit liegt das Wasser von Bächen und Kanälen mindestens unter dem Ufer
 const DEPTH := 0.3   # so tief ist es
+const SUNK := 0.13   # so weit liegt das Gelände unter dem Schotterbett der Bahn, das rails.gd darüberlegt
 
 class Shape:
 	var layer := 0
@@ -79,6 +81,10 @@ var _landmarks: Array[PackedVector2Array] = []
 var _basins: Array[PackedVector2Array] = []  # Brunnenbecken
 var _level := {}  # Rasterpunkt -> Wasserstand der Bäche und Kanäle
 var _side := 0  # Bildpunkte je Zeile
+var _tracks: Array[PackedVector3Array] = []  # Gleise der Bahn, y ist die Höhe der Schwellen
+var _rail_spots := {}  # Feld von 3 m -> Punkte auf den Gleisen
+var _stations: Array[Dictionary] = []  # Bahnsteige: ring, from, to, heights
+var _wall := []  # Stützmauer neben Gleis 12: Ost, Nord, Höhe oben, Höhe unten
 var _clock := 0
 
 func _initialize() -> void:
@@ -88,6 +94,7 @@ func _initialize() -> void:
 		_landmarks.append(_mirror(ring))
 	_read_osm()
 	_read_houses()
+	_read_rails()
 	if "--nur-strassen" in OS.get_cmdline_user_args():
 		_streets.build(_ways, _nodes, _is_house)
 		_space.build(_streets, _ways, _areas, _nodes, _houses, _landmarks)
@@ -181,6 +188,14 @@ static func _rings(members: Array) -> Array[PackedVector2Array]:
 			ring.remove_at(ring.size() - 1)
 			out.append(ring)
 	return out
+
+func _read_rails() -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OUT + "gleise.json"))
+	for piece: Array in data.gleise:
+		_tracks.append(Rails.curve(data.knoten[piece[0]], data.knoten[piece[1]]))
+	for p: Dictionary in data.bahnsteige:
+		_stations.append({ring = _mirror(p.umriss), from = Vector2(p.achse[0], -p.achse[1]), to = Vector2(p.achse[2], -p.achse[3]), heights = p.hoehen})
+	_wall = data.mauer
 
 func _read_houses() -> void:
 	var readers: Array[Lod2Import] = []
@@ -284,9 +299,6 @@ func _shapes() -> void:
 			_add(COVER, line, 2.2, [], true, true)
 		if tags.get("railway") == "tram" and not _hidden(tags):
 			_add(TRACK, line, 0.0)
-		elif tags.get("railway") == "rail" and not _hidden(tags):
-			_add(TRACK, line, 0.0)
-			_add(BALLAST, line, 2.1)
 		elif tags.get("waterway") in ["stream", "canal", "river", "ditch"] and not _piped(tags):
 			_add(WATER, line, float(tags.get("width", "3.0")) / 2.0)
 		if kind == "" or _hidden(tags):
@@ -316,6 +328,15 @@ func _shapes() -> void:
 		elif kind == "platform":
 			_add(PLAZA, line, 1.4)
 			_add(ISLAND, line, 1.4)
+	for track in _tracks:
+		var line := PackedVector2Array()
+		for p in track:
+			line.append(Vector2(p.x, p.z))
+		_add(RAIL, line, 0.0)
+		_add(BALLAST, line, 2.1)
+	for station in _stations:
+		var rings: Array[PackedVector2Array] = [station.ring]
+		_add(PLAZA, [], 0.0, rings)
 	for area in _areas:
 		var tags: Dictionary = area.tags
 		var rings: Array[PackedVector2Array] = area.rings
@@ -329,6 +350,8 @@ func _shapes() -> void:
 		var surface: String = tags.get("surface", "")
 		var paved: String = tags.get("area:highway", tags.get("highway", ""))
 		if tags.get("highway") == "platform" or tags.get("railway") == "platform" or tags.get("public_transport") == "platform":
+			if _stations.any(func(station): return not Geometry2D.intersect_polygons(station.ring, rings[0]).is_empty()):
+				continue  # liegt genauer in gleise.json
 			_add(PLAZA, [], 0.2, rings)
 			_add(ISLAND, [], 0.0, rings)
 		elif paved == "traffic_island":
@@ -484,7 +507,7 @@ func _draw_tile(index: int) -> void:
 			c = c.lerp(Color("c3bdb8"), clampf(layers[BALLAST][i] / 2.0 + 0.5, 0.0, 1.0))
 			c = c.lerp(Color("8cb7d4"), clampf(water / 2.0 + 0.5, 0.0, 1.0))
 			c = c.lerp(Color.WHITE, clampf(road[i] / 2.0 + 0.5, 0.0, 1.0))
-			c = c.lerp(Color("4d4d4d"), clampf(track[i] / 2.0 + 1.0, 0.0, 1.0))
+			c = c.lerp(Color("4d4d4d"), clampf(maxf(track[i], layers[RAIL][i]) / 2.0 + 1.0, 0.0, 1.0))
 			var m := first + y * 2 * _side + x * 2
 			var covered := (_mask[m] + _mask[m + 1] + _mask[m + _side] + _mask[m + _side + 1]) * 0.25
 			if covered > 0.0:
@@ -625,21 +648,38 @@ func _terrain() -> void:
 	for ring in _basins:
 		_flatten_basin(ring)
 	_fill_pits()
-	_seam()
+	_rail_bed()
+	var side := int(Terrain.FAR.size.x / Terrain.FAR_STEP) + 1
+	var far := _far_ground(side)
+	_seam(far, side)
 	_water_mesh()
 	var near := Image.create_from_data(SPAN, SPAN, false, Image.FORMAT_RF, _rounded(_h).to_byte_array())
 	ResourceSaver.save(near, OUT + "gelaende.res", ResourceSaver.FLAG_COMPRESS)
-	var side := int(Terrain.FAR.size.x / Terrain.FAR_STEP) + 1
+	ResourceSaver.save(Image.create_from_data(side, side, false, Image.FORMAT_RF, _rounded(far).to_byte_array()), OUT + "gelaende_fern.res", ResourceSaver.FLAG_COMPRESS)
+
+## Umland mit einem Punkt alle zehn Meter. Im Spielgebiet und auf seinem Rand gelten die genauen Höhen, dort sind auch
+## die Baugruben zugeschüttet.
+func _far_ground(side: int) -> PackedFloat32Array:
 	var far := PackedFloat32Array()
 	for j in side:
 		for i in side:
 			var p := Terrain.FAR.position + Vector2(i, j) * Terrain.FAR_STEP
+			if City.AREA.grow(0.5).has_point(p):
+				far.append(_h[_index(int(p.x), int(p.y))])
+				continue
 			var sum := 0.0
 			for a in [-3.0, 0.0, 3.0]:
 				for b in [-3.0, 0.0, 3.0]:
 					sum += _raw_height(p.x + a, p.y + b)
 			far.append(sum / 9.0)
-	ResourceSaver.save(Image.create_from_data(side, side, false, Image.FORMAT_RF, _rounded(far).to_byte_array()), OUT + "gelaende_fern.res", ResourceSaver.FLAG_COMPRESS)
+	for track in _tracks:  # im Umland liegt das Gelände so grob, dass es sonst über den Gleisen läge
+		for p in track:
+			var at := ((Vector2(p.x, p.z) - Terrain.FAR.position) / Terrain.FAR_STEP).round()
+			for y in range(int(at.y) - 1, int(at.y) + 2):
+				for x in range(int(at.x) - 1, int(at.x) + 2):
+					if x >= 0 and y >= 0 and x < side and y < side:
+						far[y * side + x] = minf(far[y * side + x], p.y - 0.7)
+	return far
 
 static func _rounded(list: PackedFloat32Array) -> PackedFloat32Array:
 	for i in list.size():
@@ -934,8 +974,8 @@ func _bridges() -> void:
 		var a := line[0]
 		var b := line[-1]
 		var length := a.distance_to(b)
-		if length < 0.5 or not City.AREA.has_point(a.lerp(b, 0.5)):
-			continue
+		if length < 0.5 or not City.AREA.has_point(a.lerp(b, 0.5)) or Terrain.on_bridge(a.lerp(b, 0.5)):
+			continue  # Die Brücke über die Bahn ist ein eigenes Netz, darunter bleibt das Gelände unten
 		var dir := (b - a) / length
 		var high_a := maxf(_height(a), _height(a - dir * 1.5))
 		var high_b := maxf(_height(b), _height(b + dir * 1.5))
@@ -1051,6 +1091,9 @@ func _fill_pits() -> void:
 			continue
 		for at in pit:
 			_h[at] = maxf(_h[at], rim)
+			for next: int in [at - 1, at + 1, at - SPAN, at + SPAN]:  # der Kartenrand gehört nie zur Grube, liegt aber genauso tief
+				if next % SPAN in [0, SPAN - 1] or next / SPAN in [0, SPAN - 1]:
+					_h[next] = maxf(_h[next], rim)
 		if pit.size() > 60:
 			print("         Grube zugeschüttet bei %d/%d: %d m², %.1f m tief" % [start % SPAN + City.AREA.position.x, start / SPAN + City.AREA.position.y, pit.size(), rim - low])
 
@@ -1076,18 +1119,97 @@ func _spread(free: PackedByteArray, out: bool) -> PackedByteArray:
 			tail += 1
 	return seen
 
-## Am Rand auf die groben Kanten des Umlands überleiten, dort liegt nur alle zehn Meter ein Punkt
-func _seam() -> void:
+## Unter den Gleisen folgt das Gelände den Schwellen, unter den Bahnsteigen liegt es knapp unter dem Belag. An den Kanten zum
+## Gleis fällt es schon einen Meter weiter innen ab, sonst schaute die Böschung vor der Kante heraus.
+func _rail_bed() -> void:
+	const REACH_OUT := 4.5
+	var sums := {}  # Rasterpunkt -> [Summe der Höhen, Summe der Gewichte, kleinster Abstand]
+	for track in _tracks:
+		for k in track.size() - 1:
+			var a := Vector2(track[k].x, track[k].z)
+			var b := Vector2(track[k + 1].x, track[k + 1].z)
+			var box := Rect2(a, Vector2.ZERO).expand(b).grow(REACH_OUT).intersection(City.AREA)
+			if box.size == Vector2.ZERO:
+				continue
+			for z in range(ceili(box.position.y), floori(box.end.y) + 1):
+				for x in range(ceili(box.position.x), floori(box.end.x) + 1):
+					var p := Vector2(x, z)
+					var t := clampf((p - a).dot(b - a) / a.distance_squared_to(b), 0.0, 1.0)
+					var far := a.lerp(b, t).distance_to(p)
+					if far < REACH_OUT:
+						var entry: Array = sums.get_or_add(_index(x, z), [0.0, 0.0, 99.0])
+						var w := pow(far + 0.2, -6.0)
+						entry[0] += lerpf(track[k].y, track[k + 1].y, t) * w
+						entry[1] += w
+						entry[2] = minf(entry[2], far)
+	for at: int in sums:
+		var entry: Array = sums[at]
+		_h[at] = lerpf(_h[at], entry[0] / entry[1] - SUNK, smoothstep(REACH_OUT, 2.4, entry[2]))
+	for station in _stations:
+		var box := Rect2(station.ring[0], Vector2.ZERO)
+		for p: Vector2 in station.ring:
+			box = box.expand(p)
+		box = box.intersection(City.AREA)  # Bahnsteige westlich davon landeten sonst am Ostrand der Karte
+		if box.size == Vector2.ZERO:
+			continue
+		for z in range(ceili(box.position.y), floori(box.end.y) + 1):
+			for x in range(ceili(box.position.x), floori(box.end.x) + 1):
+				var p := Vector2(x, z)
+				if Geometry2D.is_point_in_polygon(p, station.ring) and (not sums.has(_index(x, z)) or sums[_index(x, z)][2] > 2.75):
+					_h[_index(x, z)] = Rails.platform_height(station, p) - 0.05
+	# Westlich von Gleis 12 steht eine Stützmauer. Der Absatz im Gelände rückt hinter sie, sonst schaut er im Metertakt gezackt
+	# daneben heraus. Rails._wall deckt ihn mit Schotter zu, darunter bleiben 10 cm Luft, damit nichts flimmert.
+	const BEHIND := 1.45
+	const COVER := 3.9
+	for k in _wall.size() - 1:
+		var a := Vector2(_wall[k][0], -_wall[k][1])
+		var b := Vector2(_wall[k + 1][0], -_wall[k + 1][1])
+		var way := a.direction_to(b)
+		var box := Rect2(a, Vector2.ZERO).expand(b).grow(COVER + 1.0).intersection(City.AREA)
+		for z in range(ceili(box.position.y), floori(box.end.y) + 1):
+			for x in range(ceili(box.position.x), floori(box.end.x) + 1):
+				var t := (Vector2(x, z) - a).dot(way) / a.distance_to(b)
+				var side := (Vector2(x, z) - a).dot(Vector2(way.y, -way.x))
+				if t > -0.15 and t < 1.15 and side > -1.3 and side < COVER:
+					var top := lerpf(_wall[k][2], _wall[k + 1][2], clampf(t, 0.0, 1.0)) - 0.1
+					var foot := lerpf(_wall[k][3], _wall[k + 1][3], clampf(t, 0.0, 1.0))
+					_h[_index(x, z)] = minf(_h[_index(x, z)], foot if side < BEHIND else top)
+	# Hinter den Widerlagern schließt das Gelände bündig an die Fahrbahn der Brücke an, auch wo dort Straßen einmünden.
+	# Fällt es daneben steil ab, bleibt die Böschung stehen.
+	const RAMP := 8.0
+	var around := Terrain.bridge_box().grow(RAMP).intersection(City.AREA)
+	var raised := {}
+	for z in range(ceili(around.position.y), floori(around.end.y) + 1):
+		for x in range(ceili(around.position.x), floori(around.end.x) + 1):
+			var at := Vector2(x, z)
+			var ramp := Terrain.bridge_ramp(at)
+			if ramp.x < RAMP:
+				var level := _h[_index(x, z)] if ramp.x > 0.0 else ramp.y
+				for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:  # am Rand entscheidet der Nachbar draußen
+					if ramp.x <= 0.0 and Terrain.bridge_ramp(at + d * 1.5).x > 0.0:
+						level = minf(level, _height(at + d * 1.5))
+				var weight := (1.0 - smoothstep(0.0, RAMP, ramp.x)) * (1.0 - smoothstep(0.7, 1.3, ramp.y - level))
+				raised[_index(x, z)] = lerpf(_h[_index(x, z)], maxf(_h[_index(x, z)], ramp.y - (0.02 if ramp.x <= 0.0 else 0.0)), weight)
+	for at: int in raised:
+		_h[at] = raised[at]
+
+## Am Rand auf die groben Kanten des Umlands überleiten, dort liegt nur alle zehn Meter ein Punkt.
+## Neben den Gleisen liegt das Umland tiefer, dorthin fällt der Boden auf den letzten Metern ab.
+func _seam(far: PackedFloat32Array, side: int) -> void:
 	var step := int(Terrain.FAR_STEP)
+	var corner := Vector2i(((City.AREA.position - Terrain.FAR.position) / Terrain.FAR_STEP).round())
 	var copy := _h.duplicate()
 	for k in SPAN:
 		var a := mini(k / step * step, SPAN - 1 - step)
 		var t := float(k - a) / step
-		for depth in step:
-			for side in [depth * SPAN + k, (SPAN - 1 - depth) * SPAN + k, k * SPAN + depth, k * SPAN + SPAN - 1 - depth]:
-				var along: int = 1 if side in [depth * SPAN + k, (SPAN - 1 - depth) * SPAN + k] else SPAN
-				var edge: float = lerpf(copy[side - (k - a) * along], copy[side + (a + step - k) * along], t)
-				_h[side] = lerpf(edge, _h[side], float(depth) / step)
+		for line: Array in [[0, 1, SPAN], [(SPAN - 1) * SPAN, 1, -SPAN], [0, SPAN, 1], [SPAN - 1, SPAN, -1]]:  # Anfang, Schritt am Rand entlang, Schritt nach innen
+			var drops := [a, a + step].map(func(i: int) -> float:
+				var at: int = line[0] + i * line[1]
+				return far[(corner.y + at / SPAN / step) * side + corner.x + at % SPAN / step] - copy[at])
+			for depth in step:
+				var from: int = line[0] + a * line[1] + depth * line[2]
+				var at: int = from + (k - a) * line[1]
+				_h[at] = lerpf(lerpf(copy[from] + drops[0], copy[from + step * line[1]] + drops[1], t), _h[at], float(depth) / step)
 
 # ---------------------------------------------------------------- stadt.json
 
@@ -1104,7 +1226,7 @@ func _write_json() -> void:
 			continue
 		if node.tags.get("natural") == "tree":
 			trees.append([p.x, -p.y, snappedf(_tree_size(node.tags, rng), 0.05)])
-		elif node.tags.get("highway") == "street_lamp" and node.tags.get("support", node.tags.get("lamp_mount", "pole")) in ["pole", "straight_mast", "bent_mast", "high_mast"]:
+		elif node.tags.get("highway") == "street_lamp" and not _on_railway(p) and node.tags.get("support", node.tags.get("lamp_mount", "pole")) in ["pole", "straight_mast", "bent_mast", "high_mast"]:
 			lamps.append([p.x, -p.y])
 	for way in _ways:
 		if way.tags.get("natural") == "tree_row":
@@ -1143,6 +1265,10 @@ func _footbridges() -> Array:
 		var b: Vector2 = way.line[-1]
 		if not _is_deck(way) or a.distance_to(b) < 0.8 or not inner.has_point(a) or not inner.has_point(b):
 			continue
+		if _tracks.any(func(track): return Geometry2D.segment_intersects_segment(a, b, Vector2(track[0].x, track[0].z), Vector2(track[-1].x, track[-1].z)) != null):
+			continue  # Bohlenwege der Bahn
+		if Terrain.on_bridge(a.lerp(b, 0.5)):
+			continue  # Gehweg auf der Brücke über die Bahn
 		var dir := (b - a).normalized()
 		a = _shore(a, -dir)
 		b = _shore(b, dir)
@@ -1316,8 +1442,9 @@ func _free_runs(line: PackedVector2Array) -> Array:
 		var steps := maxi(1, ceili(line[i].distance_to(line[i + 1])))
 		for k in range(0 if i == 0 else 1, steps + 1):
 			var p := line[i].lerp(line[i + 1], float(k) / steps)
-			if _clear(p):
-				if k in [0, steps] or run.is_empty() or not _clear(line[i].lerp(line[i + 1], float(k + 1) / steps)):
+			if _clear(p) and not _on_railway(p):
+				var next := line[i].lerp(line[i + 1], float(k + 1) / steps)
+				if k in [0, steps] or run.is_empty() or not _clear(next) or _on_railway(next):
 					run.append_array([p.x, -p.y])
 			elif not run.is_empty():
 				if run.size() > 2:
@@ -1328,7 +1455,27 @@ func _free_runs(line: PackedVector2Array) -> Array:
 	return out
 
 func _clear(p: Vector2) -> bool:
-	return City.AREA.grow(-6.0).has_point(p) and _map(p, 0) < 0.5 and not _is_house(p)
+	return City.AREA.grow(-6.0).has_point(p) and _map(p, 0) < 0.5 and not _is_house(p) and not Terrain.on_bridge(p)
+
+## Auf den Bahnsteigen oder so nah am Gleis, dass ein Zug daran stieße. Die Geländer der Treppenabgänge fallen damit weg, denn
+## die Unterführung gibt es im Spiel nicht.
+func _on_railway(p: Vector2) -> bool:
+	if _rail_spots.is_empty():
+		for track in _tracks:
+			for i in track.size() - 1:
+				var count := ceili(track[i].distance_to(track[i + 1]))
+				for k in count:
+					var q := track[i].lerp(track[i + 1], float(k) / count)
+					_rail_spots.get_or_add(Vector2i((Vector2(q.x, q.z) / 3.0).floor()), []).append(Vector2(q.x, q.z))
+	if _stations.any(func(station): return Geometry2D.is_point_in_polygon(p, station.ring)):
+		return true
+	var cell := Vector2i((p / 3.0).floor())
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for q: Vector2 in _rail_spots.get(cell + Vector2i(x, y), []):
+				if q.distance_squared_to(p) < 5.3:
+					return true
+	return false
 
 ## Netz der Fußwege, an jeder Abzweigung geteilt: [[Ost, Nord, Ost, Nord ...], ...]
 func _walks() -> Array:
@@ -1355,7 +1502,16 @@ func _walks() -> Array:
 				run = [line[i].x, -line[i].y]
 		if run.size() > 2:
 			out.append(run)
-	return out
+	return out.filter(func(path: Array) -> bool: return not _crosses_railway(path))
+
+## Führt dieser Fußweg ebenerdig über die Gleise? Dort geht im Spiel niemand, denn es fahren Züge.
+func _crosses_railway(path: Array) -> bool:
+	for i in range(0, path.size() - 2, 2):
+		var a := Vector2(path[i], -path[i + 1])
+		var b := Vector2(path[i + 2], -path[i + 3])
+		if a.distance_to(b) > 0.01 and _tracks.any(func(track): return Geometry2D.segment_intersects_segment(a, b, Vector2(track[0].x, track[0].z), Vector2(track[-1].x, track[-1].z)) != null) and not Terrain.on_bridge((a + b) / 2.0):
+			return true
+	return false
 
 ## Fahrten der Linien durch das Gebiet: je Linie und Richtung der längste zusammenhängende Weg
 func _tram_lines() -> Array:

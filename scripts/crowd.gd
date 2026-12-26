@@ -24,6 +24,9 @@ const STOPS := [
 	[Vector2(-21, 208), 12.0, 6],     # Moritzplatz
 	[Vector2(-723, 336), 10.0, 6],    # Hauptbahnhof
 ]
+## Reisende je Bahnsteig, sie stehen bis zu TRAVEL_REACH Meter von der Mitte des Bahnhofs
+const TRAVELLERS := {"1": 11, "2/3": 14, "4/5": 14, "6/7": 12, "8/9": 9, "10/12": 6}
+const TRAVEL_REACH := 48.0
 const WALKERS := 96     # höchstens so viele sind auf den Wegen rund um den Spieler unterwegs
 const QUIET := 0.4      # Anteil davon in Straßen ohne Läden
 const PARTIES := [1, 1, 2, 1, 3, 1, 2, 1, 1, 2, 1, 4]  # so viele gehören jeweils zusammen
@@ -77,6 +80,10 @@ func setup(data: Dictionary) -> void:
 				return p)
 			left -= size
 			party += 1
+	for station in Platforms.list:
+		var count: int = TRAVELLERS[station.name]
+		for i in count:
+			_join(Traveller.make(station, Platforms.along(station, Platforms.MIDDLE) + lerpf(-TRAVEL_REACH, TRAVEL_REACH, (i + 0.5) / count)))
 	var left := WALKERS
 	while left > 0:
 		var size := mini(PARTIES[party % PARTIES.size()], left)

@@ -1,0 +1,7 @@
+[out:json][timeout:60][bbox:48.3440,10.8640,48.3880,10.9120];
+(
+  way[railway~"^(rail|platform|platform_edge)$"]; way[public_transport=platform][train=yes]; way[railway=platform_edge];
+  node[railway~"^(switch|buffer_stop|signal|crossing|stop|railway_crossing|milestone|level_crossing|derail)$"]; node[power=catenary_mast]; way[power=catenary_portal]; node[power=catenary_portal];
+  way[bridge][railway]; way[man_made=bridge];
+);
+out geom qt;

@@ -1,4 +1,5 @@
-"""Alle Geräusche: Motoren, Straßenbahn, Wasser und Glocken sind gerechnet, Schritte, Stimmen und Vögel kommen aus CC0-Aufnahmen.
+"""Alle Geräusche: Motoren, Straßenbahn, Wasser und Glocken sind gerechnet, Schritte, Stimmen, Vögel, quietschende Reifen und Züge
+kommen aus freien Aufnahmen.
 blender --background --factory-startup --python werkzeuge/toene.py -- assets/ton [Name ...] [--aufnahmen=daten/ton]
 Läuft in Blender, weil dessen Modul aud OGG lesen und schreiben kann. Fehlen die Aufnahmen (Adressen in der README), bleiben deren
 fertige Dateien, wie sie sind. Danach --import.
@@ -228,17 +229,6 @@ def reifen(z, n):
     return x * schwanken(z, n, 4, .7)
 
 
-def quietschen(z, n):
-    """Zwei Reifen, die mit leicht verschiedenem Ton rutschen. Jeder Ton schwankt und geht nach der Schleife genau auf."""
-    x = np.zeros(n)
-    for hz, laut in ((760, 1.), (885, .8)):
-        lauf = np.cumsum(hz * (1 + .02 * np.log(schwanken(z, n, 6, 8.7)) + .006 * np.log(schwanken(z, n, 60, 8.7))) / RATE)
-        lauf *= round(lauf[-1]) / lauf[-1]
-        for k, a in enumerate((1, .6, .42, .24, .15, .09, .05), 1):
-            x += laut * a * np.sin(PI2 * k * lauf + z.uniform(0, PI2)) * schwanken(z, n, 25, 1.6)
-    return eins(x) + .22 * rauschen(z, n, (300, -40), (900, -6), (2200, 0), (4500, -8), (9000, -26), (20000, -50))
-
-
 def blechschlag(z, wucht, sek, stoesse_, glas):
     """Aufprall: dumpfer Schlag, dann Blech, das in vielen kleinen Stößen nachgibt, bei Wucht dazu Scherben"""
     x = 1.4 * wucht * rums(z, sek, (52, 0, .34), (85, 0, .28), (140, -2, .22), (230, -5, .18), (400, -7, .15), (700, -10, .12), (1300, -14, .1), (2600, -19, .08), (5200, -26, .06))
@@ -453,6 +443,15 @@ def schritte(art, quelle):
         wav('schritt_%s_%d' % (art, i), pegeln(raender(x[:ende + 1], .3, 25), -26))
 
 
+def quietschen():
+    """Rutschende Reifen. Die Aufnahme ist schon eine Schleife, unter 400 Hz ist darin nur Rumpeln."""
+    x = aufnahme('tires_squal_loop.wav')
+    if x is None:
+        return
+    x = x.mean(axis=1)
+    wav('quietschen', pegeln(filtern(x, kurve(freq(len(x)), (150, -60), (400, -12), (650, 0), (20000, 0))), ganz=True), True)
+
+
 def menge():
     """Aus einer Minute Stimmengewirr eine Schleife: Anfang und Ende laufen vier Sekunden lang ineinander. Bei Sekunde 38 quietscht
     etwas, so weit reicht das Stück nicht."""
@@ -495,6 +494,52 @@ def buchfink():
         ogg('buchfink_%d' % i, pegeln(raender(x[int(a * RATE):int(b * RATE)].copy(), 80, 250), -24), 80)
 
 
+def ring(x, von, sek, ueber):
+    """Schneidet eine Schleife aus einer Aufnahme: Ihr Anfang läuft mit dem ineinander, was nach ihrem Ende kommt. Langsame
+    Änderungen der Lautstärke werden vorher ausgeglichen, denn der Zug in der Aufnahme kommt näher oder entfernt sich."""
+    a, n, b, w = (int(q * RATE) for q in (von, sek, ueber, .75))
+    leise = np.cumsum(np.concatenate([[0], x * x]))
+    i = np.arange(a, a + n + b)
+    y = x[a:a + n + b] / np.sqrt((leise[i + w] - leise[i - w]) / (2 * w))
+    blende = np.sqrt(np.arange(b) / b)
+    y[:b] = y[:b] * blende + y[n:n + b] * blende[::-1]
+    return y[:n]
+
+
+def zuege():
+    """Züge am Hauptbahnhof. Rollen und Lok stammen vom selben Fernzug: Bei 16 s fährt er ein, ab 121 s fährt er an, und man hört
+    vor allem die Stromrichter. Der Güterzug rollt ab 80 s über Schienenstöße vorbei."""
+    x = aufnahme('WWS_TrainStoppingAtTheTrainStation.ogg')
+    if x is not None:
+        x = x.mean(axis=1)
+        f = freq(len(x))
+        wav('zug_rollen', pegeln(ring(filtern(x, kurve(f, (30, -40), (70, -6), (120, 0), (20000, 0))), 16.4, 6, 2), ganz=True), True)
+        wav('zug_lok', pegeln(ring(filtern(x, kurve(f, (40, -50), (80, -14), (180, -3), (400, 0), (20000, 0))), 125, 5, 2), ganz=True), True)
+    x = aufnahme('Train_passing_by_in_the_Wirikuta_Desert_(Mexico,_SLP).wav')
+    if x is not None:
+        x = x.mean(axis=1)
+        wav('zug_gueter', pegeln(ring(filtern(x, kurve(freq(len(x)), (25, -40), (60, -8), (110, 0), (20000, 0))), 97, 9, 2), ganz=True), True)
+    x = aufnahme('Nmbs_class41-departing.ogg')
+    if x is not None:
+        wav('zug_diesel', pegeln(ring(x.mean(axis=1), 3.2, 4, 1.2), ganz=True), True)
+    x = aufnahme('WWS_Metro.ogg')
+    if x is not None:  # Reisende reden dazwischen, darum bleiben vom Zischen nur die hohen Töne
+        x = x.mean(axis=1)
+        f = freq(len(x))
+        zischen, schlag = filtern(x, kurve(f, (900, -70), (2200, -6), (3000, 0), (20000, 0))), filtern(x, kurve(f, (50, -30), (110, 0), (20000, 0)))
+        teil = lambda y, a, b, vorn, hinten: raender(y[int(a * RATE):int(b * RATE)].copy(), vorn, hinten)
+        einzeln('zug_tueren_auf', teil(zischen, 27.4, 28.6, 60, 120), -24)
+        zu = np.concatenate([teil(schlag, 44.93, 45.45, 25, 200), np.zeros(int(1.3 * RATE))])
+        einsetzen(zu, .55, 1.6 * teil(zischen, 45.7, 46.9, 80, 350))
+        einzeln('zug_tueren_zu', zu, -22)
+    x = aufnahme('WWS_Signalhorntrainhorn.ogg')
+    if x is not None:
+        einzeln('zug_pfiff', raender(x.mean(axis=1)[int(.26 * RATE):int(2.1 * RATE)].copy(), 3, 500), -18)
+    t = np.arange(int(2.2 * RATE)) / RATE  # der Warnton der Türen ist auch in Wirklichkeit nur ein elektronisches Piepen
+    an = np.clip(np.minimum(t % .25, .13 - t % .25) / .006, 0, 1)
+    einzeln('zug_piepen', an * (np.sin(PI2 * 1760 * t) + .25 * np.sin(PI2 * 3520 * t) + .1 * np.sin(PI2 * 5280 * t)), -30)
+
+
 # ------------------------------------------------------------------------------------------------ Liste
 
 def schleife(name, bau, sek, kbit=0):
@@ -523,7 +568,7 @@ TOENE = {
     'motor': motoren,
     'verkehr': lambda: (verkehr('verkehr_stand', 820, 0), verkehr('verkehr_fahrt', 1900, 1.3)),
     'reifen': lambda: schleife('reifen', reifen, 3),
-    'quietschen': lambda: schleife('quietschen', quietschen, 2),
+    'quietschen': quietschen,
     'aufprall': lambda: (einzeln('aufprall_klein', blechschlag(zufall('klein'), .5, .55, 5, 0)), einzeln('aufprall_gross', blechschlag(zufall('gross'), 1., 1.5, 26, 70), -17)),
     'tuer': lambda: einzeln('tuer', tuer(zufall('tuer')), -24),
     'hupe': lambda: schleife('hupe', hupe, 1),
@@ -540,6 +585,7 @@ TOENE = {
     'menge': menge,
     'spatzen': spatzen,
     'buchfink': buchfink,
+    'zug': zuege,
 }
 
 if __name__ == '__main__' and '--' in sys.argv:
