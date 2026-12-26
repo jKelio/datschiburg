@@ -36,15 +36,18 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | | Stand |
 |---|---|
 | Gelände | echt, aus dem amtlichen Höhenmodell mit einem Messpunkt je Meter; Baugruben sind zugeschüttet, Kanalbetten nachgezogen |
-| Häuser | Grundriss, Höhe und Dachform echt, 11.902 amtliche Gebäude |
-| Dächer | Farbe, Deckung, Gauben und Kamine von 2.464 der 2.519 größeren Häuser im amtlichen Luftbild vom 23. Mai 2026 vermessen; kleine Gauben fehlen zum Teil |
-| Fassaden von 597 Häusern und der Fuggerei | Farbe, Geschosse, Fensterachsen, Giebel und Erker von Fotos abgelesen; die Fotos sind von 2002 bis 2026, ein neuer Anstrich kann fehlen |
+| Häuser | Grundriss, Höhe und Dachform echt, 11.854 amtliche Gebäude |
+| Dächer | Farbe, Deckung, Gauben und Kamine von 2.452 der 2.506 größeren Häuser im amtlichen Luftbild vom 23. Mai 2026 vermessen; kleine Gauben fehlen zum Teil |
+| Fassaden von 592 Häusern und der Fuggerei | Farbe, Geschosse, Fensterachsen, Giebel und Erker von Fotos abgelesen; die Fotos sind von 2002 bis 2026, ein neuer Anstrich kann fehlen |
 | Fassaden aller anderen Häuser | geschätzt, die Anteile stammen aus den abgelesenen; bei 820 Häusern ist die Zahl der Geschosse aus OpenStreetMap |
 | Straßen, Plätze, Gleise, Haltestellen, Bäume, Laternen, Läden, Mauern, Stege, Kanäle | aus OpenStreetMap; Breiten sind geschätzt, wo sie dort fehlen |
 | Dom | Baukörper aus dem amtlichen 3D-Modell; Türme, Portale, Pfeiler und Fenster von Hand nach freien Fotos |
 | Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
 | Rathaus, St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos; die Südseite des Rathauses ist unten ergänzt, dort fehlt ein Foto |
 | Perlachturm und St. Peter am Perlach | Grundriss und Dächer nach den amtlichen Daten, Turmhöhe und Einzelheiten nach freien Fotos; der Turm trägt noch die Haube, die seit Juli 2025 zur Sanierung abgenommen ist |
+| Zeughaus mit Michaelsgruppe, Schaezlerpalais | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos; der obere Südgiebel des Zeughauses und die meisten Hofwände des Palais sind ergänzt, dort fehlen Fotos; alle Figuren sind bekleidet |
+| Hauptbahnhof mit Bahnsteigdächern | Grundriss und Dächer nach den amtlichen Daten, Einzelheiten nach freien Fotos von 2006 bis 2023, Bahnsteigdächer nach dem Luftbild vom Mai 2026; ein Foto der fertig umgebauten Stadtseite fehlt |
+| St. Moritz mit Markthalle, Rotes Tor mit Wassertürmen | Grundriss und Dächer nach den amtlichen Daten, Höhen und Einzelheiten nach freien Fotos; die Hofseite von St. Moritz ist ergänzt, dort fehlt ein Foto; das Rote Tor steht knapp außerhalb des begehbaren Gebiets |
 | Fahrbahnmarkierungen | Zahl der Fahrstreifen, Radstreifen, Abbiegepfeile und Überwege aus OpenStreetMap; wo genau die Linien liegen, ist aus der Breite der Fahrbahn berechnet |
 | Oberleitung | hängt über den echten Gleisen; wo Masten stehen und wo Drähte an Hauswänden hängen, ist hergeleitet |
 | Bänke, Papierkörbe, Fahrradständer, Poller, Litfaßsäulen, Wartehäuschen, Briefkästen | Standorte aus OpenStreetMap; nur jede vierte Bank hat dort eine Blickrichtung, bei den übrigen ist sie aus Hauswand, Rasen und Wegen geschlossen; die Räder an den Ständern sind erfunden |
@@ -79,7 +82,7 @@ foreach ($q in "augsburg", "linien", "laeden", "strassenraum", "gebaeude") { cur
 | `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
 | `assets/wahrzeichen/`, `assets/requisiten/`, `assets/fahrzeuge/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
 | `assets/figur/`, `assets/ton/` | Menschen mit Animationen als `.glb`, Geräusche |
-| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, `ampeln.gd` für die Ampeln, `strassenraum.gd`, `oberleitung.gd` und `moebel.gd` für alles, was auf, über und neben der Straße ist, `dachdaten.py` für die Dächer, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft `rathaus.py`, `perlach.py`, `dom.py` und `ulrich.py` auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py` und `statuen.py`), die Autos (`autos.py`, `blech.py`), die Straßenmöbel (`moebel.py`), die Menschen (`figuren.py`) und die Geräusche (`toene.py`), Selbsttest |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, `ampeln.gd` für die Ampeln, `strassenraum.gd`, `oberleitung.gd` und `moebel.gd` für alles, was auf, über und neben der Straße ist, `dachdaten.py` für die Dächer, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft für jeden Bau ein eigenes Skript auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py`, `michael.py` und `statuen.py`), die Autos (`autos.py`, `blech.py`), die Straßenmöbel (`moebel.py`), die Menschen (`figuren.py`) und die Geräusche (`toene.py`), Selbsttest |
 
 Wahrzeichen, Autos und Straßenmöbel neu erzeugen, bei den ersten beiden einzelne mit Namen dahinter:
 
@@ -89,9 +92,10 @@ Wahrzeichen, Autos und Straßenmöbel neu erzeugen, bei den ersten beiden einzel
     python autos.py ../assets/fahrzeuge
     python moebel.py ../assets/requisiten
 
-Die drei Brunnen entstehen in Blender (gebaut mit 5.3), das dauert etwa anderthalb Minuten. Im Projektordner:
+Die drei Brunnen und die Michaelsgruppe am Zeughaus entstehen in Blender (gebaut mit 5.3), das dauert zusammen gut zwei Minuten. Im Projektordner:
 
     blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen
+    blender --background --factory-startup --python werkzeuge/michael.py -- assets/wahrzeichen
 
 Auch die Geräusche rechnet Blender aus, weil es OGG-Dateien schreiben kann. Für Schritte, Stimmen und Vögel gehören die Aufnahmen aus der Lizenztabelle vorher nach `daten/ton`, sonst bleiben diese Dateien, wie sie sind:
 
@@ -106,7 +110,7 @@ Selbsttest und Vergleichsbilder:
     godot --path . -- --fotos --autos --bilder=.bilder
     godot --path . -- --test --nur-figuren --bilder=.bilder
 
-Der letzte Befehl prüft nur ein Thema, zur Wahl stehen `ampeln`, `figuren`, `haeuser` und `ton`. Mit `--audio-driver Dummy` vor `--path` bleibt das Spiel dabei stumm.
+Der letzte Befehl prüft nur ein Thema, zur Wahl stehen `ampeln`, `figuren`, `haeuser`, `ton`, `bahnhof`, `moritz` (auch Rotes Tor) und `zeughaus` (auch Schaezlerpalais). Mit `--audio-driver Dummy` vor `--path` bleibt das Spiel dabei stumm.
 
 Unter Windows dafür die Konsolen-Variante von Godot nehmen (`..._console.exe`). Hinweise für die Arbeit mit Claude Code stehen in `CLAUDE.md`.
 
@@ -125,11 +129,11 @@ Welche Köpfe, Oberteile und Hosen zusammenpassen, steht danach in `assets/figur
 | Code, Shader und Werkzeuge | MIT, siehe `LICENSE` |
 | Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten) und berechnete Geräusche in `assets/ton` | MIT |
 | Kartendaten in `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
-| Häuser (`assets/stadt/haeuser`), Baukörper des Doms (`werkzeuge/daten/dom.json`, `dom.glb`), des Rathauses (`werkzeuge/rathaus.py`, `rathaus.glb`), des Perlachturms mit St. Peter (`werkzeuge/perlach.py`, `perlachturm.glb`) und der beiden Ulrichskirchen (`werkzeuge/ulrich.py`, `st_ulrich.glb`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2, Oberflächenmodell DOM20 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
+| Häuser (`assets/stadt/haeuser`), Baukörper von Dom (`werkzeuge/daten/dom.json`), Rathaus, Perlachturm mit St. Peter, beiden Ulrichskirchen, Zeughaus, Schaezlerpalais, Hauptbahnhof, St. Moritz und Rotem Tor (je ein Skript in `werkzeuge` und ein Modell in `assets/wahrzeichen`) und Gelände (`gelaende*.res`, `wasser.res`) aus 3D-Gebäudemodell LoD2, Oberflächenmodell DOM20 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
 | Dächer (`assets/stadt/daecher.json`, `werkzeuge/daten/gauben_*`) aus Luftbild DOP20 und Oberflächenmodell DOM20, Geschosse, Deckung und Putz teils aus OpenStreetMap | Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, für das Spiel verändert; © OpenStreetMap-Mitwirkende, ODbL 1.0 |
 | Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos auf Wikimedia Commons und Panoramax (CC BY-SA 4.0), welches Foto es war, steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
 | Menschen (`assets/figur`, außer `figur.glb`) | gebaut aus Daten von MakeHuman (MakeHuman-Team, MRT, culturalibre, Namuhekam, spamrakuen), CC0, siehe `assets/figur/LIZENZ-MakeHuman-CC0.txt` |
-| Skelett und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren | Universal Animation Library von Quaternius, CC0 |
+| Skelett und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren und der Michaelsgruppe | Universal Animation Library von Quaternius, CC0 |
 | Schritte (`assets/ton/schritt_*`) | Impact Sounds von Kenney, CC0 (https://kenney.nl/assets/impact-sounds), daraus footstep_concrete, grass, snow und wood |
 | Stimmen, Spatzen, Buchfink (`assets/ton`) | CC0 von eguobyte, *ngoomie und Adam Clark, auf Wikimedia Commons: 360703_eguobyte_large-crowd-medium-distance-stereo.wav, House_Sparrow_202279702.wav, Fringilla_coelebs_singing_in_Norfolk,_England.ogg |
 

@@ -43,6 +43,10 @@ static func build(city: City, street: Dictionary) -> void:
 		_draw(city, key[0], cells[key], props.get_node(key[0] as String).mesh)
 	for wall: Array in street.sitzmauern:
 		_edge(city, wall[0], wall[1], shy)
+	for part: Node3D in city.find_children("*_scheu", "MeshInstance3D", true, false):  # dieselben Wände um Sitze, die zu einem Wahrzeichen gehören
+		part.hide()
+		part.get_child(0).collision_layer = SHY
+		part.get_child(0).collision_mask = 0
 	city.add_child(body)
 	city.add_child(shy)
 	props.free()

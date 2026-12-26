@@ -47,7 +47,7 @@ func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], 
 			_line(STOP, PackedVector2Array(stop[2]))
 	print("         %d Markierungen, %d Pfeile und Fahrräder" % [_lines.size(), _signs.size()])
 	var lists := {linien = _lines, zeichen = _signs}
-	lists.merge(preload("res://werkzeuge/moebel.gd").new().build(streets, ways, areas, houses))
+	lists.merge(preload("res://werkzeuge/moebel.gd").new().build(streets, ways, areas, houses, landmarks))
 	lists.merge(preload("res://werkzeuge/oberleitung.gd").new().build(streets, ways, houses, landmarks.slice(2), lists.moebel, lights.masten))
 	var text := "{\n"
 	for key: String in lists:

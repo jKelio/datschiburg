@@ -1,7 +1,8 @@
-"""Erzeugt die Wahrzeichen: python wahrzeichen.py ../assets/wahrzeichen [rathaus perlachturm dom st_ulrich]
-Jedes steht in einem eigenen Skript, gemeinsame Bauteile in kirche.py. Die drei Brunnen baut brunnen.py in Blender."""
+"""Erzeugt die Wahrzeichen: python wahrzeichen.py ../assets/wahrzeichen [Namen aus WAHRZEICHEN]
+Jedes steht in einem eigenen Skript, gemeinsame Bauteile in kirche.py. Die drei Brunnen baut brunnen.py, die Michaelsgruppe am
+Zeughaus michael.py, beide in Blender."""
 import sys
-import dom, perlach, rathaus, ulrich
+import bahnhof, dom, moritz, perlach, rathaus, rotes_tor, schaezler, ulrich, zeughaus
 from geo import schreibe_glb
 
 WAHRZEICHEN = {
@@ -9,6 +10,11 @@ WAHRZEICHEN = {
     'perlachturm': (perlach.perlach, perlach.FUSS),
     'dom': (dom.dom, dom.FUSS),
     'st_ulrich': (ulrich.ulrich, ulrich.FUSS),
+    'hauptbahnhof': (bahnhof.hauptbahnhof, bahnhof.FUSS),
+    'st_moritz': (moritz.moritz, moritz.FUSS),
+    'zeughaus': (zeughaus.zeughaus, zeughaus.FUSS),
+    'schaezlerpalais': (schaezler.schaezlerpalais, schaezler.FUSS),
+    'rotes_tor': (rotes_tor.rotes_tor, rotes_tor.FUSS),
 }
 
 if __name__ == '__main__':

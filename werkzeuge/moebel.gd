@@ -29,7 +29,7 @@ var _out := []     # [Modell, Ost, Nord, Grad, Streckung in der Breite]
 var _edges := []   # [Höhe, [Ost, Nord, Ost, Nord, ...]]
 var _lost := {}    # Art -> Zahl der Stücke, für die kein Platz war
 
-func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], houses: Array) -> Dictionary:
+func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], houses: Array, landmarks: Array[PackedVector2Array]) -> Dictionary:
 	_streets = streets
 	_rng.seed = 7
 	for way in ways:
@@ -60,6 +60,8 @@ func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], 
 		var line := PackedVector2Array()
 		for p in [e] if e.type == "node" else e.geometry:
 			line.append(Vector2((p.lon - 10.898) * 74092.0, (48.36895 - p.lat) * 111197.5))
+		if tags.get("amenity") == "bench" and landmarks.any(func(ring): return Geometry2D.is_point_in_polygon(line[0], ring)):
+			continue  # gehört zum Modell, etwa die Steinsitze der Markthalle an St. Moritz
 		if City.AREA.grow(-8.0).has_point(line[0]):
 			found.get_or_add(tags.get("amenity", tags.get("barrier", tags.get("advertising", tags.get("man_made")))), []).append([line, tags])
 	for kind: String in kinds:
