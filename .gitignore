@@ -11,3 +11,11 @@ daten/dom20/
 daten/ton/
 daten/osm/*.json
 daten/osm/*.import
+.claude/settings.local.json
+.claude/agent-memory/
+.claude/worktrees/
+.scratch/
+CLAUDE.local.md
+project.local.yaml
+production/session-logs/
+production/session-state/

@@ -1,0 +1,63 @@
+# Einstellungen des Baukastens „Claude Code Game Studios“ für Datschiburg.
+# Was ein Schlüssel bewirkt, steht im Abschnitt „## <Schlüssel>“ von
+# .claude/docs/effects-map.md. Dort immer nur den einen Abschnitt lesen, die Datei ist riesig.
+# Anführungszeichen in Werten nie mit \ maskieren, der Leser kennt das nicht.
+
+schema_version: 1
+
+framework:
+  version: 1.3.0
+  last_upgraded: 2026-12-26
+
+project:
+  name: "Datschiburg"
+
+# Nur diese beiden setzen. `rigor` steuert sechs weitere Schalter: review_mode, workflow,
+# docs.density, qa.level, story_granularity und team.size. Stünden sie hier, bliebe es wirkungslos.
+modes:
+  rigor: minimal       # leichter Modus: Spielplan auf einer Seite, daraus Aufgaben
+  automation: guided   # Rückfragen nur bei wichtigen Entscheidungen und neuen Dateien
+
+engine:
+  name: "Godot"
+  version: "4.8"
+  language: "GDScript"
+  rendering: "Forward+"
+  physics: "Jolt"
+  code_root: "scripts"
+  test_root: "werkzeuge"
+
+specialists:
+  code: "godot-gdscript-specialist"
+  shader: "godot-shader-specialist"
+  ui: "godot-specialist"
+  additional: []
+
+naming:
+  classes: PascalCase
+  variables: snake_case
+  constants: SCREAMING_SNAKE
+  signals: past_tense
+  files: snake_case
+  scenes: snake_case
+
+platform:
+  multiplayer: false
+  online: false
+  targets: [PC]
+  primary_input: "Keyboard/Mouse"
+  gamepad_support: "Partial"   # belegt, aber ungeprüft
+  touch_support: "None"
+
+# `test` ist unser Selbsttest. Aus seinem ersten Wort lesen die Befehle auch, wie Godot heißt.
+# `smoke` ist dessen kürzester Teil. Das übliche --quit-after 5 endet, bevor die Stadt steht,
+# und meldet auch bei Skriptfehlern Erfolg.
+# Beide laufen stumm: Die Motorprüfung in pruefung_ton.gd rechnet fest mit 44,1 kHz, so läuft
+# der Dummy-Treiber. Mit Ton fällt sie auf Rechnern mit 48 kHz durch.
+commands:
+  test: "Godot_v4.8-stable_win64_console.exe --audio-driver Dummy --path . -- --test --bilder=.bilder"
+  run: "Godot_v4.8-stable_win64_console.exe --path . --windowed --resolution 1280x720"
+  smoke: "Godot_v4.8-stable_win64_console.exe --audio-driver Dummy --path . -- --test --nur-strasse --bilder=.bilder"
+
+updates:
+  check: false   # sonst fragt er täglich bei GitHub nach neuen Versionen

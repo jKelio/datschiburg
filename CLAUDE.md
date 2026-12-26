@@ -124,6 +124,18 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Auf Rechnern mit zwei Kernen** kann Godot beim Beenden hängen. Dann hilft eine `override.cfg` mit `[threading]` und `worker_pool/max_threads=8`.
 - **Lizenzen:** Das Repo ist Open Source (Code MIT, Kartendaten ODbL). Der OpenStreetMap-Hinweis im HUD muss sichtbar bleiben, mit amtlichen Häusern auch die Bayerische Vermessungsverwaltung (CC BY 4.0). `--test` prüft beides. Fremde Assets nur, wenn ihre Lizenz die Weitergabe der Dateien erlaubt (CC0, CC BY, MIT), mit Eintrag in der README. Gekaufte Asset-Pakete gehören nicht ins Repo. Keine echten Automarken, Firmenlogos, Vereinswappen und keine Anspielung auf geschützte Spieltitel im Namen.
 
+## Baukasten „Claude Code Game Studios“ (Test auf dem Branch `baukasten-test`)
+
+Version 1.3.0 liegt in `.claude/`, `project.yaml`, `design/`, `docs/` und `production/`. Er soll beim Spielplan und bei den Aufgaben helfen: `/reverse-document design scripts`, `/create-stories`, `/dev-story`, `/story-done`, `/next-step` nennt den nächsten Schritt. Wo er dieser Datei widerspricht, gilt diese Datei:
+
+- **Ordner:** Code in `scripts/`, Shader in `shaders/`, Werkzeuge und Prüfungen in `werkzeuge/`. Die Ordner `src/`, `tests/` und `tools/` aus seinen Vorlagen gibt es hier nicht, gdUnit4 auch nicht.
+- **Prüfung:** Im leichten Modus erlässt er Tests. Hier bekommt neue Spielmechanik trotzdem ihre Prüfung im Selbsttest und ist erst fertig, wie es unter „Befehle“ steht. Belegbilder macht `--fotos` mit `--bilder=production/qa/evidence/<Aufgabe>`.
+- **Werte** stehen wie bisher als Konstanten im Skript, nicht in eigenen Datendateien. Der Hinweis „may contain hardcoded gameplay values“ beim Commit meint meist nur Zeilen wie `speed = 0.0`.
+- **Sprache:** Spielplan und Aufgaben auf Deutsch. Überschriften und Feldnamen aus seinen Vorlagen bleiben englisch, denn seine Skripte suchen danach. Shader behalten ihre deutschen Namen.
+- **Umfang:** `modes.rigor` bleibt `minimal`, höhere Stufen verlangen Dutzende Dokumente.
+- **Commits:** Spiel und Baukasten nie im selben Commit, sonst lassen sie sich nicht mehr trennen. Der Branch wird nur auf ausdrücklichen Wunsch gepusht.
+- **Zwischenstand:** `production/session-state/active.md` ist sein Merkzettel. Nach einem Neustart oder einer Zusammenfassung zuerst lesen, falls vorhanden.
+
 ## Stand und offene Punkte
 
 Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, am Hauptbahnhof Züge auf zwölf Fahrwegen mit Signalen, Türen, Anzeigen und 66 Reisenden, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, 40 Ampelanlagen, Blinker, Fahrbahnmarkierungen, Oberleitung, 500 Bänke und andere Straßenmöbel, Tauben, Geräusche, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
