@@ -27,6 +27,21 @@ def utm(ost, nord):
     return E0 + MI[0, 0] * ost + MI[0, 1] * nord, N0 + MI[1, 0] * ost + MI[1, 1] * nord
 
 
+def gps(laenge, breite):
+    """Länge und Breite in Grad (WGS84) in Spielkoordinaten, über UTM32 und damit deckungsgleich mit den amtlichen Daten.
+    Die einfache Umrechnung in gebiet_bauen.gd liegt am Hauptbahnhof 1,5 m weiter westlich."""
+    a, f = 6378137., 1 / 298.257222101
+    n = f / (2 - f)
+    r = .9996 * a / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64)
+    alpha = n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16, 13 * n ** 2 / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240
+    s, l, c = np.sin(np.radians(breite)), np.radians(np.asarray(laenge) - 9), 2 * n ** .5 / (1 + n)
+    t = np.sinh(np.arctanh(s) - c * np.arctanh(c * s))
+    x, y = np.arctan2(t, np.cos(l)), np.arctanh(np.sin(l) / np.sqrt(1 + t * t))
+    e = y + sum(q * np.cos(2 * k * x) * np.sinh(2 * k * y) for k, q in enumerate(alpha, 1))
+    n = x + sum(q * np.sin(2 * k * x) * np.cosh(2 * k * y) for k, q in enumerate(alpha, 1))
+    return spiel(500000 + r * e, r * n)
+
+
 def spalte(e):
     return (np.asarray(e) - WEST) / G
 

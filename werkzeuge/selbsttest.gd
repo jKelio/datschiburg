@@ -30,6 +30,8 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 	fuggerstrasse = [Vector3(-352, 2.6, -40), Vector3(-425, 8, 90)],
 	hauptbahnhof = [Vector3(-794.7, 2, -358.7), Vector3(-852.7, 8, -374.6)],
 	bahnhof_gleise = [Vector3(-894.1, 13, -453.8), Vector3(-874.5, 6, -377)],
+	bahnsteig = [Vector3(-885.7, 2.6, -437.1), Vector3(-932, 3.4, -350.6)],
+	gleisvorfeld = [Vector3(-737.2, 4.5, -636.2), Vector3(-828.4, 3, -533.3)],
 	lechviertel = [Vector3(233, 1.8, -127), Vector3(207, 3.2, -68)],
 	fuggerei = [Vector3(500, 1.8, -33.4), Vector3(447, 3, -28.3)],
 	innenstadt = [Vector3(-560, 190, -620), Vector3(0, -40, -40)],
@@ -38,7 +40,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "ton", "bahnhof", "moritz", "zeughaus"]
+const THEMES := ["ampeln", "figuren", "haeuser", "ton", "bahnhof", "moritz", "zeughaus", "zuege"]
 
 var main: Node
 var folder := "user://test"
@@ -381,7 +383,13 @@ func _people_in_traffic() -> void:
 	main.camera_rig.yaw = -0.97  # Blick zum Merkurbrunnen
 	await ticks(10)
 	_fast(8)
-	var near: Array = main.trams.filter(func(t: Tram): return t.position_of_head().distance_to(main.player.position) < 260.0)
+	var near := []
+	for i in 200:  # warten, bis mindestens zwei Bahnen in der Nähe sind
+		near = main.trams.filter(func(t: Tram): return t.position_of_head().distance_to(main.player.position) < 260.0)
+		if near.size() > 1:
+			break
+		await ticks(12)
+	await ticks(60)  # Gruppen, die bis eben niemand sah, stehen noch dicht beisammen und stellen sich erst auf
 	var before: Array = near.map(func(t: Tram): return t.offset)
 	var close := 0
 	var tight := INF
@@ -486,10 +494,32 @@ func _blocked(at: Vector3, dir: Vector3) -> bool:
 
 func _check_street() -> void:
 	var data: Dictionary = (load("res://assets/stadt/strassenraum.json") as JSON).data
+	_check_ground()
 	_check_marks(data)
 	_check_wires(data)
 	_check_furniture(data)
 	await _people_and_benches()
+
+## Hat der Kartenbau irgendwo auf den Straßen einen Zacken hinterlassen? Die höchsten Böschungen dort fallen auf einen Meter um 4,6 m.
+func _check_ground() -> void:
+	var map: Image = (load("res://assets/stadt/boden_sdf.png") as Texture2D).get_image()
+	if map.is_compressed():
+		map.decompress()
+	map.convert(Image.FORMAT_RGBA8)
+	var bytes := map.get_data()
+	var side := map.get_width()
+	var heights := Terrain._near
+	var width := Terrain._width
+	var most := 0.0
+	var spot := Vector2.ZERO
+	for z in range(0, width - 1):
+		for x in range(0, width - 1):
+			var i := z * width + x
+			var step := maxf(absf(heights[i] - heights[i + 1]), absf(heights[i] - heights[i + width]))
+			if step > most and bytes[(z * side / (width - 1) * side + x * side / (width - 1)) * 4] > 160:
+				most = step
+				spot = City.AREA.position + Vector2(x, z)
+	check("Boden springt nirgends auf den Straßen", most < 6.0, "höchstens %.1f m bei %d / %d" % [most, spot.x, -spot.y])
 
 func _check_furniture(data: Dictionary) -> void:
 	var props: Node = (load("res://assets/requisiten/moebel.glb") as PackedScene).instantiate()
@@ -671,9 +701,10 @@ func _check_lanes() -> void:
 			if City.AREA.grow(-6.0).has_point(at):
 				var a := Terrain.on(lane.points[i].x, lane.points[i].y)
 				query.transform = Transform3D(Basis.looking_at(Terrain.on(lane.points[i + 1].x, lane.points[i + 1].y) - a), Terrain.on(at.x, at.y, 1.1))
-				if space.intersect_shape(query, 4).any(func(hit): return hit.collider is StaticBody3D and hit.collider is not AnimatableBody3D or hit.collider is Car and hit.collider is not Driver):
-					tight[Vector2i(at.x / 10.0, -at.y / 10.0) * 10] = true
-	check("Fahrspuren sind frei", tight.size() < 4, "eng bei " + str(tight.keys()) if tight else "")
+				for hit in space.intersect_shape(query, 4):
+					if hit.collider is StaticBody3D and hit.collider is not AnimatableBody3D or hit.collider is Car and hit.collider is not Driver:
+						tight[Vector2i(at.x / 10.0, -at.y / 10.0) * 10] = "Auto" if hit.collider is Car else str(hit.collider.get_parent().name if str(hit.collider.name).begins_with("@") else hit.collider.name)
+	check("Fahrspuren sind frei", tight.size() < 4, "eng bei " + str(tight) if tight else "")
 
 ## Zeitraffer an zwei Kreuzungen: Der Verkehr fließt, niemand fährt in andere hinein
 func _cars_in_town() -> void:

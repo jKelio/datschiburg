@@ -11,7 +11,7 @@ Unter Windows die Konsolen-Variante benutzen (`Godot_v4.8-stable_win64_console.e
 ```
 godot --headless --path . --import                  # nach dem Klonen und nach neuen Assets
 godot --path . -- --test --bilder=.bilder           # spielt sich selbst durch, Rückgabewert = Anzahl Fehler
-godot --path . -- --fotos --bilder=.bilder          # Bilder von 28 festen Standpunkten, mit Rechenzeit
+godot --path . -- --fotos --bilder=.bilder          # Bilder von 30 festen Standpunkten, mit Rechenzeit
 godot --path . -- --fotos --nur=rathausplatz,herkules --bilder=.bilder
 godot --path . -- --fotos --autos --bilder=.bilder  # alle Automodelle auf zwei Bögen
 godot --path . -- --fotos "--blick=500,1.8,-33,447,3,-28" --bilder=.bilder   # von Ost,Höhe,Nord nach Ost,Höhe,Nord, mehrere mit ;
@@ -19,11 +19,13 @@ godot --headless --path . --script werkzeuge/gebiet_bauen.gd   # Gelände, Karte
 godot --headless --path . --script werkzeuge/gebiet_bauen.gd -- --nur-strassen   # nur Fahrspuren, Ampeln, Markierungen, Oberleitung und Möbel, 23 s
 godot --path . -- --test --nur-strasse --bilder=.bilder   # nur die Prüfungen von Markierungen, Oberleitung und Möbeln, 10 s
 godot --path . -- --test --nur-verkehr --bilder=.bilder   # dieselben und die des Verkehrs
-godot --path . -- --test --nur-figuren --bilder=.bilder   # nur werkzeuge/pruefung_figuren.gd, ebenso ampeln (45 s), haeuser, ton, bahnhof, moritz und zeughaus
+godot --path . -- --test --nur-figuren --bilder=.bilder   # nur werkzeuge/pruefung_figuren.gd, ebenso ampeln (45 s), haeuser, ton, bahnhof, zuege, moritz und zeughaus
 godot --path . -- --fotos --figuren --bilder=.bilder      # Bögen dazu: Figuren, Leute, Gesichter, Spielfigur, Cabrio. Mit --haeuser drei Blicke von oben, mit --ampeln Leuchten, Masten und Kreuzungen (2 min)
 cd werkzeuge && python wahrzeichen.py ../assets/wahrzeichen [rathaus]   # alle Wahrzeichen außer den Figuren aus Blender, danach --import
 cd werkzeuge && python autos.py ../assets/fahrzeuge [kombi]    # die acht Autos, danach --import
+cd werkzeuge && python zuege.py ../assets/fahrzeuge    # die Eisenbahnwagen, danach --import
 cd werkzeuge && python moebel.py ../assets/requisiten    # die Straßenmöbel, danach --import
+cd werkzeuge && python gleise.py    # Bahngleise, Bahnsteige, Fahrwege und Gögginger Brücke, danach gebiet_bauen.gd, wahrzeichen.py mit hauptbahnhof und --import
 cd werkzeuge && python dachdaten.py    # Dächer neu vermessen, gut 3 min, Quellen im Kopf der Datei
 blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen [augustusbrunnen]   # die drei Brunnen, danach --import
 blender --background --factory-startup --python werkzeuge/michael.py -- assets/wahrzeichen   # die Michaelsgruppe am Zeughaus, 1 min, danach --import
@@ -54,6 +56,7 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - Verkehr: `werkzeuge/strassennetz.gd` leitet aus OpenStreetMap die Fahrspuren ab (`strassen.json`, je Zeile Tempo, Rang, Kreuzung, Anschlüsse, Punkte) und lässt weg, wo kein Auto durchpasst oder das Gelände schief liegt. `traffic.gd` setzt Autos in die Umgebung und regelt die Kreuzungen (`may_cross`), `driver.gd` ist das einzelne Auto: ein `Car`, das eingefroren auf der Spur geführt wird. Kurz bevor das Auto des Spielers es trifft, übernimmt die Physik (`crash`).
 - Ampeln: `werkzeuge/ampeln.gd` macht aus den Ampeln in OpenStreetMap Anlagen mit Zufahrten, Überwegen, Phasen und Masten (`ampeln.json`, Format oben in der Datei). `signals.gd` schaltet nach Bedarf und hält Bahnen den Weg frei, `signal_lamps.gd` zeigt die Lichter. Autos halten nach `Driver._way_to_red`, Passanten nach `Signals.barrier`. Vor Kreuzungen mit Pfeilen hat jeder Fahrstreifen eine eigene Spur (`Lane.aim`: Richtung einer reinen Abbiegespur).
 - Straßenraum: `strassenraum.gd` läuft nach `strassennetz.gd`, leitet aus den Querschnitten die Fahrbahnmarkierungen ab und ruft `moebel.gd` (Bänke, Papierkörbe, Räder, Poller und so weiter aus `daten/osm/strassenraum.json`) und `oberleitung.gd` (Fahrdraht, Spanndrähte, Masten) auf. Alles steht in `assets/stadt/strassenraum.json`, das Format oben in `strassenraum.gd`. Im Spiel stellen es `road_marks.gd`, `overhead.gd` und `furniture.gd` dar. Die Modelle der Möbel baut `moebel.py`.
+- Eisenbahn: `gleise.py` leitet aus `daten/osm/bahn.json` und dem Höhenmodell Gleise, Weichen, Bahnsteige, Fahrdraht, Signale, Fahrwege, Abstellgleise und die Gögginger Brücke ab (`gleise.json`, Format oben im Skript). `rails.gd` legt Schotter, Schwellen und Schienen, `platforms.gd` die Bahnsteige, `catenary.gd` Masten und Fahrdraht. `railway.gd` ist Stellwerk, Fahrplan (`PLAN`) und Lichtsignale: Ein Zug rückt nur bis zum nächsten Halteplatz vor und erst, wenn kein anderer Zug einen Teil des Abschnitts beansprucht. `train.gd` ist der einzelne Zug, `departures.gd` die Zugzielanzeiger, `traveller.gd` die Reisenden (ein `Passerby`, `Crowd.TRAVELLERS`). Die Wagen baut `zuege.py`, Türen und Räder bewegt `zug.gdshader`.
 - Autos: `autos.py` baut acht Modelle mit dem Baukasten `blech.py`, das Taxi ist die Limousine mit Dachschild. Maße, Fahrwerte, Farben und Häufigkeit stehen in `Car.MODELS`. `main.gd` parkt ein Auto nur dort, wo es nichts berührt (`_fits`).
 - Menschen: `figuren.py` baut mit `makehuman.py` je Mensch eine `.glb` mit mehreren Köpfen, Oberteilen und Hosen am Skelett von `figur.glb`. Was zusammenpasst, steht in `leute.json`. `Figure.setup` behält je ein Teil, `Figure.random_look` würfelt Kleidung und Farben. Alle Animationen kommen aus `figur.glb`.
 - Geräusche: `sound.gd` spielt alles, Lautstärke der Gruppen in `VOLUME`, Pegel und Reichweite in `PLACED`. `toene.py` macht alle Schleifen gleich laut, gemischt wird nur in `sound.gd`.
@@ -74,7 +77,16 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Neues Wahrzeichen:** Skript mit `FUSS`, Zeile in `WAHRZEICHEN` (`wahrzeichen.py`), Name in `City.LANDMARKS`, Umriss in `LANDMARKS` (`gebiet_bauen.gd`), Portalstufen in `City.STEPS`, Ansicht in `VIEWS`. Ein amtliches Haus entfällt, wenn seine Mitte im Umriss liegt. Bei langen Bahnsteigdächern reicht deshalb ein schmaler Streifen, dann bleiben die Kioske darunter stehen. Rathaus und Perlachturm bleiben die ersten beiden Umrisse, an allen übrigen hängen keine Fahrdrähte. Der Schlitz im Umriss des Schaezlerpalais ist Absicht, ohne ihn steht ein Mast vor dem Portal.
 - **`_fein` zählt 70 m ab der Mitte des Netzes.** Lange Bauten teilen es in Abschnitte.
 - **Ziegelreihen** malt `stein.gdshader` nur auf Flächen mit `n.y` zwischen 0,25 und 0,95 und nur auf Rottönen.
-- **Baugrube am Bahnhof:** Das Gelände fällt unter Gebäude und Hausbahnsteig bis −4 m ab. Den Boden bringt `hauptbahnhof.glb` mit. Wer in `bahnhof.py` `BODEN` oder `BAHNSTEIG_Z` ändert, ändert auch `City.STEPS`.
+- **Baugrube am Bahnhof:** Das Gelände fällt unter dem Gebäude bis −4 m ab. Den Boden bringt `hauptbahnhof.glb` mit. Wer in `bahnhof.py` `BODEN` ändert, ändert auch `City.STEPS`. Der Belag der Bahnsteige kommt aus `gleise.json`.
+- **Reihenfolge bei der Bahn:** `gleise.py`, dann `gebiet_bauen.gd`, denn das Gelände liegt knapp unter Schotter und Bahnsteigen, dann der Hauptbahnhof, denn seine Dächer dürfen nicht über die Bahnsteigkanten ragen.
+- **Zwei Umrechnungen für OpenStreetMap:** `gleise.py` geht über UTM32 (`luftbild.gps`) und passt damit zu den amtlichen Daten. `gebiet_bauen.gd` rechnet einfacher und liegt am Hauptbahnhof 1,5 m weiter westlich. Wer Gleise mit Punkten aus `stadt.json` vergleicht, muss das wissen.
+- **Gleise freihalten:** Züge brauchen 1,5 m zu jeder Seite der Gleismitte und 4,6 m Höhe. Zäune, Laternen und Fußwege hält `gebiet_bauen.gd` fern (`_on_railway`, `_crosses_railway`), der Selbsttest fährt alle Fahrwege ab.
+- **Fahrplan:** Die Zeilen von `Railway.PLAN` stehen in derselben Reihenfolge wie die `fahrwege` in `gleise.json`.
+- **Neuer Wagen:** Funktion in `zuege.py`, Maße in `Train.WAGONS`, Zug in `Train.KINDS`, höchstens 215 m lang. Der Selbsttest vergleicht Tabelle und Netz.
+- **Gögginger Brücke:** Darunter fahren Züge, `Terrain.height` meldet dort die Fahrbahn. Im Gelände liegt an dieser Stelle der Schotter. Hinter den Widerlagern hebt `gebiet_bauen.gd` das Gelände bis an die Fahrbahn an (`Terrain.bridge_ramp`), weil dort Straßen einmünden. Ein Geländer steht nur, wo es daneben hinuntergeht.
+- **Stützmauer an Gleis 12:** Die Gütergleise daneben liegen bis zu 2,8 m tiefer. Ihr Verlauf ist im Höhenmodell gemessen (`MAUER` in `gleise.py`). Der Absatz im Gelände liegt hinter der Mauer unter Schotter (`Rails._wall`), sonst schaut er im Metertakt gezackt heraus.
+- **Kartenrand:** Genaues und grobes Gelände teilen sich dort die Punkte (`_far_ground`, `_seam` in `gebiet_bauen.gd`). Wer am Rand Höhen ändert, tut es vor `_far_ground`, sonst klafft eine Lücke.
+- **Parkende Autos sind ausgelost:** Fällt in `_parking` ein einziger Bewerber weg, parken fast alle 130 Autos woanders, und die Fahrspuren verschieben sich mit. Nach jedem Kartenbau im Diff von `stadt.json` nachsehen, ob sich `parkplaetze` ohne Grund geändert hat.
 - **Rotes Tor:** Südlich von Nord −998 gibt es nur das grobe Ferngelände, bis 3 m zu hoch oder zu tief. `rotes_tor.py` bringt dort in `rampe()` eigenes Pflaster mit und steht auf `FUSS` −10.
 - **Sitze in Wahrzeichen:** Knoten mit der Endung `_scheu` sind unsichtbare Wände darum, `Furniture.build` legt sie auf Ebene 16. Bänke aus OpenStreetMap fallen in den Umrissen von `LANDMARKS` weg.
 - **Rokokogarten:** `schaezler.py` liest die Wege aus `stadt.json`. Nach `gebiet_bauen.gd` also das Palais neu bauen.
@@ -102,6 +114,8 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Neue Kleidung oder Haare:** Lizenz im Kopf jeder `.mhclo` lesen, auch in CC0-Paketen steckt AGPL3 und CC BY. Figuren sind immer erwachsen und bekleidet.
 - **Tempo der Spielfigur:** Wer die Grenzen in `player.gd` ändert, ändert auch `Sound.GAITS`. Wie weit ein Schritt trägt, sagt `Figure.step`, es folgt aus `PACE` und `STRIDE`.
 - **Neue Schleife:** in `ENDLESS` von `pruefung_ton.gd` eintragen, OGG auch in `Sound.ENDLESS`. WAV wird beim Import zu QOA und braucht den Vorlauf aus `toene.py`, sonst knackt es. 3D-Abspieler blenden 10 ms ein, darum `anlauf()`.
+- **Reifenquietschen** richtet sich danach, wie schnell die Räder quer über den Boden rutschen (`Sound.SQUEAL`), nicht nach `get_skidinfo()`. Mit der Tastatur lenkt man immer ganz ein, dieser Wert bricht deshalb in jeder normalen Kurve ein.
+- **Autos im Selbsttest nur einmal anschieben:** Wer `linear_velocity` in jedem Takt setzt, hebt die Federung auf, und der Wagen liegt auf dem Bauch.
 - **Uhr im Selbsttest:** `sound.clock` stellen, sonst schlägt der Perlachturm mitten in einer Prüfung.
 - **Materialnamen in den .glb zählen:** `Fassade`, `Dach`, `Stein`, `Lack`. Danach werden die Shader zugewiesen.
 - **`boden_sdf.png.import` nicht zurücksetzen.** Die Datei ist eine Abstandskarte, kein Bild. „Fix Alpha Border“ und die 3D-Erkennung müssen aus bleiben.
@@ -112,12 +126,13 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 
 ## Stand und offene Punkte
 
-Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, 40 Ampelanlagen, Blinker, Fahrbahnmarkierungen, Oberleitung, 514 Bänke und andere Straßenmöbel, Tauben, Geräusche, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
+Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, am Hauptbahnhof Züge auf zwölf Fahrwegen mit Signalen, Türen, Anzeigen und 66 Reisenden, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, 40 Ampelanlagen, Blinker, Fahrbahnmarkierungen, Oberleitung, 500 Bänke und andere Straßenmöbel, Tauben, Geräusche, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
 
 1. **Fassaden:** 592 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
 2. **Verkehr:** In fahrende Autos kann man nicht einsteigen. Am Königsplatz dauert Rot wegen der vielen Bahnen bis zu 100 s. An der Halderstraße (−710, −402) und einigen Böschungen ist das Gelände auf der Fahrbahn uneben, dort fährt niemand.
-3. **Straßenraum:** Am Bahnhof fehlen die Züge, die Gleise sind in `daten/osm/augsburg.json` enthalten. Weitere Möbel wie Pflanzkübel brauchen erst einen Eintrag in `daten/osm/strassenraum.txt` und einen neuen Abruf. Am Königsplatz stehen in Wirklichkeit moderne Lichtstelen statt der alten Laternen.
-4. **Figuren:** Mimik, Lidschlag und bewegte Finger fehlen.
-5. **Danach:** Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
+3. **Bahnhof:** Die Unterführung fehlt, denn das Gelände kennt je Stelle nur eine Höhe. Auf die mittleren Bahnsteige kommt man über die Rampen an den Enden. Mitfahren geht nicht, an Gleis 12 fährt nichts.
+4. **Straßenraum:** Weitere Möbel wie Pflanzkübel brauchen erst einen Eintrag in `daten/osm/strassenraum.txt` und einen neuen Abruf. Am Königsplatz stehen in Wirklichkeit moderne Lichtstelen statt der alten Laternen.
+5. **Figuren:** Mimik, Lidschlag und bewegte Finger fehlen.
+6. **Danach:** Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
-Gemessen auf einer RTX 4090 bei 1600 × 900: 1,5 bis 5,2 ms je Bild, je nach Ansicht, der Verkehr kostet davon 0,4 bis 1,4 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.
+Gemessen auf einer RTX 4090 bei 1600 × 900: 1,5 bis 5,6 ms je Bild, je nach Ansicht. Der Verkehr kostet davon 0,4 bis 1,4 ms, am Bahnhof kosten Züge und Reisende 1 bis 1,5 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.

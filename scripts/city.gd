@@ -22,7 +22,6 @@ const STEPS := [
 	[0.7, Vector3(148.0, 6.2, 771.9), Vector3(149.2, 7.1, 772.0), Vector3(150.4, 7.1, 772.0)],  # St. Ulrich, Nordportal
 	[0.7, Vector3(-98.25, 3.25, -451.7), Vector3(-98.0, 3.6, -450.7), Vector3(-97.75, 3.6, -449.7)],  # Dom, Nordportal
 	[44.2, Vector3(-847.51, 2.75, 370.39), Vector3(-848.90, 3.56, 371.21), Vector3(-853.07, 3.56, 373.69)],  # Hauptbahnhof, Stufen und Vorhalle
-	[5.5, Vector3(-898.26, 2.45, 347.38), Vector3(-897.44, 2.87, 348.75), Vector3(-852.31, 2.87, 424.88), Vector3(-851.49, 2.45, 426.26)],  # Hausbahnsteig, darunter liegt im Gelände die Baugrube
 	[2.0, Vector3(-37.26, 0.29, 234.94), Vector3(-36.21, 0.58, 234.61), Vector3(-35.93, 0.63, 234.52)],  # St. Moritz, Westportal
 	[1.8, Vector3(-16.81, -0.24, 214.09), Vector3(-16.49, 0.35, 215.09), Vector3(-16.30, 0.35, 215.66)],  # St. Moritz, Nordportal
 ]
@@ -35,6 +34,9 @@ func build() -> void:
 	materials.Stein.set_shader_parameter("bauwerk", true)  # Putz, Ziegel und Patina, nur für Unbewegtes
 	props = load("res://assets/requisiten/requisiten.glb").instantiate()
 	Terrain.build(self)
+	Rails.build(self)
+	Platforms.build(self)
+	Catenary.build(self)
 	houses = Lod2Import.run(self)
 	for id in LANDMARKS:
 		_landmark(id)

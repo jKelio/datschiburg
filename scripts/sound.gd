@@ -7,7 +7,7 @@ signal sounded(id: String, at: Vector3)  # jeder einzelne Ton, für den Selbstte
 
 ## Lautstärke der vier Gruppen in dB. Hier stimmt man das Ganze ab, alle anderen Pegel in dieser Datei sind nur Verhältnisse.
 const VOLUME := {Spieler = 0.0, Verkehr = 0.0, Umgebung = 0.0, Glocken = 0.0}
-const MOST := 32  # laufen so viele Töne, fängt kein neuer an. Nur eigene Einzeltöne, Klingel und Glocken kommen immer durch.
+const MOST := 32  # laufen so viele Töne, fängt kein neuer an. Nur eigene Einzeltöne, Klingel, Glocken, Zugtüren und Pfiffe kommen immer durch.
 ## Was von einer Stelle in der Stadt kommt: Gruppe, Pegel in dB, in diesem Abstand in Metern gilt er, ab dann ist es nicht mehr
 ## zu hören, und so viel dB verlieren die Höhen auf dem Weg dorthin
 const PLACED := {
@@ -23,6 +23,12 @@ const PLACED := {
 	bahn_motor = ["Verkehr", -5.0, 5.0, 90.0, -12.0],
 	bahn_rollen = ["Verkehr", -3.0, 5.0, 100.0, -12.0],
 	bahn_glocke = ["Verkehr", -3.0, 7.0, 160.0, -9.0],
+	zug_lok = ["Verkehr", -11.0, 6.0, 120.0, -12.0],
+	zug_rollen = ["Verkehr", -2.0, 7.0, 260.0, -12.0],
+	zug_tueren_auf = ["Verkehr", -9.0, 4.0, 55.0, -9.0],
+	zug_tueren_zu = ["Verkehr", -7.0, 4.0, 55.0, -9.0],
+	zug_piepen = ["Verkehr", -8.0, 4.0, 45.0, -6.0],
+	zug_pfiff = ["Verkehr", -4.0, 12.0, 450.0, -9.0],
 	perlach_viertel = ["Glocken", -5.5, 170.0, 1500.0, -30.0],
 	perlach_stunde = ["Glocken", -3.5, 170.0, 2000.0, -30.0],
 	dom = ["Glocken", -1.5, 130.0, 2600.0, -30.0],
@@ -39,6 +45,9 @@ const GAITS := [[2.4, "Walk"], [5.6, "Jog_Fwd"], [INF, "Sprint"]]
 const TOUCH := 0.13
 const REVS := [850.0, 1700.0, 3000.0, 5000.0]  # Drehzahlen der Aufnahmen motor_leer und motor_last
 const GEARS := [0.16, 0.3, 0.47, 0.7, 1.0]     # so weit reicht jeder Gang, gemessen am Höchsttempo des Autos
+## Rutscht ein Reifen so schnell quer über den Boden (m/s), beginnt er zu quietschen, beim zweiten Wert ist er am lautesten.
+## Vorn liegen die Werte höher: Mit der Tastatur lenkt man immer ganz, da schieben die Vorderräder in jeder normalen Kurve.
+const SQUEAL := {vorn = Vector2(2.6, 6.5), hinten = Vector2(0.9, 4.5)}
 const SOFT := 1.4     # ab dieser Tempoänderung (m/s) ist es ein Aufprall
 const HARD := 4.5     # und ab dieser ein schwerer
 
@@ -73,7 +82,9 @@ var _wheels: Array[VehicleWheel3D] = []
 var _running := 0.0
 var _load := 0.0
 var _shift := 0.0
+var _haste := 0.0   # wie viel Gas zuletzt gegeben wurde, danach richtet sich, wann geschaltet wird
 var _slide := 0.0
+var _rolling := 0.0
 var _hoot := 0.0
 var _velocity := Vector3.ZERO
 var _jolt := 0.0
@@ -82,6 +93,8 @@ var _dented := 0
 var _around: Array[AudioStreamPlayer3D] = []
 var _cars: Array[Pair] = []
 var _trams: Array[Pair] = []
+var _trains: Array[Pair] = []
+var _station: Array[AudioStreamPlayer3D] = []  # Türen und Pfiffe der Züge
 var _treads := {}  # Passant -> Teil des Schritts
 var _beds := {}    # Name -> [Abspieler, Lautstärke, Ziel]
 var _trees := {}   # Feld von 30 m -> Kronen
@@ -126,6 +139,12 @@ func _ready() -> void:
 		_cars.append(_pair("verkehr_stand", "verkehr_fahrt"))
 	for i in 2:
 		_trams.append(_pair("bahn_motor", "bahn_rollen"))
+	for i in 3:
+		_trains.append(_pair("zug_lok", "zug_rollen"))
+	for i in 5:
+		_station.append(_outside("zug_pfiff"))
+	main.railway.whistled.connect(func(t: Train): _once_at("zug_pfiff", t.route.at(t.front) + Vector3.UP * 2.0, 0.0, "", _station))
+	main.railway.doors_moved.connect(_on_doors)
 	for i in 5:
 		_around.append(_outside("schritt"))
 	_tyres = _inside("Spieler", "reifen")
@@ -206,6 +225,7 @@ func _physics_process(delta: float) -> void:
 	match _beat % 16:  # wer und was zu hören ist, reicht viermal in der Sekunde
 		0: _share(_cars, Traffic.near(_ear, 60.0))
 		3: _share(_trams, main.trams.filter(func(t: Tram): return t.is_near(_ear, 85.0)))
+		5: _share(_trains, Railway.trains.filter(func(t: Train): return _way_to(t) < 250.0))
 		6: _choose_people()
 		9: _choose_places()
 		11: _tell_time()
@@ -215,6 +235,7 @@ func _physics_process(delta: float) -> void:
 	_steps_around(delta)
 	_traffic(delta)
 	_rails(delta)
+	_railway(delta)
 	_ambience(delta)
 	_ring(delta)
 
@@ -247,9 +268,9 @@ func _once(kind: String, db: float, pitch := 1.0) -> void:
 	sounded.emit(kind, Vector3.INF)
 
 ## Einzelner Ton an einer Stelle der Stadt. Ist kein Abspieler frei, fällt er aus.
-func _once_at(kind: String, at: Vector3, db := 0.0, tuning := "") -> void:
-	for p in _around:
-		if not p.playing and voices() < MOST:
+func _once_at(kind: String, at: Vector3, db := 0.0, tuning := "", players := _around) -> void:
+	for p in players:
+		if not p.playing and (voices() < MOST or players == _station):
 			_tune(p, tuning if tuning else kind)
 			p.stream = sounds[_kinds[kind].pick_random()]
 			p.volume_db += db
@@ -338,6 +359,7 @@ func _own_car(delta: float) -> void:
 	var want := 0.0
 	var fast := 0.0
 	var slide := 0.0
+	var down := 0  # Räder am Boden
 	var tone := 1.0
 	if car:
 		var v := car.forward_speed()
@@ -351,30 +373,41 @@ func _own_car(delta: float) -> void:
 		want = _change_gear(v / car.spec.top * 3.6, gas, delta)
 		for w in _wheels:
 			if w.is_in_contact():
-				slide = maxf(slide, 1.0 - w.get_skidinfo())
-		slide *= clampf((car.linear_velocity.length() - 2.5) / 6.0, 0.0, 1.0)
+				down += 1
+				slide = maxf(slide, _squeal(car, w))
+		if slide > 0.0 and surface(car.global_position) != "stein":
+			slide = 0.0  # auf Gras und Schotter quietscht nichts
 		_feel_impact(car)
 	rpm = lerpf(rpm, want, 1.0 - exp(-10.0 * delta))
 	_load = move_toward(_load, gas if _shift < 0.35 else 0.0, 7.0 * delta)
-	_slide = lerpf(_slide, slide, 1.0 - exp(-12.0 * delta))
+	_slide = lerpf(_slide, slide, 1.0 - exp((-4.0 if slide > _slide else -9.0) * delta))
+	_rolling = move_toward(_rolling, minf(down / 2.0, 1.0), 6.0 * delta)  # in schnellen Kurven hebt oft ein Rad ab
 	_hoot = move_toward(_hoot, float(car != null and Input.is_action_pressed("hupe")), 20.0 * delta)
 	_play_motor(tone)
-	_loop(_tyres, 0.35 * pow(minf(fast, 40.0) / 20.0, 1.5) * float(car != null and car.stands()), lerpf(0.8, 1.25, fast / 40.0))
-	_loop(_skid, 0.6 * smoothstep(0.1, 0.8, _slide), lerpf(0.9, 1.1, _slide))
+	_loop(_tyres, 0.35 * pow(minf(fast, 40.0) / 20.0, 1.5) * _rolling, lerpf(0.8, 1.25, fast / 40.0))
+	_loop(_skid, 0.5 * _slide, lerpf(0.92, 1.08, _slide))
 	_loop(_horn, 0.6 * _hoot * _hoot)
 
+## Wie stark ein Rad quietscht, von 0 bis 1
+func _squeal(car: Car, wheel: VehicleWheel3D) -> float:
+	var arm := wheel.get_contact_point() - car.to_global(car.center_of_mass)
+	var slip := absf((car.linear_velocity + car.angular_velocity.cross(arm)).dot(wheel.global_basis.x))
+	var limits: Vector2 = SQUEAL.vorn if wheel.use_as_steering else SQUEAL.hinten
+	return smoothstep(limits.x, limits.y, slip)
+
 ## Schaltet hoch und runter und gibt die Drehzahl zurück, die zum Tempo passt. share ist das Tempo als Teil des Höchsttempos,
-## rückwärts geht es im ersten Gang.
+## rückwärts geht es im ersten Gang. Wer nur kurz vom Gas geht, etwa vor einer Kurve, behält seinen Gang.
 func _change_gear(share: float, gas: float, delta: float) -> float:
 	_shift -= delta
+	_haste = lerpf(_haste, gas, 1.0 - exp(-delta / (0.4 if gas > _haste else 2.5)))
 	if share < 0.0:
 		gear = 0
 		share *= -0.6
 	if _shift < 0.0:
-		if gear < GEARS.size() - 1 and share / GEARS[gear] > lerpf(0.55, 0.94, _load):
+		if gear < GEARS.size() - 1 and share / GEARS[gear] > lerpf(0.55, 0.94, _haste):
 			gear += 1
 			_shift = 0.5
-		elif gear > 0 and share / GEARS[gear - 1] < lerpf(0.4, 0.66, _load):
+		elif gear > 0 and share / GEARS[gear - 1] < lerpf(0.4, 0.66, _haste):
 			gear -= 1
 			_shift = 0.3
 	return maxf(share / GEARS[gear] * 5200.0, 850.0 + (1200.0 * gas if gear == 0 else 0.0))  # beim Anfahren schleift die Kupplung
@@ -414,11 +447,14 @@ func _feel_impact(car: Car) -> void:
 
 ## Die Nächsten bekommen ein Paar. Wer schon eines hat, behält es eher, und ein frei gewordenes blendet erst aus.
 func _share(pairs: Array[Pair], near: Array) -> void:
+	for pair in pairs:
+		if not is_instance_valid(pair.who):  # ein Zug, der die Strecke verlassen hat
+			pair.who = null
+			pair.wanted = false
 	var having := pairs.map(func(pair: Pair): return pair.who if pair.wanted else null)
 	var far := {}
 	for n: Node3D in near:
-		var at := Crowd.flat(n.position_of_head() if n is Tram else n.global_position)
-		far[n] = at.distance_to(_ear) * (0.8 if n in having else 1.0)
+		far[n] = _way_to(n) * (0.8 if n in having else 1.0)
 	near.sort_custom(func(a: Node3D, b: Node3D): return far[a] < far[b])
 	near = near.slice(0, pairs.size())
 	for pair in pairs:
@@ -429,6 +465,11 @@ func _share(pairs: Array[Pair], near: Array) -> void:
 			pair.who = near.pop_front()
 			pair.pace = pair.who.motion().length()
 			pair.wanted = true
+
+func _way_to(n: Node3D) -> float:
+	if n is Train:
+		return Crowd.flat(n.nearest(Vector3(_ear.x, 3.0, _ear.y))).distance_to(_ear)
+	return Crowd.flat(n.position_of_head() if n is Tram else n.global_position).distance_to(_ear)
 
 func _traffic(delta: float) -> void:
 	for pair in _cars:
@@ -458,6 +499,41 @@ func _rails(delta: float) -> void:
 				pair.position = Terrain.on(best.x, best.y, 0.8)
 		_loop(pair.loops[0], pair.gain * smoothstep(0.2, 2.0, pace) * lerpf(0.4, 1.0, pair.strain) * db_to_linear(PLACED.bahn_motor[1]), maxf(pace / 8.33, 0.08))
 		_loop(pair.loops[1], pair.gain * pow(pace / 8.5, 1.5) * db_to_linear(PLACED.bahn_rollen[1]), lerpf(0.9, 1.02, pace / 8.5))
+
+## Züge am Hauptbahnhof: Die Lok summt auch im Stand, das Rollen wächst mit dem Tempo. Zu hören ist das nächste Stück des Zugs.
+func _railway(delta: float) -> void:
+	for pair in _trains:
+		pair.gain = move_toward(pair.gain, float(pair.wanted), delta / 0.8)
+		if pair.gain == 0.0 and not pair.loops[0].playing and not pair.loops[1].playing:
+			continue
+		if not is_instance_valid(pair.who):  # der Zug hat die Strecke verlassen
+			pair.gain = 0.0
+			for p in pair.loops:
+				p.stop()
+			continue
+		var t: Train = pair.who
+		var freight: bool = Train.KINDS[t.kind].dwell == 0.0
+		var diesel := t.kind == "diesel"
+		for i in 2:
+			var recording: AudioStream = sounds[["zug_diesel" if diesel else "zug_lok", "zug_gueter" if freight else "zug_rollen"][i]]
+			if pair.loops[i].stream != recording:
+				pair.loops[i].stop()
+				pair.loops[i].stream = recording
+		if _beat % 3 == 0:
+			pair.position = t.nearest(Vector3(_ear.x, 3.0, _ear.y)) + Vector3.UP * 0.8
+		pair.strain = lerpf(pair.strain, t.strain, 1.0 - exp(-2.0 * delta))
+		_loop(pair.loops[0], pair.gain * lerpf(0.45, 1.0, pair.strain) * db_to_linear(PLACED.zug_lok[1] + (3.0 if diesel else 0.0)), lerpf(0.72, 1.12, pair.strain) if diesel else 1.0 + 0.004 * t.speed)
+		_loop(pair.loops[1], pair.gain * minf(pow(t.speed / 14.0, 1.3), 1.5) * db_to_linear(PLACED.zug_rollen[1]), lerpf(0.72, 1.14, minf(t.speed / 25.0, 1.0)))
+
+## Türen eines Zugs: Man hört die nächste. Vor dem Schließen piepen sie.
+func _on_doors(t: Train, sound: String) -> void:
+	var doors := t.exits()
+	var best := Vector3.INF
+	for door: Array in doors:
+		if Crowd.flat(door[0]).distance_squared_to(_ear) < Crowd.flat(best).distance_squared_to(_ear):
+			best = door[0]
+	if Crowd.flat(best).distance_to(_ear) < 55.0:
+		_once_at(sound, best + Vector3.UP, 0.0, "", _station)
 
 ## Bahnen klingeln, wenn die Spielfigur oder ihr Auto vor ihnen auf dem Gleis steht. Autos hupen erst nach fünf Sekunden, und
 ## nicht, wenn der Spieler nichts dafür kann: weil vor ihm selbst jemand steht oder sie ohnehin an der Kreuzung warten müssen.

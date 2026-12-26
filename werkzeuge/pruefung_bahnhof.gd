@@ -25,10 +25,6 @@ const NEIGHBOURS := [  # Nachbarn und Kioske, die bleiben: a, n und die amtliche
 	[-84, -8, 18.95], [-57.8, -17.7, 7.72], [-76.5, -9.1, 7.03], [-68, -10.2, 13.91], [70.8, -9.4, 12.39], [78.8, 4.4, 6.10], [-72.2, -23.2, 7.26],
 	[-12.9, -41.5, 7.01], [-12.9, -57.1, 6.80], [-12.8, -73.1, 7.00], [-12.8, -88.5, 8.30], [106.2, -113.2, 6.80],
 ]
-const TRACKS := {  # Gleisachsen aus OpenStreetMap: n bei a = -100, 0 und 100
-	1: [-32.9, -32.8, -32.6], 2: [-37.6, -37.6, -37.1], 3: [-48.8, -48.5, -48.3], 4: [-53.3, -53.3, -52.8], 5: [-64.3, -64.0, -63.9], 6: [-68.8, -68.4, -68.4],
-	7: [-79.7, -79.5, -79.3], 8: [-84.3, -83.9, -83.8], 9: [-95.1, -94.9, -94.8], 10: [-100.1, -100.3, -99.9], 12: [-110.6, -111.5, -111.5],
-}
 const VIEWS := {  # Kamera a, n, z, Ziel a, n, z
 	vorn = [0, 55, 6, 0, 0, 10], sued = [66, 40, 7, 30, 0, 9], nord = [-64, 24, 10, -50, 4, 12], vorhalle = [25, 2.6, 5.2, -5, 1.5, 6], eingang = [4, 13, 5, -1, 0, 6.5],
 	turm = [22, 40, 24, 0, -9, 19], oben = [60, 75, 60, 0, -15, 5], hausbahnsteig = [-34, -26, 4.6, 0, -25, 5], gleisseite = [48, -45, 5, -10, -20, 9], bahnsteige = [-70, -140, 40, 0, -40, 3],
@@ -51,7 +47,7 @@ func run(test: Node) -> void:
 		off[id] = Crowd.flat(hit.position).distance_to(Crowd.flat(_at(w[5], w[6], 0))) if hit and _is_ours(hit.collider) else INF
 	_report(test, "Wände des Bahnhofs auf dem amtlichen Grundriss", off, 0.12)
 	_check_doubles(test)
-	_check_tracks(test)
+	_check_roads(test)
 	_check_paths(test)
 	await _check_walk(test)
 
@@ -101,22 +97,8 @@ func _houses_below(a: float, n: float) -> Array:
 			out.append([hit.position.y])
 	return out
 
-## Auf den Gleisen muss ein Zug Platz haben, 3 m breit und bis 4 m über den Schienen. Straßen und Straßenbahnen liegen weiter weg.
-## Die Kästen überlappen sich: Steht eine Stütze genau in der Mitte eines Kastens, sieht er nur ihre Rückseiten und meldet nichts.
-func _check_tracks(test: Node) -> void:
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = BoxShape3D.new()
-	query.shape.size = Vector3(3.0, 3.6, 5.0)
-	query.collision_mask = 1
-	var blocked := {}
-	for track: int in TRACKS:
-		var n: Array = TRACKS[track]
-		for a in range(-140, 121, 2):
-			var there: float = lerpf(n[1], n[2] if a > 0 else n[0], minf(absf(a) / 100.0, 1.0))
-			query.transform = Transform3D(Basis(Vector3.UP, atan2(ALONG.x, ALONG.y)), _at(a, there, 4.75))
-			if _space.intersect_shape(query, 16).any(func(hit): return _is_ours(hit.collider)):
-				blocked.get_or_add(track, []).append(a)
-	test.check("Gleise am Bahnhof sind frei", blocked.is_empty(), "%d Gleise, versperrt: %s" % [TRACKS.size(), blocked])
+## Die Gleise prüft pruefung_zuege.gd, Straßen und Straßenbahnen liegen weiter weg
+func _check_roads(test: Node) -> void:
 	var nearest := INF
 	var lines: Array = Traffic.lanes.map(func(lane): return lane.points)
 	for line: Dictionary in test.main.city.data.linien:
@@ -158,7 +140,7 @@ func _check_walk(test: Node) -> void:
 	end = await _go(test, Vector2(-17, 2.4), Vector2(30, 2.4), 400)
 	test.check("Vorhalle ist durchgehend", end.x > 25.0 and absf(end.z - 3.56) < 0.1, "a %.1f, n %.1f, z %.2f" % [end.x, end.y, end.z])
 	end = await _go(test, Vector2(-47.5, -25.5), Vector2(-10, -25.5), 300)
-	test.check("Hausbahnsteig ist begehbar", end.x > -20.0 and absf(end.z - 2.87) < 0.1, "a %.1f, n %.1f, z %.2f" % [end.x, end.y, end.z])
+	test.check("Hausbahnsteig ist begehbar", end.x > -20.0 and absf(end.z - 3.46) < 0.1, "a %.1f, n %.1f, z %.2f" % [end.x, end.y, end.z])
 	test._show_people(hidden)
 	player.position = home
 	await test.ticks(20)

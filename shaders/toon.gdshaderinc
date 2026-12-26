@@ -16,6 +16,13 @@ vec3 wasserfarbe(vec2 p, vec3 blick, float zeit, float nah) {
 	return flut + 0.10 * smoothstep(0.70, 0.78, rauschen(w * 1.7 + zeit * vec2(0.8, 0.5))) * nah;
 }
 
+// Schotter der Bahn; p = Stelle in Metern, fw = Größe eines Bildpunkts dort
+vec3 schotter(vec2 p, float fw) {
+	float flecken = rauschen(p * 0.11) * 0.55 + rauschen(p * 0.63 + 40.0) * 0.45;
+	float fein = 1.0 - smoothstep(0.02, 0.09, fw);
+	return srgb(vec3(0.565, 0.535, 0.505)) * (0.82 + 0.20 * flecken) * mix(1.0, 0.72 + 0.56 * zufall(floor(p * 14.0)), fein);
+}
+
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float stufe = smoothstep(0.0, 0.08, ndl) * 0.78 + smoothstep(0.5, 0.58, ndl) * 0.22;

@@ -14,6 +14,7 @@ var car: Car = null
 var trams: Array[Tram] = []
 var crowd := Crowd.new()
 var traffic := Traffic.new()
+var railway := Railway.new()
 var sound := Sound.new()
 
 func _ready() -> void:
@@ -47,6 +48,11 @@ func _ready() -> void:
 	add_child(traffic)
 	traffic.setup()
 	near.append_array(Traffic.cars)
+	add_child(railway)
+	railway.setup()
+	var on_rails: Array[Node3D] = [player]
+	on_rails.append_array(cars)
+	railway.watch(on_rails)
 	var flock := Pigeons.new()
 	flock.home = Terrain.on(-18, 13)
 	add_child(flock)

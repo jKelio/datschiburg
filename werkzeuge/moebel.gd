@@ -20,6 +20,7 @@ var _streets: Streets
 var _rng := RandomNumberGenerator.new()
 var _paths := {}   # Feld -> [Anfang, Ende] der Wegstücke
 var _squares: Array[PackedVector2Array] = []  # Umrisse der Plätze
+var _platforms := []  # [Umriss, Anfang und Ende der Achse, Name] der Bahnsteige am Hauptbahnhof
 var _lanes := {}   # Feld -> Punkte der Fahrspuren
 var _taken := {}   # Feld -> [Mitte, Umriss, Umkreis] von allem, was schon steht
 var _rounds := []  # [Mitte, Halbmesser] von Brunnen und Kaffeetischen
@@ -40,6 +41,8 @@ func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], 
 		if area.tags.get("highway") == "pedestrian":
 			_squares.append(area.rings[0])
 	_squares.sort_custom(func(a, b): return _extent(a) > _extent(b))
+	for p: Dictionary in Rails.data().bahnsteige:
+		_platforms.append([PackedVector2Array(p.umriss.map(func(q): return Vector2(q[0], -q[1]))), Vector2(p.achse[0], -p.achse[1]), Vector2(p.achse[2], -p.achse[3]), p.name])
 	for lane in streets._lanes:
 		for p in lane.points:
 			_lanes.get_or_add(_bin(p), []).append(p)
@@ -236,11 +239,20 @@ func _facing(at: Vector2, tags: Dictionary) -> float:
 		return -deg_to_rad(float(named))
 	if named in COMPASS:
 		return -COMPASS.find(named) * TAU / 8.0
-	for cue: Callable in [_from_wall, _to_track, _from_lawn, _to_square, _to_path.bind(0.8, 7.0), _to_road, _to_path]:
+	for cue: Callable in [_down_platform, _from_wall, _to_track, _from_lawn, _to_square, _to_path.bind(0.8, 7.0), _to_road, _to_path]:
 		var way: Vector2 = cue.call(at)
 		if way != Vector2.ZERO:
 			return _turn(way)
 	return 0.0
+
+## Am Hauptbahnhof stehen die Bänke quer zum Bahnsteig und schauen zum näheren Ende, so haben alle Platz vor den Dachstützen.
+## Auf dem Hausbahnsteig schauen sie zum Gleis.
+func _down_platform(at: Vector2) -> Vector2:
+	for p: Array in _platforms:
+		if Geometry2D.is_point_in_polygon(at, p[0]):
+			var axis: Vector2 = p[1].direction_to(p[2])
+			return Streets._right(axis) if p[3] == "1" else axis * (-1.0 if at.distance_to(p[1]) < at.distance_to(p[2]) else 1.0)
+	return Vector2.ZERO
 
 ## Weg von einer Hauswand, die höchstens anderthalb Meter entfernt ist
 func _from_wall(at: Vector2) -> Vector2:
