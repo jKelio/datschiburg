@@ -40,7 +40,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer"]
+const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue"]
 
 var main: Node
 var folder := "user://test"

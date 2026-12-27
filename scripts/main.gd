@@ -16,6 +16,7 @@ var crowd := Crowd.new()
 var traffic := Traffic.new()
 var railway := Railway.new()
 var sound := Sound.new()
+var pause_menu := PauseMenu.new()
 
 func _ready() -> void:
 	_environment()
@@ -60,6 +61,8 @@ func _ready() -> void:
 	flock.disturbers = [player, cars[0]]
 	add_child(hud)
 	add_child(sound)
+	pause_menu.sound = sound
+	add_child(pause_menu)
 	if "--test" in OS.get_cmdline_user_args() or "--fotos" in OS.get_cmdline_user_args():
 		var test := Node.new()
 		test.set_script(load("res://werkzeuge/selbsttest.gd"))
@@ -160,8 +163,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_car()
 	elif event.is_action_pressed("aufrichten"):
 		_rescue()
-	elif event.is_action_pressed("pause"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_F12:

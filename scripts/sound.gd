@@ -212,9 +212,16 @@ func _places_near(cells: Dictionary, room: float) -> Array:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ton"):
-		var mute := not AudioServer.is_bus_mute(0)
-		AudioServer.set_bus_mute(0, mute)
-		main.hud.note("Ton aus" if mute else "Ton an")
+		toggle_mute()
+
+## Ton aus oder wieder an, für die Taste M und das Pausenmenü
+func toggle_mute() -> void:
+	AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+	main.hud.note(mute_text())
+
+## Der jetzige Stand in Worten, im HUD und auf der Schaltfläche derselbe
+func mute_text() -> String:
+	return "Ton aus" if AudioServer.is_bus_mute(0) else "Ton an"
 
 func _physics_process(delta: float) -> void:
 	var eye := get_viewport().get_camera_3d()

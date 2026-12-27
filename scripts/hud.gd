@@ -96,6 +96,7 @@ func place_at(p: Vector2) -> String:
 func note(text: String) -> void:
 	_note = text
 	_note_ends = Time.get_ticks_msec() + 1500
+	_hint.text = text  # bei angehaltenem Baum läuft update() nicht
 
 func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 	var mat: ShaderMaterial = _map.material
