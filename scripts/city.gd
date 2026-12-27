@@ -7,6 +7,7 @@ const AREA := Rect2(-1000, -600, 1600, 1600)  # quadratisch, das verlangt die Ko
 const LANDMARKS := ["rathaus", "perlachturm", "augustusbrunnen", "merkurbrunnen", "herkulesbrunnen", "dom", "st_ulrich", "hauptbahnhof", "st_moritz", "zeughaus", "michaelsgruppe", "schaezlerpalais", "rotes_tor"]
 const CAFES := [[Vector2(-51, -31), "Schirm_gruen"], [Vector2(-43, 13), "Schirm_hell"]]
 const TABLE := Vector2(0.95, -0.2)  # so weit (Ost, Süd) steht der Tisch neben seinem Schirm, die Stühle reichen einen Meter um ihn herum
+const FAR_BUNDLES := 120.0  # näher kommt kein Baum, der noch im großen Bündel steckt
 const CELL := 160.0  # Bäume und Laternen sind je Feld zusammengefasst, gezeichnet werden nur sichtbare Felder
 
 var data: Dictionary
@@ -28,21 +29,26 @@ const STEPS := [
 
 func build() -> void:
 	data = (load("res://assets/stadt/stadt.json") as JSON).data
-	for pair in [["Fassade", "fassade"], ["Dach", "dach"], ["Stein", "stein"], ["Requisite", "stein"], ["Laub", "laub"]]:
+	for pair in [["Fassade", "fassade"], ["Dach", "dach"], ["Stein", "stein"], ["Requisite", "moebel"], ["Scheibe", "scheibe"], ["Rinde", "rinde"], ["Borke", "rinde"]] + TreeMesh.LAYERS.map(func(layer): return [layer, "laub"]):
 		materials[pair[0]] = ShaderMaterial.new()
 		materials[pair[0]].shader = load("res://shaders/%s.gdshader" % pair[1])
-	materials.Stein.set_shader_parameter("bauwerk", true)  # Putz, Ziegel und Patina, nur für Unbewegtes
+	materials.Requisite.set_shader_parameter("plakate", preload("res://assets/material/plakate.webp"))
+	materials.Scheibe.resource_name = "Glas"
+	materials.Scheibe.set_shader_parameter("weit", 1e6)  # Vitrinen und Laternen bleiben auch in der Ferne durchsichtig
+	materials.Borke.set_shader_parameter("platane", true)
+	for i in TreeMesh.LAYERS.size():
+		materials[TreeMesh.LAYERS[i]].set_shader_parameter("schicht", i)
 	props = load("res://assets/requisiten/requisiten.glb").instantiate()
 	Terrain.build(self)
+	Quays.build(self)
 	Rails.build(self)
 	Platforms.build(self)
 	Catenary.build(self)
 	houses = Lod2Import.run(self)
 	for id in LANDMARKS:
 		_landmark(id)
-	for kind in 3:  # drei verschiedene Bäume, damit sie sich nicht gleichen
-		var spots: Array = range(kind, data.baeume.size(), 3).map(func(i): return data.baeume[i])
-		_scatter("Baum%d" % kind, spots, 0.28, 3.0, 0.0, TreeMesh.build(kind, materials.Requisite, materials.Laub))
+	_trees()
+	add_child(Lawn.new())
 	_scatter("Laterne", data.laternen, 0.13, 4.0)
 	Barriers.build(self)
 	var street: Dictionary = (load("res://assets/stadt/strassenraum.json") as JSON).data
@@ -111,9 +117,26 @@ func _landmark(id: String) -> void:
 		elif not part.name.ends_with("_figuren"):
 			solid(part)
 
+## Möbeln und Requisiten ihre Shader geben. Die Fläche namens Glas ist durchsichtig, alles andere zeichnet moebel.gdshader.
+func dress(mesh: Mesh) -> Mesh:
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, materials.Scheibe if mesh.surface_get_material(i).resource_name == "Glas" else materials.Requisite)
+	return mesh
+
+## OpenStreetMap kennt die Arten fast nie. Bäume, die beisammenstehen, sind hier von derselben, wie in Alleen und Parks üblich.
+func _trees() -> void:
+	var groups := {}
+	for i in data.baeume.size():
+		var luck := absi(hash(Vector2i((Vector2(data.baeume[i][0], data.baeume[i][1]) / 70.0).floor()))) % 100
+		var kind: String = TreeMesh.KINDS[0 if luck < 42 else 1 if luck < 70 else 2 if luck < 82 else 3]
+		groups.get_or_add([kind, i % TreeMesh.VARIANTS], []).append(data.baeume[i])
+	for key: Array in groups:
+		_scatter("Baum%s%d" % key, groups[key], 0.28, 3.0, 0.0, TreeMesh.build(key[0], key[1], materials.Borke if key[0] == "platane" else materials.Rinde, materials[key[0]]), 64.0, 256.0)
+
 ## Viele gleiche Gegenstände auf einmal zeichnen; spots = [[Ost, Nord, Größe], ...], die Größe darf fehlen
-## Ohne eigenes Netz kommt es aus requisiten.glb.
-func _scatter(id: String, spots: Array, radius: float, height: float, wobble := 0.0, mesh: Mesh = null) -> void:
+## Ohne eigenes Netz kommt es aus requisiten.glb. cell = Feld, dessen Gegenstände zusammen gezeichnet werden. Kleine Felder treffen die
+## Detailstufe besser, kosten aber Zeichenaufrufe. Mit far > 0 übernehmen weit weg größere Felder.
+func _scatter(id: String, spots: Array, radius: float, height: float, wobble := 0.0, mesh: Mesh = null, cell := CELL, far := 0.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
 	var cells := {}
@@ -122,7 +145,7 @@ func _scatter(id: String, spots: Array, radius: float, height: float, wobble := 
 		var s: float = spot[2] if spot.size() > 2 else 1.0
 		var pos := Terrain.on(spot[0] + rng.randf_range(-wobble, wobble), -spot[1] + rng.randf_range(-wobble, wobble))
 		var turn := rng.randf_range(-0.2, 0.2) if wobble > 0.0 else rng.randf() * TAU
-		cells.get_or_add(Vector2i((Vector2(pos.x, pos.z) / CELL).floor()), []).append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * s), pos))
+		cells.get_or_add(Vector2i((Vector2(pos.x, pos.z) / cell).floor()), []).append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * s), pos))
 		var shape := CollisionShape3D.new()
 		shape.shape = CylinderShape3D.new()
 		shape.shape.radius = radius * s
@@ -130,15 +153,29 @@ func _scatter(id: String, spots: Array, radius: float, height: float, wobble := 
 		shape.position = pos + Vector3.UP * height / 2
 		body.add_child(shape)
 	add_child(body)
-	for list: Array in cells.values():
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = mesh if mesh else props.get_node(id).mesh
-		multi.instance_count = list.size()
-		for i in list.size():
-			multi.set_instance_transform(i, list[i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		if mesh == null:
-			node.material_override = materials.Requisite
-		add_child(node)
+	if mesh == null:
+		mesh = dress(props.get_node(id).mesh)
+	var wide := {}  # großes Feld -> alles darin, später das Bündel
+	if far > 0.0:
+		for key: Vector2i in cells:
+			wide.get_or_add(Vector2i((Vector2(key) * cell / far).floor()), []).append_array(cells[key])
+	for key: Vector2i in wide:
+		wide[key] = _bundle(mesh, wide[key])
+		wide[key].visibility_range_begin = far * 0.7 + FAR_BUNDLES  # gemessen wird bis zur Mitte des Felds
+		wide[key].visibility_range_begin_margin = 8.0
+	for key: Vector2i in cells:
+		var node := _bundle(mesh, cells[key])
+		if far > 0.0:
+			node.visibility_parent = node.get_path_to(wide[Vector2i((Vector2(key) * cell / far).floor())])
+
+func _bundle(mesh: Mesh, places: Array) -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = places.size()
+	for i in places.size():
+		multi.set_instance_transform(i, places[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	add_child(node)
+	return node

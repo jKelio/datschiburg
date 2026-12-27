@@ -62,6 +62,9 @@ func _ready() -> void:
 	set_physics_process(false)
 	_pace = rng.randf_range(0.88, 1.08)
 
+func _lit() -> bool:
+	return true
+
 func lane_id() -> int:
 	return route[place_in_route]
 
@@ -87,10 +90,6 @@ func enter(id: int, at: float) -> void:
 	along = at
 	Traffic.lanes[id].drivers.append(self)
 	speed = Traffic.lanes[id].limits[int(at / Traffic.lanes[id].step)] * 0.8
-	for light: Array in Traffic.lanes[id].lights:
-		if light[0] > at:  # nicht mit Schwung in eine rote Ampel
-			speed = minf(speed, _slowing(light[0] - at - size.z / 2.0 - 1.0))
-	_want = speed
 	_drift = Vector2.ZERO
 	_twist = 0.0
 	stood = 0.0
@@ -102,6 +101,8 @@ func enter(id: int, at: float) -> void:
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
 	_place()
+	_look_ahead()
+	speed = minf(speed, _want)  # nicht mit Schwung in eine rote Ampel oder in Leute, die dicht davor gehen
 
 func leave() -> void:
 	_forget_knot()

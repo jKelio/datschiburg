@@ -44,7 +44,6 @@ func setup() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	material_override = ShaderMaterial.new()
 	material_override.shader = preload("res://shaders/ampel.gdshader")
-	material_override.render_priority = 101  # nach den Tuschelinien
 
 ## Die Lichter einer Anlage so stellen, wie ihre Gruppen gerade geschaltet sind
 func show_plant(plant: Signals.Plant) -> void:

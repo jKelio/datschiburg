@@ -1,6 +1,6 @@
 class_name CameraRig
 extends SpringArm3D
-## Verfolgerkamera fuer Figur und Auto: Maus oder rechter Stick dreht, im Auto schwenkt sie von selbst nach hinten.
+## Verfolgerkamera für Figur und Auto: Maus oder rechter Stick dreht, im Auto schwenkt sie von selbst nach hinten.
 
 var target: Node3D
 var in_car := false
@@ -18,17 +18,6 @@ func _ready() -> void:
 	camera.near = 0.08
 	camera.fov = 62.0
 	add_child(camera)
-	var quad := MeshInstance3D.new()  # Tuschelinien ueber das ganze Bild
-	quad.mesh = QuadMesh.new()
-	quad.mesh.size = Vector2(2, 2)
-	quad.extra_cull_margin = 16384.0
-	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ink := ShaderMaterial.new()
-	ink.shader = preload("res://shaders/kontur.gdshader")
-	ink.render_priority = 100
-	quad.material_override = ink
-	camera.add_child(quad)
-	quad.position.z = -1.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

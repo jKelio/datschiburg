@@ -518,7 +518,7 @@ def portal(w):
         kasten(m, R, *sorted((q * 1.58, q * 3.21)), .1, 1.24, .90, 1.06, MARMOR)
         tafel(m, R, *sorted((q * 1.90, q * 2.90)), .16, .78, 1.20, ROTMARMOR)
         x, y, _ = R.p(q * 2.44, .85, 0)
-        drehkoerper(m, x, y, [(.50, 1.05), (.50, 1.15), (.41, 1.28), (.39, 1.44), (.38, 3.2), (.32, 5.86), (.38, 5.92), (.34, 6.0), (.46, 6.16), (.48, 6.30)], 12, MARMOR)
+        drehkoerper(m, x, y, [(.50, 1.05), (.50, 1.15), (.41, 1.28), (.39, 1.44), (.38, 3.2), (.32, 5.86), (.38, 5.92), (.34, 6.0), (.46, 6.16), (.48, 6.30)], 28, MARMOR)
     ring_aussen, ring_innen = bogenrund(3.92, 3.9, 6.0, 16), bogenrund(3.46, 3.9, 5.77, 16)
     laibung(m, R, ring_aussen, .32, ring_innen, .32, MARMOR)
     laibung(m, R, ring_aussen[::-1], .32, ring_aussen[::-1], .2, MARMOR)
@@ -533,8 +533,8 @@ def portal(w):
         kasten(m, R, x - .13, x + .13, 1.0, 1.09, 6.57, 7.12, MARMOR)
     kasten(m, R, -1.0, 1.0, 1.0, 1.19, 6.47, 7.12, MARMOR)
     tafel(m, R, -.92, .92, 6.53, 7.06, 1.215, '#8E887B')
-    for text, z, h in (('PVBLICO CONSILIO', 6.83, .17), ('PVBLICÆ SALVTI', 6.59, .17), ('MDCXX', 6.36, .13)):
-        schrift(mf, R, text, 0, z, h, 1.235 if z > 6.5 else 1.18, '#F2B640')
+    for text, z, h in (('PVBLICO CONSILIO', 6.84, .15), ('PVBLICÆ SALVTI', 6.60, .15), ('MDCXX', 6.36, .11)):
+        inschrift(mf, R, text, 0, z, h, 1.235 if z > 6.5 else 1.18, GOLD, breit=1.72)
     simsstueck(m, R, -3.4, 3.4, [(0, 7.10), (1.05, 7.12), (1.30, 7.22), (1.42, 7.34), (0, 7.36)], MARMOR)
     kasten(m, R, -3.9, 3.9, 0, 1.70, 7.32, 7.59, HAUSTEIN)
     # Brüstung des Balkons
@@ -584,23 +584,6 @@ def portal(w):
 def baluster(m, R, x, n, z0, z1, farbe, r=.12, k=4):
     h = z1 - z0
     drehkoerper(m, *R.p(x, n, 0)[:2], [(r * .75, z0), (r, z0 + .30 * h), (r * .55, z1)], k, farbe, math.atan2(R.u[1], R.u[0]) + (math.pi / 4 if k == 4 else -math.pi / 2))
-
-
-# Buchstaben als Striche in einem Feld von 4 × 6 Einheiten
-STRICHE = {'P': '0006 0646 4643 4303', 'V': '0620 2046', 'B': '0006 0636 3643 4303 4340 4000', 'L': '0600 0040', 'I': '2026', 'C': '4606 0600 0040', 'O': '0006 0646 4640 4000',
-           'N': '0006 0640 4046', 'M': '0006 0622 2246 4640', 'D': '0006 0626 2644 4442 4220 2000', 'X': '0046 0640', 'S': '4606 0603 0343 4340 4000', 'A': '0026 2640 1333', 'Æ': '0026 2620 2040 2646 0323 2343', 'T': '2026 0646'}
-
-
-def schrift(m, R, text, x, z, h, n, farbe):
-    """Vergoldete Inschrift, um x zentriert"""
-    e = h / 6
-    b0 = .72 * e  # schmale Buchstaben
-    x -= (len(text) * 5.7 - 1.7) * b0 / 2
-    for b in text:
-        for s in STRICHE.get(b, '').split():
-            i, j, k, l = map(int, s)
-            band(m, R, [(x + i * b0, z + j * e), (x + k * b0, z + l * e)], .017, n, farbe)
-        x += 5.7 * b0
 
 
 # ---------------------------------------------------------------- über dem Hauptgesims

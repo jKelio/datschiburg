@@ -4,14 +4,20 @@ extends Node3D
 ## und lässt anderen Bahnen den Vortritt. An Ampeln hat sie Vorrang, siehe signals.gd.
 
 const MODEL := preload("res://assets/fahrzeuge/tram.glb")
-const PARTS := [["Kopf", 0.0], ["Balg", 5.1], ["Mitte", 9.05], ["Balg", 12.95], ["Mitte", 16.9], ["Balg", 20.8], ["Kopf", 25.9]]
-const SIZES := {Kopf = Vector3(2.3, 3.1, 8.6), Mitte = Vector3(2.3, 3.1, 7.0), Balg = Vector3(2.0, 3.1, 1.5)}
+const PLACES := "res://assets/fahrzeuge/tram.json"  # Sitze und Zielanzeige, beides aus strassenbahn.py
+const PARTS := [["Kopf", 0.0], ["Balg", 5.1], ["Mitte", 9.05], ["Balg", 12.95], ["Mitte", 16.9], ["Balg", 20.8], ["Heck", 25.9]]
+const SIZES := {Kopf = Vector3(2.3, 3.1, 8.6), Heck = Vector3(2.3, 3.1, 8.6), Mitte = Vector3(2.3, 3.1, 7.0), Balg = Vector3(2.0, 3.1, 1.5)}
+const ENDS := {Kopf = 4.66, Heck = 4.66, Mitte = 3.46}  # hier setzen die Faltenbälge an
+const RIDERS := {Sitting_Idle = 8, Idle = 6}  # so viele verschiedene Fahrgäste
+const TAKEN := 0.42   # Anteil der besetzten Plätze
 const LENGTH := 26.0
 const NOSE := 4.3     # vom Bezugspunkt bis zur Stoßstange
 const CRUISE := 8.5
 const PULL := 1.1     # Beschleunigung in m/s²
 const STOP := 7.0     # Aufenthalt an einer Haltestelle in Sekunden
 const DEPTH := -90.0  # hier warten Wagen, die gerade nicht im Spielgebiet sind
+const FLOOR := 0.36   # Boden im Wagen
+const LED := preload("res://assets/schrift/led.tres")
 
 var curve := Curve3D.new()
 var obstacles: Array[Node3D] = []
@@ -32,6 +38,11 @@ var _circles := PackedVector2Array()
 var _drawn := -1
 var _owed := 0.0  # Zeit, die eine ferne Bahn noch nachzuholen hat
 
+static var _meshes := {}   # Name -> Netz
+static var _places := {}   # Teil -> sitze, plaetze, anzeige und so weiter
+static var _paints := {}
+static var _riders := {}   # Haltung -> unbewegte Abbilder, alle Bahnen teilen sie sich
+
 func setup(line: Dictionary, start: float) -> void:
 	for p in line.punkte:
 		curve.add_point(Vector3(p[0], 0, -p[1]))
@@ -41,39 +52,129 @@ func setup(line: Dictionary, start: float) -> void:
 	_tick = randi() % 5
 	_look = randf() * 0.17
 	_patience = randf_range(12.0, 24.0)
-	var source := MODEL.instantiate()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([line.linie, line.ziel, start])
+	var fleet_number := str(501 + dice.randi() % 90)
 	for part in PARTS:
 		var body := AnimatableBody3D.new()
 		body.sync_to_physics = false
-		var mesh: MeshInstance3D = source.get_node(part[0]).duplicate()
-		mesh.material_override = ShaderMaterial.new()
-		mesh.material_override.shader = preload("res://shaders/stein.gdshader")
-		body.add_child(mesh)
+		body.add_child(wagon(part[0], dice, self))
 		var shape := CollisionShape3D.new()
 		shape.shape = BoxShape3D.new()
 		shape.shape.size = SIZES[part[0]]
 		shape.position.y = 1.85
 		body.add_child(shape)
 		if _nodes.size() == 2:  # der Stromabnehmer sitzt auf dem dritten Wagenteil
-			var arm: MeshInstance3D = source.get_node("Buegel").duplicate()
-			arm.material_override = mesh.material_override
+			var arm := MeshInstance3D.new()
+			arm.mesh = _meshes.Buegel
+			arm.material_override = _paint(false)
 			arm.visibility_range_end = 220.0
 			body.add_child(arm)
-		if part[0] == "Kopf":
-			var sign := Label3D.new()
-			var goal: String = line.ziel
-			sign.text = "%s %s" % [line.linie, goal if goal.length() < 21 else goal.get_slice(" ", goal.get_slice_count(" ") - 1)]
-			sign.font_size = 48
-			sign.pixel_size = 0.0034
-			sign.modulate = Color("ffb23e")
-			sign.outline_size = 0
-			sign.position = Vector3(0, 2.69, -(9.4 / 2 - 1.7 + 1.075))
-			sign.rotation.y = PI
-			body.add_child(sign)
+		if part[0] in ["Kopf", "Heck"]:
+			_signs(body, part[0], line, fleet_number)
 		add_child(body)
 		_nodes.append(body)
-	source.free()
 	_place()
+
+## Ein Wagenteil mit Scheiben, Innenraum und Fahrgästen, ohne Schilder. Unter host stehen die Leute kurz Modell.
+static func wagon(kind: String, dice: RandomNumberGenerator, host: Node) -> Node3D:
+	if _meshes.is_empty():
+		var source := MODEL.instantiate()
+		for mesh: MeshInstance3D in source.get_children():
+			_meshes[String(mesh.name)] = mesh.mesh
+		source.free()
+		_places = JSON.parse_string(FileAccess.get_file_as_string(PLACES))
+		var looks := RandomNumberGenerator.new()
+		looks.seed = 23
+		for pose: String in RIDERS:
+			_riders[pose] = range(RIDERS[pose]).map(func(i): return Figure.still(host, Figure.random_look(looks), pose, i * 0.4))
+		_riders.Driving = [Figure.still(host, Figure.random_look(looks), "Driving"), Figure.still(host, Figure.random_look(looks), "Driving")]
+	var out := MeshInstance3D.new()
+	out.mesh = _meshes[kind]
+	if kind == "Balg":
+		out.material_override = _paint(false, "faltenbalg")
+		out.extra_cull_margin = 1.0
+		return out
+	for i in out.mesh.get_surface_count():
+		out.set_surface_override_material(i, Car.glass() if out.mesh.surface_get_material(i).resource_name == "Glas" else _paint(false))
+	if kind != "Mitte":
+		out.set_instance_shader_parameter("leuchten", Vector4(0, 0, 2.0 if kind == "Kopf" else 0.3, 0))  # vorn Scheinwerfer, hinten Schlusslichter
+	var cabin := MeshInstance3D.new()
+	cabin.mesh = _meshes[kind + "Innen"]
+	cabin.material_override = _paint(true)
+	cabin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cabin.visibility_range_end = Car.FAR
+	out.add_child(cabin)
+	for p: Array in _places[kind].sitze:
+		if dice.randf() < TAKEN:
+			_seat(out, _riders.Sitting_Idle[dice.randi() % RIDERS.Sitting_Idle], Vector3(p[0], FLOOR, -p[1] - 0.09 * p[2]), 0.0 if p[2] > 0.0 else PI)
+	for p: Array in _places[kind].plaetze:
+		if dice.randf() < TAKEN:
+			_seat(out, _riders.Idle[dice.randi() % RIDERS.Idle], Vector3(p[0], FLOOR, -p[1]), -deg_to_rad(p[2]))
+	if _places[kind].has("fahrer"):
+		var p: Array = _places[kind].fahrer
+		_seat(out, _riders.Driving[dice.randi() % 2], Vector3(p[0], p[2], -p[1]), 0.0)
+	return out
+
+static func _seat(wagon_: Node3D, who: Mesh, at: Vector3, turn: float) -> void:
+	var rider := MeshInstance3D.new()
+	rider.mesh = who
+	rider.position = at
+	rider.rotation.y = turn
+	rider.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rider.visibility_range_end = Car.FAR * 0.7
+	wagon_.add_child(rider)
+
+static func _paint(inside: bool, shader := "fahrzeug") -> ShaderMaterial:
+	var id := shader + str(inside)
+	if not _paints.has(id):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/%s.gdshader" % shader)
+		if shader == "fahrzeug":
+			m.set_shader_parameter("lack", Color.WHITE)
+			m.set_shader_parameter("innenseite", Vector3(0.42, 0.43, 0.42))
+			m.set_shader_parameter("raumlicht", 0.3)
+			m.set_shader_parameter("innenraum", inside)
+		_paints[id] = m
+	return _paints[id]
+
+## Zielanzeige aus Leuchtpunkten: vorn Linie und Ziel, neben der Tür dasselbe kleiner, hinten nur die Linie, dazu die Wagennummer
+func _signs(body: Node3D, kind: String, line: Dictionary, number: String) -> void:
+	var a: Array = _places[kind].anzeige
+	var tilt := deg_to_rad(a[3])
+	var front := Transform3D(Basis.looking_at(Vector3(0, -sin(tilt), cos(tilt))), Vector3(a[0], a[2], -a[1]))
+	var goal: String = line.ziel.to_upper()
+	if kind == "Heck":
+		body.add_child(label(str(line.linie), LED, 0.30, front, 140.0))
+	else:
+		body.add_child(label(str(line.linie), LED, 0.30, front * Transform3D(Basis(), Vector3(-0.55, 0, 0)), 140.0))
+		var words := goal.split(" ")
+		var half := 0
+		if goal.length() > 11 and words.size() > 1:  # auf zwei Zeilen, möglichst gleich lang
+			half = range(1, words.size()).reduce(func(best, i): return i if absi(" ".join(words.slice(0, i)).length() * 2 - goal.length()) < absi(" ".join(words.slice(0, best)).length() * 2 - goal.length()) else best, 1)
+		var rows := [" ".join(words.slice(0, half)), " ".join(words.slice(half))] if half else [goal]
+		var longest: int = rows.map(func(r: String): return r.length()).max()
+		body.add_child(label("\n".join(rows), LED, minf(0.13 if half else 0.20, 0.98 / 0.6 / longest), front * Transform3D(Basis(), Vector3(0.14, 0, 0)), 90.0))
+		var side := Transform3D(Basis(Vector3.UP, PI / 2.0) * Basis(Vector3.RIGHT, -0.017), Vector3(1.150, 2.21, -0.81))
+		body.add_child(label("%s %s" % [line.linie, goal], LED, minf(0.15, 0.94 / 0.6 / (goal.length() + 2)), side, 40.0))
+	var b: Array = _places[kind].nummer
+	var lean := deg_to_rad(b[3])
+	var plate := label(number, preload("res://assets/schrift/BebasNeue-Regular.ttf"), 0.17, Transform3D(Basis.looking_at(Vector3(0, -sin(lean), cos(lean))), Vector3(b[0], b[2], -b[1])), 45.0)
+	plate.modulate = Color("20262a")
+	body.add_child(plate)
+
+static func label(text: String, font: Font, size: float, at: Transform3D, far: float) -> Label3D:
+	var out := Label3D.new()
+	out.text = text
+	out.font = font
+	out.font_size = 64
+	out.pixel_size = size / 64.0
+	out.line_spacing = -10.0
+	out.modulate = Color("ffae34")
+	out.outline_size = 0
+	out.transform = at
+	out.visibility_range_end = far
+	return out
 
 ## Vor dem Losfahren eine freie Stelle suchen
 func find_room() -> void:
@@ -243,5 +344,16 @@ func _place() -> void:
 		var b := _rail(s + 2.2)
 		var dir := (b - a).normalized()
 		if i == _nodes.size() - 1:
-			dir = -dir  # hinterer Führerstand
+			dir = -dir  # das Heck schaut nach hinten
 		_nodes[i].global_transform = Transform3D(Basis.looking_at(dir), (a + b) * 0.5)
+	if Crowd.flat(_nodes[3].global_position).distance_squared_to(Crowd.flat(Passerby.viewer)) < 32400.0:
+		for i in range(1, _nodes.size(), 2):  # die Faltenbälge folgen den Enden ihrer Nachbarn
+			var folds: MeshInstance3D = _nodes[i].get_child(0)
+			for side in [-1, 1]:
+				var mate := _nodes[i + side]
+				if mate.visible:
+					var turned: bool = i + side == _nodes.size() - 1
+					var end := mate.global_transform * Vector3(0, 0, ENDS[PARTS[i + side][0]] * (-side if not turned else 1))
+					var o: Vector3 = _nodes[i].to_local(end)
+					var d: Vector3 = _nodes[i].global_basis.inverse() * mate.global_basis.z * (1.0 if turned else -1.0)
+					folds.set_instance_shader_parameter("vorn" if side < 0 else "hinten", Vector4(o.x, o.y, o.z, atan2(-d.x, -d.z)))

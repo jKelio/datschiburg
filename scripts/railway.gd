@@ -326,7 +326,6 @@ func _build_signals() -> void:
 	_lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lights.material_override = ShaderMaterial.new()
 	_lights.material_override.shader = preload("res://shaders/ampel.gdshader")
-	_lights.material_override.render_priority = 101  # nach den Tuschelinien
 	add_child(_lights)
 	_green.resize(list.size())
 

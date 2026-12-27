@@ -8,6 +8,7 @@ daten/lod2/*.import
 daten/dgm1/
 daten/dop20/
 daten/dom20/
+daten/material/
 daten/ton/
 daten/osm/*.json
 daten/osm/*.import

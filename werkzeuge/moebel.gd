@@ -31,6 +31,7 @@ var _edges := []   # [Höhe, [Ost, Nord, Ost, Nord, ...]]
 var _lost := {}    # Art -> Zahl der Stücke, für die kein Platz war
 
 func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], houses: Array, landmarks: Array[PackedVector2Array]) -> Dictionary:
+	Terrain.load_data()  # auch für die Ufer in _fits
 	_streets = streets
 	_rng.seed = 7
 	for way in ways:
@@ -51,6 +52,11 @@ func build(streets: Streets, ways: Array[Dictionary], areas: Array[Dictionary], 
 		for spot: Array in City.umbrellas(cafe):
 			_rounds.append([Vector2(spot[0], -spot[1]), 0.7])
 			_rounds.append([Vector2(spot[0], -spot[1]) + City.TABLE, 1.5])
+	for deck: Array in streets._decks:  # samt den Rampen an den Enden, in Stücken, denn _fits sucht nur in den Nachbarfeldern
+		var a := Vector2(deck[0], -deck[1])
+		var way := a.direction_to(Vector2(deck[2], -deck[3]))
+		for k in ceili((a.distance_to(Vector2(deck[2], -deck[3])) + 7.0) / 4.0):
+			_take(a + way * (k * 4.0 - 1.5), _turn(way), Vector2(deck[4] + 0.15, 2.0))
 	for house in houses:
 		if house.is_canopy():
 			_roofs.append_array(house.plans)
@@ -358,7 +364,7 @@ func _fits(at: Vector2, turn: float, half: Vector2) -> bool:
 	for i in range(-steps, steps + 1):
 		for k in [-1.0, 0.0, 1.0]:
 			var p: Vector2 = at + side * half.x * i / steps + ahead * half.y * k
-			if _streets._is_house.call(p) or _streets._road_at(p) > -0.1 or _streets._rail_at(p) < 1.6 or not City.AREA.grow(-6.0).has_point(p):
+			if _streets._is_house.call(p) or _streets._road_at(p) > -0.1 or _streets._rail_at(p) < 1.6 or Quays.depth(p) > -0.3 or not City.AREA.grow(-6.0).has_point(p):
 				return false
 			low = minf(low, Terrain.height(p.x, p.y))
 			high = maxf(high, Terrain.height(p.x, p.y))

@@ -7,30 +7,23 @@ var home := Vector3.ZERO
 var _birds: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
-func setup(props: Node, count: int, material: Material) -> void:
+func setup(city: City, count: int) -> void:
 	_rng.seed = 7
 	for i in count:
 		var bird := Node3D.new()
-		var body := MeshInstance3D.new()
-		body.mesh = props.get_node("Taube").mesh
-		body.material_override = material
-		bird.add_child(body)
-		var wings: Array[Node3D] = []
-		for side in [1, -1]:
-			var pivot := Node3D.new()
-			pivot.position = Vector3(0.05 * side, 0.19, 0)
-			pivot.rotation.y = 0.0 if side > 0 else PI
-			var wing := MeshInstance3D.new()
-			wing.mesh = props.get_node("Fluegel").mesh
-			wing.material_override = material
-			pivot.add_child(wing)
-			bird.add_child(pivot)
-			wings.append(pivot)
+		var parts: Array[MeshInstance3D] = []  # stehend, fliegend, Flügel rechts und links
+		for id: String in ["Taube", "Taube_flug", "Fluegel", "Fluegel"]:
+			parts.append(MeshInstance3D.new())
+			parts[-1].mesh = city.dress(city.props.get_node(id).mesh)
+			bird.add_child(parts[-1])
+		parts[2].position = Vector3(0.034, 0.122, -0.012)
+		parts[3].position = Vector3(-0.034, 0.122, -0.012)
+		parts[3].scale.x = -1.0
 		add_child(bird)
 		bird.scale = Vector3.ONE * _rng.randf_range(1.0, 1.25)
 		bird.position = _spot()
 		bird.rotation.y = _rng.randf() * TAU
-		_birds.append({node = bird, wings = wings, fly = 0.0, from = Vector3.ZERO, to = Vector3.ZERO, time = _rng.randf() * 9.0, dur = 1.0, look = 0.0})
+		_birds.append({node = bird, parts = parts, fly = 0.0, from = Vector3.ZERO, to = Vector3.ZERO, time = _rng.randf() * 9.0, dur = 1.0, look = 0.0})
 
 func _spot() -> Vector3:
 	return Terrain.on(home.x + _rng.randf_range(-7, 7), home.z + _rng.randf_range(-6, 6))
@@ -66,7 +59,9 @@ func _process(delta: float) -> void:
 					b.height = 0.35
 					b.fly = b.dur
 					break
-		var flap := sin(b.time * 34.0) * 0.95 if b.fly > 0.0 else 1.35
+		var flap := sin(b.time * 34.0) * 0.95
+		b.parts[0].visible = b.fly <= 0.0
+		b.parts[1].visible = b.fly > 0.0
 		for i in 2:
-			b.wings[i].rotation.z = flap
-			b.wings[i].visible = b.fly > 0.0
+			b.parts[2 + i].rotation.z = flap * (1.0 - 2.0 * i)
+			b.parts[2 + i].visible = b.fly > 0.0

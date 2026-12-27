@@ -4,8 +4,8 @@
 // CUSTOM0: halbe Breite, Strich, Lücke, Art (0 = Linie, sonst Summe wie in strassenraum.json)
 // CUSTOM1: Richtung quer zur Linie
 shader_type spatial;
-render_mode specular_disabled, depth_draw_never, cull_disabled;
-#include "toon.gdshaderinc"
+render_mode depth_draw_never, cull_disabled;
+#include "material.gdshaderinc"
 uniform sampler2D karte : filter_linear, repeat_disable; // wie in boden.gdshader: .r Straße, .a Abstand zur Gleismitte
 const vec2 ECKE = vec2(-1000.0, -600.0);
 const float SEITE = 1600.0;
@@ -112,7 +112,7 @@ void fragment() {
 	float fein = 1.0 - smoothstep(0.02, 0.10, fw);
 	float korn = rauschen(p * 21.0) * 0.6 + rauschen(p * 53.0) * 0.4;
 	deckt *= mix(0.74, 0.92, grob) * mix(1.0, 0.45 + 0.55 * smoothstep(0.16, 0.42, korn + 0.28 * grob), fein);
-	ALBEDO = srgb(vec3(0.95, 0.945, 0.92));
+	ALBEDO = srgb(vec3(0.84, 0.835, 0.81));
 	ALPHA = deckt;
-	ROUGHNESS = 1.0;
+	ROUGHNESS = 0.62;
 }

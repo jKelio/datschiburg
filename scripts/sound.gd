@@ -159,7 +159,7 @@ func _ready() -> void:
 	for tree: Array in main.city.data.baeume:
 		_note_place(_trees, Terrain.on(tree[0], -tree[1], 5.0 * tree[2]))
 	var last := Vector3.INF
-	for p: Vector3 in (load("res://assets/stadt/wasser.res") as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+	for p: Vector3 in Quays.surface.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if p.distance_squared_to(last) > 9.0:  # das Netz ist viel feiner
 			_note_place(_water, p)
 			last = p

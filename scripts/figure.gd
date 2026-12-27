@@ -8,21 +8,21 @@ const MOVES := preload("res://assets/figur/figur.glb")
 const PEOPLE := "res://assets/figur/leute.json"
 ## Farben je Kleidungsstück, der Name ist der Anfang des Teils in leute.json
 const TOPS := {
-	shirt = ["3f8f7a", "e0a338", "6a7f4e", "d9d4c7", "2f6fa3", "b5633a", "3d4a63", "a8443c", "7fa3b5", "2f3340"],
-	hemd = ["f1efe8", "cfdceb", "9fb8d4", "e3c6bd", "7288a6", "b7c4a0", "d8c79f"],
-	strick = ["c9b48f", "8a3f3a", "5f7a6b", "3f4d6b", "d9cfc0", "7a6a8a", "b5733f"],
-	jacke = ["4f6486", "6b6a4e", "8a6a4a", "3a3f4a", "9c4038", "5a7068"],
-	pulli = ["4a5568", "8a8f98", "3f8f7a", "c98a3a", "6a4f7d", "2f3340", "b8a88e"],
-	sakko = ["2f3850", "3c3c42", "5c5248", "6d727c", "4d3d35"],
-	kleid = ["b5443c", "3f5f8a", "d9a441", "5f7f62", "8a4f7d", "d8c9b0", "2f3a50"]}
+	shirt = ["e4e2dc", "2b2d33", "6e7378", "3a4a5e", "713633", "5d6756", "8fa3b0", "c2b59b", "8f6a4a", "44605c"],
+	hemd = ["e9e8e4", "c3cfdb", "93a9bf", "d4c3bc", "5f7288", "a3ab98", "ccc3ad"],
+	strick = ["b5a68c", "6f3a36", "5a6b60", "3b4557", "cfc8bb", "67606b", "8a6a4c"],
+	jacke = ["3f4f66", "55543f", "6d5742", "2e3238", "613532", "49584f"],
+	pulli = ["4a505a", "83878c", "3c5f58", "8c6a44", "4f4659", "2b2e36", "a3987f"],
+	sakko = ["2a3142", "323236", "4d463f", "5e636b", "41352e"],
+	kleid = ["7a3c37", "3d5470", "a8895a", "5c7061", "6d4f66", "c4b8a3", "2b3342"]}
 const PANTS := {
-	jeans = ["34496f", "2b3a58", "5f7fa6", "3a3a3f", "7f92aa"],
-	kurz = ["b5a58a", "5f6a4a", "4a5f80", "7d828a"],
-	wollhose = ["6b5a45", "4f5d4a", "3a3a3f", "8a7a5e", "b5a58a", "2f3646"],
-	rock = ["7a2f3a", "2f3a50", "a8835a", "4f6a5f", "c9bba4", "3a3a3f", "7a4f70"]}
+	jeans = ["41557a", "2f3b52", "71869f", "303136", "8796a8"],
+	kurz = ["a3957e", "5b6249", "46556b", "72767c"],
+	wollhose = ["5f5243", "4a5245", "36373b", "7d705b", "a3967f", "2c313d"],
+	rock = ["67303a", "2c3646", "8c7152", "4a5f56", "b5a891", "36373b", "654760"]}
 const SHOES := {
-	turnschuh = ["efefeb", "3f4046", "c9c4b8", "5c7898", "a8443c"], halbschuh = ["2e2420", "4a3226", "7a5236"],
-	stiefelette = ["5a3d28", "2b2523", "8a6238"], ballerina = ["2b2523", "8a3f3a", "b8977a"]}
+	turnschuh = ["dcdad4", "35363b", "aaa59a", "51637a", "7d3a34"], halbschuh = ["241c19", "3f2c22", "6a4a32"],
+	stiefelette = ["4d3727", "26211f", "735538"], ballerina = ["26211f", "6d3531", "9c8268"]}
 ## Welche Tabelle für welches Teil gilt, wenn es nicht so heißt wie sie
 const SAME := {tshirt = "shirt", polo = "shirt", damenshirt = "shirt", steckshirt = "shirt", bluse = "hemd", blazer = "sakko", anzughose = "sakko",
 	pluderhose = "wollhose", langrock = "rock", stufenrock = "rock", boots = "stiefelette"}
@@ -35,9 +35,9 @@ const BOUNCE := 0.6  # so viel vom Auf und Ab bleibt bei den kürzeren Schritten
 ## Ruhepose (0 bis 1), die fünfte die Arme an den Körper. Am Steuer strecken sich mit der sechsten die Unterschenkel nach
 ## vorn und mit der achten sinken die Hände aufs Lenkrad, im Stand rückt mit der siebten das Becken zurück über die Füße.
 const UPRIGHT := {Idle = [6.0, 12.0, -3.0, 0.8, 10.0, 0.0, 2.7], Idle_Talking = [6.0, 11.0, -2.0, 0.8, 4.0, 0.0, 2.7], Walk = [5.0, 7.0, 2.0, 0.0, 9.0], Walk_Formal = [4.0, 5.0, 3.0, 0.0, 6.0],
-	Jog_Fwd = [6.0, 9.0, 3.0, 0.0, 4.0], Sprint = [5.0, 8.0, 5.0, 0.0, 0.0], Jump = [0.0, 0.0, 0.0, 0.0, 0.0], Driving = [3.0, 3.0, -5.0, 0.0, 0.0, 55.0, 0.0, 6.0]}
+	Jog_Fwd = [6.0, 9.0, 3.0, 0.0, 4.0], Sprint = [5.0, 8.0, 5.0, 0.0, 0.0], Jump = [0.0, 0.0, 0.0, 0.0, 0.0], Driving = [3.0, 3.0, -5.0, 0.0, 0.0, 55.0, 0.0, 6.0],
+	Sitting_Idle = [0.0, 0.0, 0.0, 0.0, 0.0]}
 const LEGS := ["thigh", "calf", "foot", "ball"]
-const HEAD := 1.05  # Comic-Proportionen: etwas größerer Kopf
 const REACH := AABB(Vector3(-1.0, -0.3, -1.0), Vector3(2.0, 2.6, 2.0))  # so weit reicht jede Bewegung. Ohne feste Hülle rechnet Godot sie je Netz und Bild aus allen Knochen aus
 const HIPS := 0.917  # Höhe des Beckens in figur.glb, danach richtet sich die Länge der Schritte
 
@@ -75,23 +75,25 @@ func setup(look: Dictionary) -> void:
 	for bone: int in _hands:
 		_skeleton.set_bone_pose_rotation(bone, _hands[bone])
 	_skeleton.motion_scale = _skeleton.get_bone_global_rest(_skeleton.find_bone("pelvis")).origin.y / HIPS
-	_skeleton.set_bone_pose_scale(_skeleton.find_bone("Head"), Vector3.ONE * HEAD)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/figur.gdshader")
+	var hairy := ShaderMaterial.new()
+	hairy.shader = preload("res://shaders/figur_kopf.gdshader")
 	var skin := Color(look.skin)
-	var colors := {haut = skin, haar = Color(look.hair), auge = Color(look.get("eyes", "4c6b75")), lippen = Color(look.get("lips", "c4705f")), oberteil = Color(look.top),
+	var colors := {haut = skin, haar = Color(look.hair), auge = Color(look.get("eyes", "4d5f66")), lippen = Color(look.get("lips", "c4705f")), oberteil = Color(look.top),
 		akzent = Color(look.get("accent", "f2ede0")), hose = Color(look.pants), schuhe = Color(look.get("shoes", "efefeb")), hut = Color(look.get("hat", "3d4a63")),
 		krawatte = Color(look.get("tie", "7a2230")), strumpf = Color(look.get("tights", skin)), jahre = float(people().get(who, {}).get("jahre", 28)),
-		schminke = look.get("makeup", 0.25), bart = look.get("beard", 0.0), muster = look.get("pattern", 0)}
+		schminke = look.get("makeup", 0.0), bart = look.get("beard", 0.0), muster = look.get("pattern", 0)}
 	for id: String in colors:
 		mat.set_shader_parameter(id, colors[id])
+		hairy.set_shader_parameter(id, colors[id])
 	var kinds := {}
 	for mesh: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
 		var id := String(mesh.name)
 		var kind := id.get_slice("_", 0)
 		if (id in look.parts) if look.has("parts") else not kinds.has(kind):
 			kinds[kind] = true
-			mesh.material_override = mat
+			mesh.material_override = hairy if kind == "kopf" else mat
 			mesh.custom_aabb = REACH
 		else:
 			mesh.free()
@@ -104,6 +106,28 @@ static func people() -> Dictionary:
 	if _people.is_empty():
 		_people = JSON.parse_string(FileAccess.get_file_as_string(PEOPLE))
 	return _people
+
+## Unbewegtes Abbild mitten in einer Bewegung, alles in einem Netz: für die Leute hinter den Scheiben von Autos und Bahnen
+static func still(host: Node, look: Dictionary, anim: String, at := 0.0) -> ArrayMesh:
+	if DisplayServer.get_name() == "headless":
+		return ArrayMesh.new()  # ohne Grafik lässt sich nichts backen
+	var figure := Figure.new()
+	host.add_child(figure)
+	figure.setup(look)
+	figure.play(anim, 1.0, 0.0)
+	figure.animation.seek(at, true)
+	figure._skeleton.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)  # sonst bäckt er die Ruhepose
+	var out := ImporterMesh.new()
+	for part: MeshInstance3D in figure._skeleton.find_children("*", "MeshInstance3D", true, false):
+		var pose := part.bake_mesh_from_current_skeleton_pose()
+		var tool := SurfaceTool.new()
+		tool.append_from(pose, 0, figure.global_transform.affine_inverse() * part.global_transform)
+		var mesh := tool.commit()
+		var custom := mesh.surface_get_format(0) & (0xfff << Mesh.ARRAY_FORMAT_CUSTOM_BASE)
+		out.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0), [], {}, part.material_override, "", custom)
+	figure.free()
+	out.generate_lods(60.0, 25.0, [])  # von weitem genügen weniger Dreiecke
+	return out.get_mesh()
 
 ## Alle Figuren teilen sich dieselben Animationen, darum genügt es, sie einmal zu ändern. Unbenutzte fallen weg und die
 ## Finger halten still, zusammen spart das über die Hälfte der Rechenzeit.
@@ -236,13 +260,13 @@ static func random_look(rng: RandomNumberGenerator) -> Dictionary:
 	var bottom: String = pick.call(who.oben[top].unten)
 	var head: String = pick.call(who.oben[top].koepfe)
 	var look := {body = body, parts = ["kopf_" + head, "oben_" + top, "unten_" + bottom], skin = pick.call(who.haut), hair = pick.call(who.haar), top = color.call(TOPS, top),
-		shoes = color.call(SHOES, bottom.get_slice("_", 1)), accent = pick.call(["f4f1e8", "dfe6ee", "e9dcc4", "39404e"]), hat = pick.call(["3d4a63", "8a3f3a", "4f5d4a", "2f3340", "b59a6a"]),
+		shoes = color.call(SHOES, bottom.get_slice("_", 1)), accent = pick.call(["f4f1e8", "dfe6ee", "e9dcc4", "39404e"]), hat = pick.call(["37404f", "6f3a36", "49523f", "2b2e36", "93805f"]),
 		tie = pick.call(["7a2230", "2f4468", "3f5a45", "6a5a3a"])}
 	look.pants = look.top if bottom.begins_with("beine") or bottom.begins_with("anzughose") and top == "sakko" else color.call(PANTS, "wollhose" if bottom.begins_with("anzughose") else bottom)
 	look.pattern = pick.call(PATTERNS.get(top, PATTERNS.get(SAME.get(top, top), [0])))
-	look.eyes = pick.call(["4c6b75", "5b7a94", "6a7350", "5a4030"]) if Color(look.hair).v > 0.3 and Color(look.skin).v > 0.7 else pick.call(["4a3226", "3a2820"])
-	look.lips = Color(look.skin).lerp(Color("b03a3a") if Color(look.skin).v > 0.7 else Color("8a4038"), 0.45 if who.mann else rng.randf_range(0.4, 0.75)).to_html(false)
-	look.makeup = 0.3 if who.mann else rng.randf_range(0.45, 0.85)
+	look.eyes = pick.call(["4d5f66", "566b7d", "62684c", "5a4030"]) if Color(look.hair).v > 0.3 and Color(look.skin).v > 0.79 else pick.call(["4a3226", "3a2820"])
+	look.lips = Color(look.skin).lerp(Color("a04040") if Color(look.skin).v > 0.7 else Color("7a3c36"), 0.45 if who.mann else rng.randf_range(0.4, 0.75)).to_html(false)
+	look.makeup = 0.0 if who.mann else rng.randf_range(0.0, 0.6)
 	look.beard = pick.call([0.0, 0.0, 0.35, 0.5]) if who.mann and "bart" not in head else 0.0
 	return look
 

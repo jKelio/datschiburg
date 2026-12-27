@@ -90,6 +90,12 @@ var _clock := 0
 func _initialize() -> void:
 	_side = TILE * TILES
 	_clock = Time.get_ticks_msec()
+	if "--nur-ufer" in OS.get_cmdline_user_args():
+		var near: Image = load(OUT + "gelaende.res")
+		Quays.bake(near.get_data().to_float32_array(), near.get_width(), (load(OUT + "boden_belag.png") as Texture2D).get_image(), load(OUT + "wasser.res"))
+		_step("Ufer gebaut")
+		quit()
+		return
 	for ring in LANDMARKS:
 		_landmarks.append(_mirror(ring))
 	_read_osm()
@@ -652,9 +658,9 @@ func _terrain() -> void:
 	var side := int(Terrain.FAR.size.x / Terrain.FAR_STEP) + 1
 	var far := _far_ground(side)
 	_seam(far, side)
-	_water_mesh()
 	var near := Image.create_from_data(SPAN, SPAN, false, Image.FORMAT_RF, _rounded(_h).to_byte_array())
 	ResourceSaver.save(near, OUT + "gelaende.res", ResourceSaver.FLAG_COMPRESS)
+	Quays.bake(near.get_data().to_float32_array(), SPAN, Image.create_from_data(_side / 2, _side / 2, false, Image.FORMAT_RGBA8, _surface), _water_mesh())
 	ResourceSaver.save(Image.create_from_data(side, side, false, Image.FORMAT_RF, _rounded(far).to_byte_array()), OUT + "gelaende_fern.res", ResourceSaver.FLAG_COMPRESS)
 
 ## Umland mit einem Punkt alle zehn Meter. Im Spielgebiet und auf seinem Rand gelten die genauen Höhen, dort sind auch
@@ -925,9 +931,8 @@ func _canals() -> void:
 				if not _level.has(beside):
 					_h[beside] = maxf(_h[beside], _level[at] + 0.25)
 
-## Ebener Wasserspiegel über allen Rasterzellen, die an einen Bach grenzen. Er reicht bis unter die Böschung,
-## die Uferlinie entsteht also dort, wo der Boden aus dem Wasser kommt.
-func _water_mesh() -> void:
+## Wasserstände als ebenes Netz über allen Rasterzellen, die an einen Bach grenzen. Daraus und aus der Bodenkarte macht quays.gd die Ufer.
+func _water_mesh() -> Mesh:
 	var cells := {}
 	for at: int in _level:
 		for step: int in [0, 1, SPAN, SPAN + 1]:
@@ -962,6 +967,7 @@ func _water_mesh() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	ResourceSaver.save(mesh, OUT + "wasser.res", ResourceSaver.FLAG_COMPRESS)
 	print("         Wasserspiegel mit %d Dreiecken" % (index.size() / 3))
+	return mesh
 
 ## Im Höhenmodell fehlen Brücken, dort klafft der Bach. Wir legen den Boden gerade von Ufer zu Ufer.
 func _bridges() -> void:
@@ -1239,6 +1245,10 @@ func _write_json() -> void:
 				p += Vector2(rng.randf_range(-2.2, 2.2), rng.randf_range(-2.2, 2.2))
 				if inner.has_point(p) and not _is_house(p) and _map(p, 0) < -1.0 and not trees.any(func(t): return Vector2(t[0], -t[1]).distance_to(p) < 4.5):
 					trees.append([p.x, -p.y, snappedf(rng.randf_range(0.8, 1.3), 0.05)])
+	for tree: Array in trees:  # manche stehen in OpenStreetMap mitten im Kanal
+		var spot := Quays.dry(Vector2(tree[0], -tree[1]), 0.7)
+		tree[0] = spot.x
+		tree[1] = -spot.y
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://daten/osm/laeden.json"))
 	for e: Dictionary in data.elements:
 		if e.tags.get("shop", "") != "vacant" and int(e.tags.get("level", "0")) == 0:

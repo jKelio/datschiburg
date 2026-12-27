@@ -16,6 +16,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	ALBEDO = COLOR.rgb * 0.16;
 	ALPHA = deckt * (1.0 - smoothstep(0.55, 1.0, abs(seite)) * 0.6);
 }

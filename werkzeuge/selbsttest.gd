@@ -32,7 +32,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 	bahnhof_gleise = [Vector3(-894.1, 13, -453.8), Vector3(-874.5, 6, -377)],
 	bahnsteig = [Vector3(-885.7, 2.6, -437.1), Vector3(-932, 3.4, -350.6)],
 	gleisvorfeld = [Vector3(-737.2, 4.5, -636.2), Vector3(-828.4, 3, -533.3)],
-	lechviertel = [Vector3(233, 1.8, -127), Vector3(207, 3.2, -68)],
+	lechviertel = [Vector3(231, 2.1, -120), Vector3(212, 2.2, -70)],
 	fuggerei = [Vector3(500, 1.8, -33.4), Vector3(447, 3, -28.3)],
 	innenstadt = [Vector3(-560, 190, -620), Vector3(0, -40, -40)],
 	zeughaus = [Vector3(-38, 1.9, -314), Vector3(-59, 12, -300.5)],
@@ -40,7 +40,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "ton", "bahnhof", "moritz", "zeughaus", "zuege"]
+const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer"]
 
 var main: Node
 var folder := "user://test"
@@ -150,6 +150,11 @@ func _run() -> void:
 		print("ERGEBNIS: %d Fehler" % failed)
 		get_tree().quit(failed)
 		return
+	if "--nur-leute" in OS.get_cmdline_user_args():
+		await _check_people()
+		print("ERGEBNIS: %d Fehler" % failed)
+		get_tree().quit(failed)
+		return
 	for theme: String in THEMES:
 		if "--nur-" + theme in OS.get_cmdline_user_args():
 			await _theme(theme).run(self)
@@ -241,10 +246,7 @@ func _run() -> void:
 	await ticks(180)
 	var rolled: int = range(moving.size()).filter(func(i): return absf(main.trams[i].offset - moving[i]) > 1.0).size()
 	check("Straßenbahnen fahren", rolled > moving.size() / 2, "%d von %d" % [rolled, moving.size()])
-	await _people_block()
-	await _car_among_people()
-	await _people_in_traffic()
-	await _people_on_track()
+	await _check_people()
 	await _check_street()
 	await _check_traffic()
 	await _check_cars()
@@ -286,6 +288,12 @@ func _show_people(hidden: Array) -> void:
 	for p: Passerby in hidden:
 		p.away = false
 
+func _check_people() -> void:
+	await _people_block()
+	await _car_among_people()
+	await _people_in_traffic()
+	await _people_on_track()
+
 ## Die Spielfigur prallt an Leuten ab, und niemand schiebt sie weg
 func _people_block() -> void:
 	var player: Player = main.player
@@ -323,13 +331,33 @@ func _people_block() -> void:
 	var from := player.position
 	who.stand(Vector2(at.x + 5.0, at.z), Vector2.LEFT)
 	who.head_for(Vector2(at.x - 5.0, at.z))
-	await ticks(600)
+	for i in 100:
+		await ticks(6)
+		if who.here.x < at.x - 2.0:  # nicht länger warten, drüben kehrt er bald wieder um
+			break
 	_fast(1)
 	check("Passant geht um die Spielfigur herum", who.here.x < at.x - 2.0 and player.position.distance_to(from) < 0.02, "Spielfigur %.3f m verschoben, Passant %.1f m weiter" % [player.position.distance_to(from), at.x + 5.0 - who.here.x])
 	player.position = who.position + Vector3(0.05, 2.2, 0.0)
 	await ticks(90)
 	check("Niemand steht jemandem auf dem Kopf", player.is_on_floor() and _above_ground(player) < 0.2, "%.2f m" % _above_ground(player))
 	_show_people(hidden)
+
+## Wer neu hingestellt wird, läuft nicht blind in der alten Richtung weiter. Es geschieht im Rücken des Spielers, denn dort
+## sehen sich die Leute seltener um. Dass jemand im Auto auftauchte, kam sonst nur in jedem hundertsten Lauf ans Licht.
+func _fresh_beside_car(car: Car, who: Passerby) -> void:
+	var behind := car.to_global(Vector3(0, 0, car.size.z / 2.0 + 0.5))
+	var onward := Crowd.flat(-car.global_basis.z).normalized()
+	var deep := INF
+	who.away = false
+	for i in 4:
+		who.stand(Crowd.flat(behind) - onward * 12.0, onward)
+		who.head_for(Crowd.flat(behind) + onward * 40.0)
+		await ticks(70 + i * 9)
+		who.stand(Crowd.flat(behind), onward)
+		for k in 45:
+			await ticks(1)
+			deep = minf(deep, car.distance_to(who.position))
+	check("Neu Hingestellte sehen sich gleich um", deep > 0.0, "mindestens %.2f m vom Auto entfernt" % deep)
 
 ## Ein Auto fährt mitten durch eine Gruppe: Alle weichen aus, das Auto bleibt nicht hängen
 func _car_among_people() -> void:
@@ -338,11 +366,13 @@ func _car_among_people() -> void:
 	car.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Terrain.on(-47, 5, 0.3))  # Blick nach Osten, zwischen den Bänken hindurch
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
+	main.player.position = Terrain.on(-18, 5, 0.1)
+	var hidden := _hide_people(car.global_position, 90.0)
+	var group: Array = Crowd.people.slice(0, 7)
+	await _fresh_beside_car(car, group[0])
 	main.player.position = car.to_global(Vector3(-1.9, 0, 0))
 	await ticks(40)
 	main.toggle_car()
-	var hidden := _hide_people(car.global_position, 90.0)
-	var group: Array = Crowd.people.slice(0, 7)
 	var from := car.global_position
 	for i in group.size():
 		group[i].away = false

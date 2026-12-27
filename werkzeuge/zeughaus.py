@@ -8,13 +8,12 @@ Westseite fehlen Fotos, ihre Fenster folgen der Hofseite.
 An jeder Wand zählt a ab der Mitte oder ab dem Anfang der Wand, von außen gesehen nach rechts, n nach außen und z über dem Rathausplatz."""
 import shapely.affinity
 from kirche import *
-from rathaus import STRICHE, kante, kasten, profilzug, rechteck, schieben, simsstueck
+from rathaus import kante, kasten, profilzug, rechteck, schieben, simsstueck
 
 FUSS = .4  # tiefer als das Gelände an jeder Wand
-PUTZ, HOFPUTZ, GRAU, FUGE, BLECH = '#FFFBF1', '#EBDDC4', '#BAB8B5', '#7C7A79', '#5E6062'  # die Schauseite liegt im Spiel immer im Schatten
+PUTZ, HOFPUTZ, GRAU, FUGE, BLECH = '#FFFBF1', '#EBDDC4', '#BAB8B5', '#959390', '#5E6062'  # die Schauseite liegt im Spiel immer im Schatten
 ROT, TORROT, SCHNITZWERK, BRETT, TORFLUEGEL = '#8F342E', '#97402F', '#64261F', '#5A3A2B', '#C3C8BD'
 PORTAL, SAEULE, TAFEL, SCHRIFT, SPROSSE, HELL, KUGEL = '#E0C2A8', '#E6D5C6', '#50544B', '#EBC467', '#D6D4CE', '#E8E4DB', '#C4B6A8'
-STRICHE.update(E='0006 0646 0333 0040', F='0006 0646 0333', R='0006 0646 4643 4303 1340')
 
 OST = Rahmen((-58.392, -300.115), (.0223, .99975))    # Schauseite, n = 0 ist die Flucht der weißen Felder
 SUED = Rahmen((-112.366, -335.22), (.9918, -.1279))   # Giebel an der Zeuggasse
@@ -139,17 +138,6 @@ def triglyphe(m, mf, R, a0, a1, z0, z1, n0, n1, schlitze=2, tropfen=3):
         tafel(mf, R, x - b * .11, x + b * .11, z0 - .075, z0 - .01, n1 - .015, HELL)
 
 
-def schrift(mf, R, text, a, z, h, n, farbe=SCHRIFT, stark=.032):
-    """Inschrift in Großbuchstaben, um a zentriert"""
-    e = h / 6
-    a -= (len(text) * 5.9 - 1.9) * e / 2
-    for b in text:
-        for s in STRICHE[b].split():
-            i, j, k, l = map(int, s)
-            band(mf, R, [(a + i * e, z + j * e), (a + k * e, z + l * e)], stark, n, farbe)
-        a += 5.9 * e
-
-
 def spirale(m, R, a, z, r, q, umlauf, breit, n, farbe=FUGE, schritte=26, innen=.16, dreh=-1.2):
     """Eingetiefte Linie einer Schnecke, q = Drehsinn"""
     k = [(r * (1 - (1 - innen) * i / schritte), dreh + umlauf * 2 * math.pi * i / schritte) for i in range(schritte + 1)]
@@ -258,7 +246,7 @@ def portal(m, mf):
         kasten(m, R, *f(1.48, 2.70), .1, .55, 2.42, 2.56, SAEULE, unten=False)
         x, y, _ = R.p(q * 2.08, .33, 0)
         kasten(m, R, *f(1.80, 2.36), .1, .60, 2.56, 2.66, SAEULE, unten=False)
-        drehkoerper(m, x, y, [(.27, 2.66), (.27, 2.72), (.22, 2.80), (.215, 3.6), (.19, 5.86), (.225, 5.88), (.225, 5.93), (.19, 5.95), (.27, 6.06)], 16, SAEULE)
+        drehkoerper(m, x, y, [(.27, 2.66), (.27, 2.72), (.22, 2.80), (.215, 3.6), (.19, 5.86), (.225, 5.88), (.225, 5.93), (.19, 5.95), (.27, 6.06)], 24, SAEULE)
         kasten(m, R, *f(1.78, 2.38), .1, .62, 6.06, 6.17, SAEULE)
         kasten(m, R, *f(1.60, 2.80), .1, .30, 5.88, 6.08, PORTAL)
         for a0, a1 in ((1.34, 1.82), (2.34, 2.84)):  # Kämpfer
@@ -361,7 +349,7 @@ def erstes(m, mf):
             kasten(m, R, *sorted((a + q * .78, a + q * 1.12)), 0, .10, 7.72, 7.86, GRAU)
         relief(m, versetzt(R, a, .04), SCHRIFTTAFEL, .05, TAFEL)
         for text, z in zip(('PACIS', 'FIRMA', 'MENTO') if a < 0 else ('BELLI', 'INSTRV', 'MENTO'), (10.36, 10.05, 9.74)):
-            schrift(mf, R, text, a, z, .20, .102)
+            inschrift(mf, R, text, a, z, .20, .102, SCHRIFT, breit=1.24)
     for c, b, h in pfeiler_paar([MITTE, ECKE]):
         tief = ECKTIEFE[c > 0] if abs(c) > 5 else 0
         eckkasten(m, R, c, h + .09, tief, .23, 7.36, 8.33)
