@@ -89,6 +89,7 @@ var _ground: PackedByteArray
 var _side := 0
 var _cars: Array = []  # Parkplätze: [Stelle, Richtung]
 var _posts := {}  # Feld von 8 m -> Bäume, Laternen und Stücke von Mauern, Zäunen und Stegen
+var _decks := []  # Stege wie in stadt.json
 var _is_house: Callable
 var _beside := {}  # Feld von 8 m -> [Punkt, Richtung, Fahrstreifen, gepflastert] aller Fahrbahnen
 var _halts := {}   # Überwege und Ampeln: Punkt -> [Überweg, Ampel, Fahrtrichtung oder null, für die sie gilt]
@@ -125,7 +126,8 @@ func build(ways: Array[Dictionary], nodes: Array[Dictionary], is_house: Callable
 		var run: Array = wall[2]
 		for p in _resample(PackedVector2Array(range(0, run.size(), 2).map(func(i): return Vector2(run[i], -run[i + 1]))), 0.8):
 			_add_post(p)
-	for deck: Array in town.stege:  # manche ragen in die Gasse hinein
+	_decks = town.stege
+	for deck: Array in _decks:  # manche ragen in die Gasse hinein
 		var a := Vector2(deck[0], -deck[1])
 		var b := Vector2(deck[2], -deck[3])
 		for p in _resample(PackedVector2Array([a, b]), 0.8):

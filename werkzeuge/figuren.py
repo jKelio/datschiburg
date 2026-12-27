@@ -1,23 +1,26 @@
 """Baut die Menschen: Körper, Kleidung und Haare aus den freien Daten von MakeHuman, gebunden an das Skelett von figur.glb.
+Die Bilder dazu macht figurbilder.py, von dort kommt auch, welches Stück auf welchem Blatt liegt.
 blender --background --factory-startup --python werkzeuge/figuren.py -- <MPFB data> <Pakete> assets/figur [name ...]"""
 import json
 import math
 import os
 import struct
 import sys
+import types
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
+import figurbilder
 import makehuman
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 A = np.array
 FINGER = ('thumb', 'index', 'middle', 'ring', 'pinky')
 # Nummern der Stoffe, figur.gdshader färbt danach
-HAUT, AUGE, HAAR, OBERTEIL, AKZENT, HOSE, SCHUH, STRUMPF, SOCKE, HUT, KRAWATTE, BRILLE = range(12)
+HAUT, AUGE, HAAR, OBERTEIL, AKZENT, HOSE, SCHUH, STRUMPF, SOCKE, HUT, KRAWATTE, BRILLE, WIMPER, BART = range(14)
 
 
 def einheit(v):
@@ -147,9 +150,10 @@ class Haltung:
 
 # ---------------------------------------------------------------- Netze
 class Teil:
-    """Dreiecksnetz mit allem, was der Shader braucht. Jeder Punkt trägt seine Knochengewichte."""
+    """Dreiecksnetz mit allem, was der Shader braucht. Jeder Punkt trägt seine Knochengewichte. t ist die Lage auf dem Blatt
+    je Ecke jedes Dreiecks, denn an Nähten springt sie, mass sagt, wie viele Meter eine Einheit davon ist."""
 
-    def __init__(s, p, f, w, art, uv=None, uv2=None, n=None, schnitt=0, saum=None):
+    def __init__(s, p, f, w, art, uv=None, uv2=None, n=None, schnitt=0, saum=None, t=None, blatt=figurbilder.GLATT, mass=1.):
         s.p, s.f, s.w = np.asarray(p, float), np.asarray(f, int).reshape(-1, 3), np.asarray(w, float)
         s.art = np.full(len(s.p), art) if np.isscalar(art) else np.asarray(art)
         s.schnitt = np.full(len(s.p), schnitt) if np.isscalar(schnitt) else np.asarray(schnitt)
@@ -157,16 +161,18 @@ class Teil:
         s.uv = np.zeros((len(s.p), 2)) if uv is None else np.asarray(uv, float)
         s.uv2 = np.zeros((len(s.p), 2)) if uv2 is None else np.asarray(uv2, float)
         s.n = normalen(s.p, s.f) if n is None else np.asarray(n, float)
+        s.t = np.zeros((len(s.f), 3, 2)) if t is None else np.asarray(t, float)
+        s.blatt = np.full(len(s.p), blatt) if np.isscalar(blatt) else np.asarray(blatt)
+        s.mass = np.full(len(s.p), mass) if np.isscalar(mass) else np.asarray(mass)
 
     def nimm(s, flaechen):
         """Nur diese Flächen behalten, übrige Punkte fallen weg"""
         f = s.f[flaechen]
         i, neu = np.unique(f, return_inverse=True)
-        return Teil(s.p[i], neu.reshape(-1, 3), s.w[i], s.art[i], s.uv[i], s.uv2[i], s.n[i], s.schnitt[i], s.saum[i])
+        return Teil(s.p[i], neu.reshape(-1, 3), s.w[i], s.art[i], s.uv[i], s.uv2[i], s.n[i], s.schnitt[i], s.saum[i], s.t[flaechen], s.blatt[i], s.mass[i])
 
     def __add__(s, o):
-        return Teil(np.concatenate([s.p, o.p]), np.concatenate([s.f, o.f + len(s.p)]), np.concatenate([s.w, o.w]), np.concatenate([s.art, o.art]),
-                    np.concatenate([s.uv, o.uv]), np.concatenate([s.uv2, o.uv2]), np.concatenate([s.n, o.n]), np.concatenate([s.schnitt, o.schnitt]), np.concatenate([s.saum, o.saum]))
+        return Teil(np.concatenate([s.p, o.p]), np.concatenate([s.f, o.f + len(s.p)]), *(np.concatenate([getattr(s, a), getattr(o, a)]) for a in ('w', 'art', 'uv', 'uv2', 'n', 'schnitt', 'saum', 't', 'blatt', 'mass')))
 
     def baum(s):
         return BVHTree.FromPolygons([tuple(p) for p in s.p], [tuple(map(int, f)) for f in s.f])
@@ -181,18 +187,21 @@ def normalen(p, f):
     return einheit(n)
 
 
-def inseln(n, f):
-    """Nummer der zusammenhängenden Insel für jeden Punkt"""
-    k = np.arange(n)
-    while True:
-        m = k.copy()
-        for a, b in ((0, 1), (1, 2), (2, 0)):
-            np.minimum.at(m, f[:, a], k[f[:, b]])
-            np.minimum.at(m, f[:, b], k[f[:, a]])
-        m = m[m]
-        if (m == k).all():
-            return k
-        k = m
+inseln = figurbilder.inseln
+
+
+def naht(teil):
+    """Punkte, an denen die Lage auf dem Blatt springt"""
+    e = np.concatenate([np.stack([teil.f[:, i], teil.f[:, j]], 1) for i, j in ((0, 1), (1, 2), (2, 0))])
+    u = np.concatenate([np.concatenate([teil.t[:, i], teil.t[:, j]], 1) for i, j in ((0, 1), (1, 2), (2, 0))])
+    um = e[:, 0] > e[:, 1]
+    e[um], u[um] = e[um][:, ::-1], u[um][:, [2, 3, 0, 1]]
+    o = np.lexsort((e[:, 1], e[:, 0]))
+    e, u = e[o], u[o]
+    springt = (e[1:] == e[:-1]).all(1) & (abs(u[1:] - u[:-1]).max(1) > 1e-4)
+    out = np.zeros(len(teil.p), bool)
+    out[e[1:][springt].ravel()] = True
+    return out
 
 
 _strahlen = [einheit(A((math.cos(a) * r, math.sin(a) * r, math.sqrt(1 - r * r)))) for r, n in ((0., 1), (.45, 6), (.8, 9)) for a in 2 * np.pi * np.arange(n) / n]
@@ -234,20 +243,24 @@ def einfacher(teil, ziel, wichtig=None):
         return teil
     m = bpy.data.meshes.new('x')
     m.from_pydata([tuple(p) for p in teil.p], [], [tuple(map(int, f)) for f in teil.f])
+    m.uv_layers.new(name='t').data.foreach_set('uv', teil.t.ravel())
+    wichtig = np.maximum(np.zeros(len(teil.p)) if wichtig is None else wichtig, .55 * naht(teil))
     o = bpy.data.objects.new('x', m)
     bpy.context.collection.objects.link(o)
     d = o.modifiers.new('d', 'DECIMATE')
     d.ratio = ziel / len(teil.f)
     d.use_collapse_triangulate = True
-    if wichtig is not None:
-        g = o.vertex_groups.new(name='w')
-        for i, w in enumerate(wichtig):
-            g.add([i], float(w), 'REPLACE')
-        d.vertex_group, d.invert_vertex_group, d.vertex_group_factor = 'w', True, .002
+    g = o.vertex_groups.new(name='w')
+    for i, w in enumerate(wichtig):
+        g.add([i], float(w), 'REPLACE')
+    d.vertex_group, d.invert_vertex_group, d.vertex_group_factor = 'w', True, .002
     e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     e.calc_loop_triangles()
     p = A([v.co[:] for v in e.vertices])
     f = A([t.vertices[:] for t in e.loop_triangles])
+    ecken = np.empty(2 * len(e.loops))
+    e.uv_layers['t'].data.foreach_get('uv', ecken)
+    ecken = ecken.reshape(-1, 2)[A([t.loops[:] for t in e.loop_triangles])]
     bpy.data.objects.remove(o)
     bpy.data.meshes.remove(m)
     # Zurück auf das alte Netz: nächste Stelle, dort zwischen den drei Ecken mischen
@@ -259,7 +272,7 @@ def einfacher(teil, ziel, wichtig=None):
     g = flaechenanteile(p, *(teil.p[ecke[:, i]] for i in range(3)))
     misch = lambda x: np.einsum('ij,ijk->ik', g, x[ecke])
     e = ecke[np.arange(len(q)), g.argmax(1)]
-    return Teil(p, f, misch(teil.w), teil.art[e], misch(teil.uv), misch(teil.uv2), einheit(misch(teil.n)), teil.schnitt[e], misch(teil.saum[:, None])[:, 0])
+    return Teil(p, f, misch(teil.w), teil.art[e], misch(teil.uv), misch(teil.uv2), einheit(misch(teil.n)), teil.schnitt[e], misch(teil.saum[:, None])[:, 0], ecken, teil.blatt[e], teil.mass[e])
 
 
 def flaechenanteile(p, a, b, c):
@@ -297,18 +310,26 @@ def schreibe(pfad, haltung, teile, zusatz=None):
     haut = {'joints': list(range(nk)), 'inverseBindMatrices': dazu(haltung.bindung().transpose(0, 2, 1).astype(np.float32).reshape(-1, 16), 5126, 'MAT4')}
     kinder = [0]
     for name, t in teile.items():
+        # Punkte an den Nähten der Blätter verdoppeln, sonst hätten sie zwei Lagen zugleich
+        lage = t.t.reshape(-1, 2) * (1, -1) + (0, 1)  # glTF zählt von oben
+        _, erst, neu = np.unique(np.column_stack([t.f.ravel(), np.round(lage * 1e5).astype(int)]), axis=0, return_index=True, return_inverse=True)
+        punkt = t.f.ravel()[erst]
+        lage, flaechen = lage[erst], neu.reshape(-1)
+        t = types.SimpleNamespace(**{a: getattr(t, a)[punkt] for a in ('p', 'n', 'w', 'art', 'schnitt', 'saum', 'uv', 'uv2', 'blatt', 'mass')})
+        assert len(punkt) < 65536, name
         # höchstens vier Knochen je Punkt, zusammen genau 255
         j = np.argsort(-t.w, 1, kind='stable')[:, :4]
         g = np.take_along_axis(t.w, j, 1)
         g = np.floor(g / g.sum(1, keepdims=True) * 255 + .5)
         g[:, 0] += 255 - g.sum(1)
         j[g == 0] = 0
-        farbe = np.stack([t.art, t.schnitt, np.clip(t.saum / .064, 0, 1) * 255 + .5, np.full(len(t.p), 255)], 1).astype(np.uint8)
+        farbe = np.stack([t.art, t.schnitt, np.clip(t.saum / .064, 0, 1) * 255 + .5, t.blatt], 1).astype(np.uint8)
         at = {'POSITION': dazu(t.p.astype(np.float32), 5126, 'VEC3', 34962, grenzen=True), 'NORMAL': dazu(t.n.astype(np.float32), 5126, 'VEC3', 34962),
-              'TEXCOORD_0': dazu(t.uv.astype(np.float32), 5126, 'VEC2', 34962), 'TEXCOORD_1': dazu(t.uv2.astype(np.float32), 5126, 'VEC2', 34962),
+              'TEXCOORD_0': dazu(lage.astype(np.float32), 5126, 'VEC2', 34962), 'TEXCOORD_1': dazu(t.uv.astype(np.float32), 5126, 'VEC2', 34962),
+              'TEXCOORD_2': dazu(t.uv2.astype(np.float32), 5126, 'VEC2', 34962), 'TEXCOORD_3': dazu(np.stack([t.mass, 0 * t.mass], 1).astype(np.float32), 5126, 'VEC2', 34962),
               'COLOR_0': dazu(farbe, 5121, 'VEC4', 34962, norm=True), 'JOINTS_0': dazu(j.astype(np.uint8), 5121, 'VEC4', 34962),
               'WEIGHTS_0': dazu(g.astype(np.uint8), 5121, 'VEC4', 34962, norm=True)}
-        netze.append({'name': name, 'primitives': [{'attributes': at, 'indices': dazu(t.f.reshape(-1).astype(np.uint16), 5123, 'SCALAR', 34963), 'material': 0}]})
+        netze.append({'name': name, 'primitives': [{'attributes': at, 'indices': dazu(flaechen.astype(np.uint16), 5123, 'SCALAR', 34963), 'material': 0}]})
         kinder.append(len(knoten))
         knoten.append({'name': name, 'mesh': len(netze) - 1, 'skin': 0})
     knoten.append({'name': 'Armature', 'children': kinder, **({'extras': zusatz} if zusatz else {})})
@@ -331,8 +352,9 @@ def quaternion(r):
 
 # ---------------------------------------------------------------- Figuren
 # Gemalt wird in den Koordinaten eines mittleren Körpers, des Eichkörpers. Lippen, Brauen, Nähte und Taschen liegen darin
-# bei allen Figuren an derselben Stelle. UV = (x, y), UV2 = (z, s). s läuft den Arm entlang: 0 Schulter, 1 Ellbogen,
-# 2 Handgelenk, am Rumpf 0. Farbe: R = Stoff, G = Schnitt, B = Abstand zum Saum (1 = 64 mm).
+# bei allen Figuren an derselben Stelle: uv = (x, y), uv2 = (z, s). s läuft den Arm entlang: 0 Schulter, 1 Ellbogen,
+# 2 Handgelenk, am Rumpf 0. In der Datei stehen Lage auf dem Blatt, uv, uv2 und mass als TEXCOORD_0 bis TEXCOORD_3.
+# Farbe: R = Stoff, G = Schnitt, B = Abstand zum Saum (1 = 64 mm), A = Nummer des Blatts aus figurbilder.py.
 SCHULTER, ELLBOGEN, HANDGELENK = A((.172, 1.336, .021)), A((.334, 1.154, .022)), A((.456, 1.031, .184))
 
 
@@ -348,8 +370,8 @@ def armlauf(p):
 class Mensch:
     """Ein Körper samt Skelett. Er selbst wird nie ausgegeben, nur die Haut, die neben der Kleidung zu sehen ist."""
 
-    def __init__(s, daten, sk, regler, sohle=.022):
-        s.d, s.sk = daten, sk
+    def __init__(s, daten, sk, regler, name, sohle=.022):
+        s.d, s.sk, s.blatt, s.mann = daten, sk, figurbilder.blatt(name), regler['mann'] > .5
         s.v = daten.koerper(**regler)
         s.v[:, 1] += sohle - s.v[:makehuman.HAUT, 1].min()
         s.eich = daten.koerper(.5, .5)
@@ -368,20 +390,20 @@ class Mensch:
         gar nicht erst übernommen."""
         n = makehuman.HAUT
         f = makehuman.dreiecke([s.d.f[k] for k in s.d.haut])
-        t = Teil(s.v[:n], f, s.w[:n], HAUT, *s.malen(s.eich[:n], s.w[:n]))
+        t = Teil(s.v[:n], f, s.w[:n], HAUT, *s.malen(s.eich[:n], s.w[:n]), t=figurbilder.hautlage(s.d.uv[makehuman.dreiecke([s.d.fuv[k] for k in s.d.haut])]), blatt=s.blatt, mass=1.5)
+        t.saum[:] = 0  # bei Haut steht hier, wie weit ein Punkt im Vollbart liegt
         x, y, z, lauf = abs(t.uv[:, 0]), t.uv[:, 1], t.uv2[:, 0], t.uv2[:, 1]
         arm = s.w[:n, s.armig].sum(1)
         kopf = t.nimm(((y > 1.33) & (arm < .5))[f].all(1))
         kopf = kopf.nimm(rand(kopf.f, verdeckt(kopf, [kopf], .05, 0, .001), 2))  # Mundhöhle und Nase von innen braucht niemand
         x, y, z = abs(kopf.uv[:, 0]), kopf.uv[:, 1], kopf.uv2[:, 0]
         wichtig = np.where((y > 1.47) & (z > .09) & (x < .055), .95, np.where((y > 1.49) & (y < 1.58) & (x > .062), .8, np.where(y > 1.6, .1, .3)))  # Gesicht, Ohren, Schädel, Rest
+        wichtig[(abs(y - 1.5028 + 2.8 * x * x) < .012) & (x < .034) & (z > .100)] = 1  # sonst reißen die Mundwinkel auf
         arme = t.nimm((lauf > .2)[f].all(1))
-        # Mund schließen: im offenen Spalt zöge die Tusche Zacken, auch an den Kanten der Lippen
+        # Mund schließen
         spalt = np.exp(-((y - 1.5028 + 2.8 * x * x) / .0022) ** 2) * (z > .13) * (x < .026)
         kopf.p[:, 1] += .0014 * spalt * np.clip(kopf.n[:, 1] * 1.6, -1, 1)
-        lippen = (x < .030) & (abs(y - 1.503) < .014) & (z > .12)
-        kopf.n[lippen] = einheit(.3 * kopf.n[lippen] + einheit(kopf.p[lippen] - s.h.P['Head'] - (0, -.035, .0)))
-        return dict(kopf=einfacher(kopf, 2450, wichtig), arme=einfacher(arme, 1800, np.where(arme.uv2[:, 1] > 1.9, .95, .1)),
+        return dict(kopf=einfacher(kopf, 3600, wichtig), arme=einfacher(arme, 1800, np.where(arme.uv2[:, 1] > 1.9, .95, .1)),
                     haende=einfacher(t.nimm((lauf > 1.72)[f].all(1)), 1200), beine=einfacher(t.nimm(((t.uv[:, 1] < .60) & (arm < .1))[f].all(1)), 1200))
 
     def kleid(s, name, art, insel=None):
@@ -389,12 +411,16 @@ class Mensch:
         k = s.d.kleid(name) if isinstance(name, str) else name
         w = np.maximum(np.einsum('ijk,ij->ik', s.w[k['ref']], k['gew']), 0)
         w /= w.sum(1, keepdims=True)
-        t = Teil(s.d.anpassen(k, s.v), makehuman.dreiecke(k['f']), w, art, *s.malen(s.d.anpassen(k, s.eich), w))
+        lage = k['uv'][makehuman.dreiecke(k['fuv'])] if 'fuv' in k else k.get('t')
+        t = Teil(s.d.anpassen(k, s.v), makehuman.dreiecke(k['f']), w, art, *s.malen(s.d.anpassen(k, s.eich), w), t=lage, blatt=figurbilder.blatt(k.get('name')))
         if insel is not None:
             t = t.nimm(np.isin(inseln(len(t.p), t.f), insel)[t.f[:, 0]])
+        if 'fuv' in k:
+            kreuz = lambda a: np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum()
+            t.mass[:] = math.sqrt(kreuz(t.p[t.f]) / max(kreuz(np.concatenate([t.t, 0 * t.t[..., :1]], 2)), 1e-9))
         return t
 
-    def binde(s, p, f, bezug):
+    def binde(s, p, f, bezug, t=None):
         """Selbst gebautes Netz, entworfen am Eichkörper, wie ein Kleidungsstück an den Körper binden.
         bezug = zwei Punktnummern je Achse, deren Abstand den Maßstab vorgibt"""
         n = makehuman.HAUT
@@ -403,10 +429,10 @@ class Mensch:
         ref = g[[b.find_nearest(Vector(q))[2] for q in p]]
         gew = flaechenanteile(p, *(s.eich[ref[:, i]] for i in range(3)))
         ab = p - np.einsum('ijk,ij->ik', s.eich[ref], gew)
-        return dict(f=[list(q) for q in f], ref=ref, gew=gew, ab=ab, skala=[(a, c, abs(s.eich[a, i] - s.eich[c, i])) for i, (a, c) in enumerate(bezug)])
+        return dict(f=[list(q) for q in f], t=t, ref=ref, gew=gew, ab=ab, skala=[(a, c, abs(s.eich[a, i] - s.eich[c, i])) for i, (a, c) in enumerate(bezug)])
 
     def augen(s):
-        """Zwei Augäpfel, vorn halb zu sehen. UV ist der Ort auf dem Auge, der Blick geht durch (0, 0)"""
+        """Zwei Augäpfel, vorn halb zu sehen, das Bild liegt von vorn darauf"""
         out = []
         for g in 'helper-l-eye', 'helper-r-eye':
             f = makehuman.dreiecke([s.d.f[k] for k in s.d.gruppen[g]])
@@ -414,9 +440,16 @@ class Mensch:
             p = s.v[i]
             m = (p.min(0) + p.max(0)) / 2
             q = (p - m) / (np.ptp(p, axis=0) / 2)
-            t = Teil(p, f.reshape(-1, 3), s.w[i], AUGE, q[:, :2] * (np.sign(m[0]), 1), np.stack([q[:, 2], np.zeros(len(p))], 1))
+            f = f.reshape(-1, 3)
+            t = Teil(p, f, s.w[i], AUGE, q[:, :2], np.stack([q[:, 2], np.zeros(len(p))], 1), t=figurbilder.feldlage(q[f][..., :2] * (np.sign(m[0]) * .5, .5) + .5, figurbilder.AUGE), blatt=s.blatt)
             out.append(t.nimm(q[t.f][:, :, 2].min(1) > .05))
         return out[0] + out[1]
+
+
+    def wimpern(s):
+        t = s.kleid('eyelashes02' if s.mann else 'eyelashes01', WIMPER)
+        t.t, t.blatt[:] = figurbilder.feldlage(t.t, figurbilder.WIMPERN), s.blatt
+        return t
 
 
 def saeumen(t):
@@ -449,15 +482,17 @@ def glaetten(t, runden, staerke=.5, fest=None):
     nimm = nimm[~am[nimm[:, 0]] | (am[nimm[:, 1]] & np.concatenate([rand_, rand_]))]
     frei = staerke * (1 - (np.zeros(len(t.p)) if fest is None else fest))[:, None]
     z = np.maximum(np.bincount(nimm[:, 0], minlength=len(t.p)), 1)[:, None]
+    q = np.concatenate([t.p, t.uv, t.uv2], 1)  # auch die Malkoordinaten, sonst laufen Streifen im Zickzack
     for _ in range(runden):
-        m = np.zeros_like(t.p)
-        np.add.at(m, nimm[:, 0], t.p[nimm[:, 1]])
-        t.p = t.p + frei * np.where(z > 0, m / z - t.p, 0)
+        m = np.zeros_like(q)
+        np.add.at(m, nimm[:, 0], q[nimm[:, 1]])
+        q = q + frei * (m / z - q)
+    t.p, t.uv, t.uv2 = q[:, :3], q[:, 3:5], q[:, 5:]
     t.n = normalen(t.p, t.f)
     return t
 
 
-def heraus(t, unten, luft, tief=.06, umkreis=.03):
+def heraus(t, unten, luft, tief=.06, umkreis=.03, schub_max=1.):
     """Punkte so weit nach außen schieben, dass sie überall mindestens luft vor den Netzen unten liegen. Die Nachbarn im
     Umkreis gehen mit, sonst fallen Taschen, Knopfleisten und Kragen mit dem Stoff darunter zusammen."""
     luft = np.broadcast_to(luft, len(t.p))
@@ -468,7 +503,7 @@ def heraus(t, unten, luft, tief=.06, umkreis=.03):
             q, n, _, d = b.find_nearest(Vector(p), tief)
             a = np.dot(p - A(q), A(n)) if q is not None else 0
             if q is not None and abs(a) >= .5 * d:  # sonst liegt der Punkt neben dem Rand des anderen Netzes
-                schub[i], richtung[i] = max(0, luft[i] - a), n
+                schub[i], richtung[i] = min(max(0, luft[i] - a), schub_max), n
         kd = KDTree(len(t.p))
         for i, p in enumerate(t.p):
             kd.insert(Vector(p), i)
@@ -486,6 +521,47 @@ def heraus(t, unten, luft, tief=.06, umkreis=.03):
     return t
 
 
+def schritt(m, t, beine):
+    """Punkte eines Netzes mitten im Schritt und die Drehung an jedem Punkt. beine = Winkel von Hüfte (vor) und Knie, links und rechts"""
+    p, r = t.p.copy(), np.tile(np.eye(3), (len(t.p), 1, 1))
+    dreh = lambda a: A([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    for q, (h, k) in zip(('_l', '_r'), beine):
+        R, S, o, u = dreh(-h), dreh(k - h), m.h.P['thigh' + q], m.h.P['calf' + q]
+        wade = t.w[:, [m.sk.nr(n + q) for n in ('calf', 'foot', 'ball', 'ball_leaf')]].sum(1)
+        for w, D, a, b in (t.w[:, m.sk.nr('thigh' + q)], R, o, o), (wade, S, u, o + R @ (u - o)):
+            p += w[:, None] * ((t.p - a) @ D.T + b - t.p)
+            r += w[:, None, None] * (D - np.eye(3))
+    return p, r
+
+
+def im_gehen(m, t, unten, luft):
+    """Wie heraus, aber mitten im Schritt, denn dann stechen Hose und Knie zuerst durch den Saum"""
+    vor, zurueck, hoch, steht = (.50, .15), (-.35, .55), (.40, 1.0), (0., 0.)
+    k = nachbarn(len(t.p), t.f)[0]
+    k = np.concatenate([k, k[:, ::-1]])
+    zahl = 1 + np.bincount(k[:, 0], minlength=len(t.p))[:, None]
+    for beine in (vor, zurueck), (zurueck, vor), (hoch, steht), (steht, hoch):
+        p, r = schritt(m, t, beine)
+        q = Teil(p.copy(), t.f, t.w, 0)
+        for u in unten:
+            heraus(q, [Teil(schritt(m, u, beine)[0], u.f, u.w, 0)], luft)
+        schub = np.einsum('ijk,ik->ij', np.linalg.inv(r), q.p - p)
+        for _ in range(5):  # weich verteilen, sonst wird der Saum zackig
+            s = schub.copy()
+            np.add.at(s, k[:, 0], schub[k[:, 1]])
+            schub = s / zahl
+        t.p = t.p + schub
+    t.n = normalen(t.p, t.f)
+    return t
+
+
+def gewichte(p, von):
+    """Knochengewichte an der nächsten Stelle eines anderen Netzes"""
+    b = von.baum()
+    e = von.f[[b.find_nearest(Vector(x))[2] for x in p]]
+    return np.einsum('ij,ijk->ik', flaechenanteile(p, *(von.p[e[:, i]] for i in range(3))), von.w[e])
+
+
 def weich(a, b, x):
     x = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
     return x * x * (3 - 2 * x)
@@ -497,6 +573,13 @@ def gitter(p):
     n = np.arange(z * s).reshape(z, s)
     a, b, c, d = n[:-1, :-1].ravel(), n[:-1, 1:].ravel(), n[1:, 1:].ravel(), n[1:, :-1].ravel()
     return p.reshape(-1, 3), np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+
+
+def stofflage(p, f):
+    """Lage auf dem Stoff in Metern für ein Raster: die mittleren Wege entlang der Zeilen und der Spalten"""
+    weg = lambda q: np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=-1).mean(1))])
+    u, v = np.meshgrid(weg(p), weg(p.transpose(1, 0, 2)), indexing='ij')
+    return np.stack([u.ravel(), v.ravel()], 1)[f]
 
 
 def schlauch(weg, r, ecken=5):
@@ -562,7 +645,7 @@ def kapuze(m, t):
                 z.append(letzte + einheit(A(n) + d * .6) * dick * profil.pop(0))
         zeilen.append(z)
     p, f = gitter(A(zeilen))
-    k = Teil(p, f[:, ::-1], np.zeros((len(p), len(m.sk.namen))), OBERTEIL)
+    k = Teil(p, f[:, ::-1], np.zeros((len(p), len(m.sk.namen))), OBERTEIL, t=stofflage(A(zeilen), f[:, ::-1]))
     k = uebernimm(k, t)
     glaetten(k, 1, .4)
     return k
@@ -593,7 +676,7 @@ def kordeln(m, t):
 
 
 def haare(m, name, ziel, ohne=None):
-    """Frisur. Die Normalen zeigen halb vom Kopf weg, sonst zerfällt das Licht auf den Strähnen in Splitter.
+    """Frisur. Die Normalen zeigen zum Teil vom Kopf weg, sonst zerfällt das Licht auf den Strähnen in Splitter.
     ohne(p) = Strähnen, die ganz in diesem Bereich beginnen, fallen weg"""
     t = m.kleid(name, HAAR)
     if ohne:
@@ -602,15 +685,34 @@ def haare(m, name, ziel, ohne=None):
         t = t.nimm(~np.isin(nr, weg)[t.f[:, 0]])
     t = einfacher(t, ziel)
     mitte = m.h.P['Head'] + (0, .07, .02)
-    t.n = einheit(t.n + 1.2 * einheit(t.p - mitte))
+    aussen = einheit(t.p - mitte)
+    t.n = einheit(np.where((t.n * aussen).sum(1, keepdims=True) < 0, -t.n, t.n) + .9 * aussen)
     return t
+
+
+def anlegen(h, drauf, luft):
+    """Zopf Stück für Stück als Ganzes vor den Rücken schieben, dann bleibt er rund"""
+    wo = np.where(h.uv[:, 1] < 1.49)[0]
+    noetig = np.zeros(len(wo))
+    for u in drauf:
+        b = u.baum()
+        for i, p in enumerate(h.p[wo]):
+            q, n, _, _ = b.find_nearest(Vector(p), .15)
+            if q is not None and n[2] < -.2:
+                noetig[i] = max(noetig[i], (luft - np.dot(p - A(q), A(n))) / -n[2])
+    y = h.p[wo, 1]
+    stufen = np.arange(y.min(), y.max() + .01, .01)
+    s = A([noetig[abs(y - a) < .02].max(initial=0) for a in stufen])
+    s = np.convolve(np.pad(s, 4, 'edge'), np.ones(9) / 9, 'valid')
+    h.p[wo, 2] -= np.interp(y, stufen, s) * weich(1.49, 1.46, h.uv[wo, 1])
+    return h
 
 
 def abschneiden(t, d):
     """Netz an der Linie d = 0 sauber abschneiden, d je Punkt, was größer ist, bleibt"""
     innen = d[t.f] > 0
     zahl = innen.sum(1)
-    neu, paare, f = {}, [], [tuple(x) for x in t.f[zahl == 3]]
+    neu, paare, f, lage = {}, [], [tuple(x) for x in t.f[zahl == 3]], list(t.t[zahl == 3])
 
     def schnitt(a, b):
         k = (min(a, b), max(a, b))
@@ -618,24 +720,24 @@ def abschneiden(t, d):
             neu[k] = len(t.p) + len(paare)
             paare.append(k)
         return neu[k]
-    for q, drin in zip(t.f, innen):
+    for q, drin, u in zip(t.f, innen, t.t):
         n = drin.sum()
-        if n == 1:
-            i = int(np.where(drin)[0][0])
+        if n in (1, 2):
+            i = int(np.where(drin if n == 1 else ~drin)[0][0])
             a, b, c = q[i], q[(i + 1) % 3], q[(i + 2) % 3]
-            f.append((a, schnitt(a, b), schnitt(a, c)))
-        elif n == 2:
-            i = int(np.where(~drin)[0][0])
-            a, b, c = q[i], q[(i + 1) % 3], q[(i + 2) % 3]
+            ua, ub, uc = u[i], u[(i + 1) % 3], u[(i + 2) % 3]
             x, y = schnitt(a, b), schnitt(a, c)
-            f += [(x, b, c), (x, c, y)]
+            ux, uy = ua + (ub - ua) * d[a] / (d[a] - d[b]), ua + (uc - ua) * d[a] / (d[a] - d[c])
+            f += [(a, x, y)] if n == 1 else [(x, b, c), (x, c, y)]
+            lage += [(ua, ux, uy)] if n == 1 else [(ux, ub, uc), (ux, uc, uy)]
     if not paare:
         return t.nimm(zahl == 3)
     i, j = A(paare).T
     g = (d[i] / (d[i] - d[j]))[:, None]
     m = lambda x: np.concatenate([x, x[i] * (1 - g) + x[j] * g])
     o = np.where(d[i] > 0, i, j)
-    r = Teil(m(t.p), f, m(t.w), np.concatenate([t.art, t.art[o]]), m(t.uv), m(t.uv2), einheit(m(t.n)), np.concatenate([t.schnitt, t.schnitt[o]]), m(t.saum[:, None])[:, 0])
+    r = Teil(m(t.p), f, m(t.w), np.concatenate([t.art, t.art[o]]), m(t.uv), m(t.uv2), einheit(m(t.n)), np.concatenate([t.schnitt, t.schnitt[o]]), m(t.saum[:, None])[:, 0],
+             A(lage), np.concatenate([t.blatt, t.blatt[o]]), np.concatenate([t.mass, t.mass[o]]))
     return r.nimm(np.ones(len(r.f), bool))
 
 
@@ -657,30 +759,30 @@ def hinein(t, unten, luft, wo):
 # Stücke eines Pakets als (Nummer der Insel, Stoff), dazu der Schnitt für den Shader und die Zahl der Dreiecke
 OBEN = {
     'pulli': None,  # selbst gebaut, siehe hoodie()
-    'shirt': ('male_casualsuit02', [(886, OBERTEIL)], 1, 1900),
-    'hemd': ('male_casualsuit03', [(0, OBERTEIL)], 2, 2500),
-    'tshirt': ('male_casualsuit06', [(0, OBERTEIL)], 1, 1900),
-    'polo': ('namuhekam_male_polo_shirt', [(0, OBERTEIL), (64, OBERTEIL), (867, OBERTEIL)], 7, 2300),
-    'jacke': ('male_casualsuit05', [(236, OBERTEIL), (0, OBERTEIL), (1545, AKZENT)], 3, 2700),
-    'strick': ('toigo_fisherman_sweater', [(0, OBERTEIL)], 4, 2600),
-    'sakko': ('toigo_male_suit_3', [(1831, OBERTEIL), (1065, AKZENT), (390, KRAWATTE)], 5, 2700),
+    'shirt': ('male_casualsuit02', [(886, OBERTEIL)], 1, 2400),
+    'hemd': ('male_casualsuit03', [(0, OBERTEIL)], 2, 3100),
+    'tshirt': ('male_casualsuit06', [(0, OBERTEIL)], 1, 2400),
+    'polo': ('namuhekam_male_polo_shirt', [(0, OBERTEIL), (64, OBERTEIL)], 7, 2700),  # ohne die lose Blende am Saum
+    'jacke': ('male_casualsuit05', [(236, OBERTEIL), (0, OBERTEIL), (1545, AKZENT)], 3, 3400),
+    'strick': ('toigo_fisherman_sweater', [(0, OBERTEIL)], 4, 3200),
+    'sakko': ('toigo_male_suit_3', [(1831, OBERTEIL), (1065, AKZENT), (390, KRAWATTE)], 5, 3400),
 
-    'damenshirt': ('female_casualsuit01', [(0, OBERTEIL)], 1, 1700),
-    'bluse': ('female_elegantsuit01', [(395, OBERTEIL)], 2, 2400),
-    'steckshirt': ('toigo_basic_tucked_t-shirt', [(0, OBERTEIL)], 1, 1700),
-    'blazer': ('toigo_female_suit_2', [(1831, OBERTEIL), (1065, AKZENT)], 5, 2700),
-    'kleid': ('toigo_shift_dress', [(0, OBERTEIL)], 6, 2300),
+    'damenshirt': ('female_casualsuit01', [(0, OBERTEIL)], 1, 2100),
+    'bluse': ('female_elegantsuit01', [(395, OBERTEIL)], 2, 3000),
+    'steckshirt': ('toigo_basic_tucked_t-shirt', [(0, OBERTEIL)], 1, 2100),
+    'blazer': ('toigo_female_suit_2', [(1831, OBERTEIL), (1065, AKZENT)], 5, 3400),
+    'kleid': ('toigo_shift_dress', [(0, OBERTEIL)], 6, 2900),
 }
 GESTECKT = ('steckshirt',)  # endet über der Hüfte, braucht also einen hohen Bund
 UNTEN = {
-    'jeans': ('male_casualsuit02', [(0, HOSE)], 0, 1700),
-    'kurz': ('male_casualsuit02', [(0, HOSE)], 3, 1200),
-    'wollhose': ('toigo_wool_pants', [(0, HOSE)], 1, 1700),
-    'pluderhose': ('toigo_harem_pants', [(0, HOSE)], 1, 1800),
-    'anzughose': ('toigo_male_suit_3', [(6268, HOSE)], 1, 1700),
-    'rock': ('toigo_female_suit', [(3549, HOSE)], 2, 1000),
-    'langrock': ('toigo_long_full_skirt', [(0, HOSE)], 2, 2000),
-    'stufenrock': ('toigo_tiered_skirt', [(0, HOSE)], 2, 2300),
+    'jeans': ('male_casualsuit02', [(0, HOSE)], 0, 2100),
+    'kurz': ('male_casualsuit02', [(0, HOSE)], 3, 1500),
+    'wollhose': ('toigo_wool_pants', [(0, HOSE)], 1, 2100),
+    'pluderhose': ('toigo_harem_pants', [(0, HOSE)], 1, 2200),
+    'anzughose': ('toigo_male_suit_3', [(6268, HOSE)], 1, 2100),
+    'rock': ('toigo_female_suit', [(3549, HOSE)], 2, 1200),
+    'langrock': ('toigo_long_full_skirt', [(0, HOSE)], 2, 2500),
+    'stufenrock': ('toigo_tiered_skirt', [(0, HOSE)], 2, 2900),
     'beine': None,  # nur Beine und Schuhe, zum Kleid
 }
 HOCH = ('wollhose', 'pluderhose', 'langrock', 'stufenrock')
@@ -688,18 +790,18 @@ WEIT = ('langrock', 'stufenrock')  # nur zu Oberteilen, die knapp anliegen
 ENG = ('steckshirt', 'damenshirt', 'bluse', 'strick', 'tshirt')
 LANGHAAR = ('lang', 'pferdeschwanz', 'zopf')  # vertragen sich nicht mit einer Kapuze
 SCHUHE = {  # am Ende: bis zu dieser Höhe steckt der Fuß unsichtbar im Schuh
-    'turnschuh': ('shoes02', [(0, SCHUH), (4, SCHUH), (1306, SOCKE), (1450, SOCKE)], 0, 1200, .08),
-    'halbschuh': ('shoes01', [(0, SCHUH), (717, SCHUH), (1434, SOCKE), (1578, SOCKE)], 1, 1200, .08),
-    'stiefelette': ('toigo_ankle_boots_female', [(0, SCHUH), (1042, SCHUH)], 2, 1200, .115),
-    'boots': ('toigo_ankle_boots_male', [(0, SCHUH), (1042, SCHUH)], 2, 1200, .15),
-    'ballerina': ('toigo_ballet_flats', [(0, SCHUH), (2279, SCHUH)], 3, 1200, .012),
+    'turnschuh': ('shoes02', [(0, SCHUH), (4, SCHUH), (1306, SOCKE), (1450, SOCKE)], 0, 1500, .08),
+    'halbschuh': ('shoes01', [(0, SCHUH), (717, SCHUH), (1434, SOCKE), (1578, SOCKE)], 1, 1500, .08),
+    'stiefelette': ('toigo_ankle_boots_female', [(0, SCHUH), (1042, SCHUH)], 2, 1500, .115),
+    'boots': ('toigo_ankle_boots_male', [(0, SCHUH), (1042, SCHUH)], 2, 1500, .15),
+    'ballerina': ('toigo_ballet_flats', [(0, SCHUH), (2279, SCHUH)], 3, 1500, .012),
 }
 BRILLE_ = 'spamrakuen_tbm_glasses_frames_01'
 FRISUREN = {
-    'tolle': ('culturalibre_hair_05', 2100), 'strubbel': ('culturalibre_hair_06', 2200), 'kurz': ('short01', 1800), 'glatt': ('short02', 1700),
-    'scheitel': ('short03', 1700), 'stoppel': ('short04', 1300), 'kraus': ('afro01', 1800), 'kranz': ('short04', 1300),
-    'bob': ('bob02', 1900), 'bob_schraeg': ('bob01', 1900), 'pferdeschwanz': ('ponytail01', 1900), 'zopf': ('braid01', 1900), 'lang': ('long01', 2000), 'dutt': ('ponytail01', 1500),
-    'bob_kinn': ('toigo_curled_under_bob', 1900), 'bob_pony': ('toigo_blunt_bob_with_bangs', 1900),
+    'kurz': ('short01', 3700), 'glatt': ('short02', 3400),
+    'scheitel': ('short03', 1900), 'stoppel': ('short04', 1300), 'kraus': None, 'kranz': ('short04', 1300),
+    'bob': ('bob02', 2300), 'bob_schraeg': ('bob01', 4400), 'pferdeschwanz': ('ponytail01', 3800), 'zopf': ('braid01', 3600), 'lang': ('long01', 4000), 'dutt': ('ponytail01', 2600),
+    'bob_kinn': ('toigo_curled_under_bob', 2900), 'bob_pony': ('toigo_blunt_bob_with_bangs', 3600),
 }
 
 
@@ -718,14 +820,18 @@ def oberteil(m, name, unten):
     """Liefert die feinen Netze eines Oberteils mit ihren Dreieckszahlen, das erste ist das große"""
     if name == 'pulli':
         t = hoodie(m, unten)
-        return [(saeumen(t[0]), 2300)] + [(x, 9999) for x in t[1:]]
+        return [(saeumen(saum_folgt(m, t[0], unten)), 2300)] + [(x, 9999) for x in t[1:]]
     t, *drunter = stueck(m, OBEN[name])
+    if name == 'polo':
+        t = saeumen(abschneiden(t, t.uv[:, 1] - .888))  # der Rand des Netzes ist gezackt
     haut, ziel = [m.haut['kopf']], OBEN[name][3]
     if name in ('kleid', 'bluse'):  # Trägerkleid über einem Shirt, Bluse mit etwas im Ausschnitt
         x = stueck(m, OBEN['damenshirt'])[0]
         x.art[:], x.schnitt[:] = AKZENT, 1
         x = abschneiden(x, x.uv[:, 1] - 1.12 if name == 'kleid' else np.minimum(np.minimum(x.uv[:, 1] - 1.2, .06 - abs(x.uv[:, 0])), x.uv2[:, 0] - .03))
-        drunter = [heraus(x, haut + [m.haut['arme']], .004)]
+        drunter = [heraus(x, haut + [m.haut['arme']], .004, schub_max=.018)]
+    elif drunter:
+        heraus(drunter[0], haut, .003)
     if name == 'kleid':
         haengen(m, t)
     if name == 'strick':
@@ -740,15 +846,44 @@ def oberteil(m, name, unten):
         hinein(t, unten, .004, t.uv[:, 1] < 1.035)
         heraus(t, haut, .004)
     else:
-        heraus(t, haut + (unten if name != 'kleid' else []), np.where(t.uv[:, 1] < 1.06, .009, .005))
-        heraus(t, drunter, .011 if name == 'kleid' else np.where(t.uv[:, 1] < 1.27, .006, -1.))  # am Kragen liegt es umgekehrt
+        heraus(t, haut, .005, schub_max=.018)
+        heraus(t, unten if name != 'kleid' else [], np.where(t.uv[:, 1] < 1.06, np.where(t.uv2[:, 0] < 0, .013, .009), .005))
+        heraus(t, drunter, .011 if name == 'kleid' else np.where(t.uv[:, 1] < 1.27, .006, -1.), schub_max=.018)  # am Kragen liegt es umgekehrt
+    if name == 'jacke':  # die Aufschläge liegen auf dem Rumpf, bei Frauen stach er durch
+        nr = inseln(len(t.p), t.f)[t.f[:, 0]]
+        rumpf = nr == np.bincount(nr).argmax()
+        t = t.nimm(rumpf) + heraus(t.nimm(~rumpf), [t.nimm(rumpf)], .004, schub_max=.02)
+    if name == 'kleid':  # die Träger stehen sonst von der Schulter ab
+        b = drunter[0].baum()
+        for i in np.where(t.uv[:, 1] > 1.30)[0]:
+            q, n, _, _ = b.find_nearest(Vector(t.p[i]), .05)
+            if q is not None:
+                t.p[i] -= .7 * max(0, np.dot(t.p[i] - A(q), A(n)) - .008) * weich(1.30, 1.36, t.uv[i, 1]) * A(n)
+        t.n = normalen(t.p, t.f)
     if name == 'bluse':
         hinein(drunter[0], [t], .006, drunter[0].uv[:, 1] < 1.38)
+    if name not in GESTECKT and name != 'kleid':
+        saum_folgt(m, t, unten)
     out = [(t, ziel)]
     for x in drunter:  # Hemd oder Krawatte nur, soweit man sie sieht
-        x = x.nimm(rand(x.f, verdeckt(x, [t], .16, 0, -.010), 2))
-        out.append((x, 450))
+        x = x.nimm(rand(x.f, verdeckt(x, [t], .16, 0, -.010), 4 if name == 'jacke' else 2))
+        out.append((x, 700 if name == 'jacke' else 450))
     return out
+
+
+def saum_folgt(m, t, unten):
+    """Der Saum bewegt sich wie Hose oder Rock darunter"""
+    ab, k = weich(1.07, .97, t.uv[:, 1]) * (t.uv2[:, 1] < .05), nachbarn(len(t.p), t.f)[0]
+    i = np.where(ab > 0)[0]
+    w = t.w.copy()
+    w[i] = np.mean([gewichte(t.p[i], u) for u in unten], axis=0)
+    k = np.concatenate([k, k[:, ::-1]])
+    for _ in range(8):  # zwischen den Beinen fließend
+        s = w.copy()
+        np.add.at(s, k[:, 0], w[k[:, 1]])
+        w = s / s.sum(1, keepdims=True)
+    t.w = t.w * (1 - ab[:, None]) + w * ab[:, None]
+    return im_gehen(m, t, unten, np.where(ab > 0, np.where(t.uv2[:, 0] < 0, .010, .006), -1.))
 
 
 def haengen(m, t, weit=False):
@@ -765,6 +900,7 @@ def haengen(m, t, weit=False):
     ab = weich(1.04, .94, y)[:, None]  # beim Kleid bleibt es über der Hüfte, wie es ist
     t.w = t.w * (1 - ab) + w * ab
     heraus(t, [m.haut['beine']], .012)
+    im_gehen(m, t, [m.haut['beine']], .008)
 
 
 def unterteil(m, name):
@@ -783,6 +919,12 @@ def unterteil(m, name):
         t = einfacher(t, ziel)
     *_, ziel, fuss = SCHUHE[schuh]
     netze = stueck(m, SCHUHE[schuh])
+    if t is not None and UNTEN[name][2] == 1 or name == 'jeans':  # lange Hosen: Was darin steckt, liegt innen, und man sieht es nicht
+        netze = [hinein(x, [t], .005, x.uv[:, 1] > t.uv[:, 1].min() + .008) for x in netze]
+        netze = [x.nimm(rand(x.f, verdeckt(x, [t], .16, 1, -.012), 2)) for x in netze]
+    if t is None or UNTEN[name][2] == 2:
+        for x in netze:
+            x.art[x.art == SOCKE] = STRUMPF  # zum Rock gibt es keine Socken
     s = einfacher(netze[0], ziel if len(netze) == 1 else ziel - 240)
     for x in netze[1:]:
         s = s + einfacher(x, 240)
@@ -812,28 +954,44 @@ def kopf(m, name, oben, brille=False):
     frisur, *dazu = name.split('+')
     k = m.haut['kopf']
     k = k.nimm(rand(k.f, np.all([verdeckt(k, [n for n, _ in x], .16, 2, -.012) for x in oben.values()], axis=0), 1))
-    teile = [m.augen()]
-    quelle, ziel = FRISUREN[frisur]
-    ohne = {'tolle': lambda q: ((q[:, 1] < 1.592) & (q[:, 2] > .115)).any(), 'dutt': lambda q: q[:, 1].min() < 1.45}.get(frisur)
-    h = haare(m, quelle, ziel, ohne)
-    x, y, z = abs(h.uv[:, 0]), h.uv[:, 1], h.uv2[:, 0]
-    h = abschneiden(h, np.maximum(np.maximum(y - 1.592 + .12 * x, x - .053), .100 - z))  # nichts vor den Augen
+    teile = [m.augen(), m.wimpern()]
+    if frisur == 'kraus':
+        h = kraus(m)
+    else:
+        quelle, ziel = FRISUREN[frisur]
+        h = haare(m, quelle, ziel, (lambda q: q[:, 1].min() < 1.45) if frisur == 'dutt' else None)
+        x, y, z = abs(h.uv[:, 0]), h.uv[:, 1], h.uv2[:, 0]
+        h = abschneiden(h, np.maximum(np.maximum(y - 1.592 + .12 * x, x - .053), .100 - z))  # nichts vor den Augen
     if frisur == 'kranz':
         h = abschneiden(h, np.maximum(1.612 - h.uv[:, 1], .020 - h.uv2[:, 0]) - .15 * np.maximum(h.uv2[:, 0] - .02, 0))
     if frisur == 'dutt':
         h = h + knoten(m)
     if frisur in LANGHAAR:  # fällt über den Rücken, was immer dort liegt
-        heraus(h, [x[0][0] for n, x in oben.items() if n != 'pulli'], np.where(h.uv[:, 1] < 1.44, .006, -1.))
+        drauf = [x[0][0] for n, x in oben.items() if n != 'pulli']
+        ab = weich(1.51, 1.42, h.uv[:, 1])[:, None]
+        h.w = h.w * (1 - ab) + gewichte(h.p, drauf[0]) * ab  # unten bewegen sie sich mit dem Rücken, nicht mit dem Kopf
+        if frisur != 'lang':
+            anlegen(h, drauf, .004)
+        heraus(h, drauf, np.interp(h.uv[:, 1], (1.40, 1.48), (.010 if frisur == 'lang' else .002, -.03)))
+        if frisur == 'lang':
+            glaetten(h, 14, .5, weich(1.42, 1.50, h.uv[:, 1]))  # sonst knicken die Strähnen auf der Schulter
+            heraus(h, drauf, np.interp(h.uv[:, 1], (1.40, 1.48), (.006, -.03)))
+            glaetten(h, 5, .5, weich(1.44, 1.52, h.uv[:, 1]))
     for x in dazu:
         if x in HUETE:
             hut, kante = HUETE[x]
             hut = hut(m)
             h = abschneiden(h, kante(np.arctan2(h.uv[:, 0], h.uv2[:, 0] - .05)) + .004 - h.uv[:, 1])  # was über den Rand stünde, steckt darunter
             teile.append(hut)
-    k = k.nimm(rand(k.f, verdeckt(k, [h] + teile[1:], .05), 1))
+    if len(teile) > 2:
+        k = k.nimm(rand(k.f, verdeckt(k, teile[2:], .05), 1))
+    if frisur != 'kraus':
+        unter = verdeckt(k, [h], .05, 4) & (k.uv[:, 1] > 1.47)
+        k.p = k.p - k.n * (.003 * unter)[:, None]
     teile.append(h)
     if 'bart' in dazu:
-        teile.append(bart(m, .008))
+        k.saum = np.maximum(0, -bartfeld(k))
+        teile += [einfacher(bart(m, dick, i), 550) for i, dick in enumerate((.0011, .0024, .0040))]
     if brille:
         teile.append(einfacher(m.kleid(BRILLE_, BRILLE), 420))
     for x in teile:
@@ -841,14 +999,35 @@ def kopf(m, name, oben, brille=False):
     return k
 
 
-def bart(m, dick):
-    """Vollbart: das Kinn noch einmal, ein paar Millimeter davor"""
+def kraus(m):
+    """Kurze Locken: sieben Lagen über dem Schädel, nach außen immer lichter. Die Löcher rechnet der Shader"""
     k = m.haut['kopf']
     x, y, z = abs(k.uv[:, 0]), k.uv[:, 1], k.uv2[:, 0]
-    d = np.maximum(np.maximum(y - (1.543 - .28 * np.maximum(0, .055 - x)), 1.462 - y + .5 * np.maximum(0, .11 - z)), .052 - z)
-    d = np.maximum(d, .0115 - np.hypot(x * .55, (y - 1.5015) * 1.15))
-    zufall = np.random.default_rng(3).random(len(d))
-    t = Teil(k.p + k.n * (np.where(d < 0, dick * weich(0, -.012, d) * (.8 + .4 * zufall), -.0015))[:, None], k.f, k.w, HAAR, k.uv, k.uv2)
+    d = np.interp(z, (-.08, .0, .045, .075, .12, .16), (1.475, 1.500, 1.560, 1.600, 1.622, 1.634)) - y  # Haaransatz
+    d = np.maximum(d, .030 - np.sqrt(((x - .082) / 1.) ** 2 + ((y - 1.555) / 1.25) ** 2 + ((z - .018) / 1.1) ** 2))  # die Ohren bleiben frei
+    hoch = np.sqrt(np.clip(-d / .035, 0, 1)) * (.8 + .2 * weich(1.60, 1.68, y))
+    aus = None
+    for i, u in enumerate((.12, .30, .46, .61, .75, .88, 1.)):
+        t = Teil(k.p + k.n * (np.where(d < 0, .0005 + .021 * u * hoch, .0003))[:, None], k.f, k.w, BART, k.uv, k.uv2, k.n, 10 + i, -np.minimum(d, 0))
+        t = einfacher(t.nimm((d[k.f] < .001).any(1)), 560)
+        aus = t if aus is None else aus + t
+    return aus
+
+
+def bartfeld(k):
+    """Abstand zum Rand eines Vollbarts in Metern, kleiner als 0 ist innen"""
+    x, y, z = abs(k.uv[:, 0]), k.uv[:, 1], k.uv2[:, 0]
+    wange = 1.509 + .058 * weich(.112, .046, z)  # läuft vom Ohr zum Mundwinkel
+    oben = np.maximum(wange, 1.5235 - .08 * x - 20 * np.maximum(0, x - .031))  # darüber der Schnurrbart
+    d = np.maximum(np.maximum(y - oben, 1.462 - y + .5 * np.maximum(0, .11 - z)), .048 - z)
+    return np.maximum(d, .0100 - np.hypot(x * .44, (y - 1.5005) * 1.15))
+
+
+def bart(m, dick, lage):
+    """Vollbart: das Kinn noch einmal, ein paar Millimeter davor. Drei solche Lagen übereinander, nach außen immer lichter, geben Haare"""
+    k = m.haut['kopf']
+    d = bartfeld(k)
+    t = Teil(k.p + k.n * (np.where(d < 0, dick * (.35 + .65 * weich(0, -.012, d)), .0004))[:, None], k.f, k.w, BART, k.uv, k.uv2, k.n, lage, -np.minimum(d, 0))
     return t.nimm((d[k.f] < .002).any(1))
 
 
@@ -885,10 +1064,10 @@ def aufsetzen(m, p, art, schnitt=0):
     q, f = gitter(p)
     if not hasattr(m, 'kopfbezug'):
         m.kopfbezug = m.d.bezug(1.52, 1.70, .065)
-    t = m.kleid(m.binde(q, f, m.kopfbezug), art)
+    t = m.kleid(m.binde(q, f, m.kopfbezug, stofflage(p, f)), art)
     t.schnitt[:] = schnitt
     if (t.n * (t.p - t.p.mean(0))).sum() < 0:
-        t = Teil(t.p, t.f[:, ::-1], t.w, t.art, t.uv, t.uv2, None, t.schnitt)
+        t = Teil(t.p, t.f[:, ::-1], t.w, t.art, t.uv, t.uv2, None, t.schnitt, None, t.t[:, ::-1], t.blatt, t.mass)
     return t
 
 
@@ -942,40 +1121,47 @@ HUETE = {'muetze': (muetze, muetzenrand), 'kappe': (kappe, kappenrand), 'hut': (
 
 # ---------------------------------------------------------------- Menschen
 # Regler von makehuman.koerper, dazu die Auswahl aus dem Kleiderschrank. Jahre = 25 + (alter - 0,5) * 130
-HELL, MITTEL, OLIV, DUNKEL = ('eebd99', 'f0c5a4', 'e8b490', 'f3d0b4'), ('e3ab84', 'dba077'), ('d9a273', 'c98f5f', 'e0ac80'), ('8a5a3e', '6f4733', '9c6a49')
+HELL, MITTEL, OLIV, DUNKEL = ('c4977f', 'cba089', 'bb8c74', 'cfa891'), ('ba8c6c', 'b28364'), ('b08361', 'a27553', 'b78b6b'), ('784f3a', '654232', '875c44')
+def freundlich(laecheln, brauen=.3, art='caucasian', lider=.14):
+    """Ein ruhiges Gesicht von MakeHuman schaut streng und starrt, darum lächeln alle ein wenig, haben die Brauen etwas oben
+    und die Lider etwas tiefer"""
+    return {'expression/units/%s/%s' % (art, n): w for n, w in (('mouth-corner-puller', laecheln), ('eyebrows-left-inner-up', brauen), ('eyebrows-right-inner-up', brauen),
+                                                                ('eye-left-closure', lider), ('eye-right-closure', lider))}
+
+
 MENSCHEN = {
-    'spieler': dict(regler=dict(mann=1., alter=.52, muskel=.62, gewicht=.5, groesse=.555, zuege={'eyes/*eye-scale-incr': .45, 'mouth/mouth-angles-up': .3}),
-                    koepfe=['tolle'], oben=['pulli'], unten=['jeans+turnschuh'], haut=['eebd99'], haar=['3a261b']),
-    'frau1': dict(regler=dict(mann=0., alter=.515, muskel=.5, gewicht=.42, groesse=.566, proportion=.6, busen=.42, zuege={'eyes/*eye-scale-incr': .4, 'nose/nose-point-up': .4, 'head/head-oval': .4, 'mouth/mouth-angles-up': .3}),
+    'spieler': dict(regler=dict(mann=1., alter=.52, muskel=.62, gewicht=.5, groesse=.555, zuege={**freundlich(.30), 'eyes/*eye-scale-incr': .05}),
+                    koepfe=['kurz'], oben=['pulli'], unten=['jeans+turnschuh'], haut=['c4977f'], haar=['382c25']),
+    'frau1': dict(regler=dict(mann=0., alter=.515, muskel=.5, gewicht=.42, groesse=.566, proportion=.6, busen=.42, zuege={**freundlich(.45), 'eyes/*eye-scale-incr': .05, 'nose/nose-point-up': .4, 'head/head-oval': .4}),
                   koepfe=['pferdeschwanz', 'lang', 'bob'], oben=['damenshirt', 'jacke', 'pulli', 'kleid'], unten=['jeans+turnschuh', 'langrock+ballerina', 'beine+ballerina'],
-                  haut=HELL, haar=['c39a5c', 'a8763f', '6b4427', '8a4a2a', '3a2a20']),
-    'frau2': dict(regler=dict(mann=0., alter=.577, muskel=.5, gewicht=.5, groesse=.58, busen=.4, herkunft={'asian': .85, 'caucasian': .15}, zuege={'eyes/*eye-scale-incr': .3, 'head/head-round': .3}),
+                  haut=HELL, haar=['a69379', '88735c', '574335', '634233', '352a24']),
+    'frau2': dict(regler=dict(mann=0., alter=.577, muskel=.5, gewicht=.5, groesse=.58, busen=.4, herkunft={'asian': .85, 'caucasian': .15}, zuege={**freundlich(.35, art='asian'), 'eyes/*eye-scale-incr': .05, 'head/head-round': .3}),
                   koepfe=['lang', 'dutt', 'bob_pony'], oben=['bluse', 'strick', 'blazer', 'steckshirt'], unten=['wollhose+stiefelette', 'rock+ballerina', 'jeans+stiefelette'],
-                  haut=MITTEL + HELL[:2], haar=['1f1a1b', '2b211d', '3a2620']),
-    'frau3': dict(regler=dict(mann=0., alter=.715, muskel=.45, gewicht=.78, groesse=.54, busen=.6, zuege={'eyes/*eye-scale-incr': .35, 'head/head-round': .5, 'nose/nose-volume-incr': .3}),
+                  haut=MITTEL + HELL[:2], haar=['1b1919', '241f1c', '31261f']),
+    'frau3': dict(regler=dict(mann=0., alter=.715, muskel=.45, gewicht=.78, groesse=.54, busen=.6, zuege={**freundlich(.40), 'eyes/*eye-scale-incr': .05, 'head/head-round': .5, 'nose/nose-volume-incr': .3}),
                   koepfe=['bob_schraeg', 'bob_kinn', 'glatt'], oben=['strick', 'bluse', 'tshirt', 'hemd'], unten=['wollhose+halbschuh', 'jeans+turnschuh', 'stufenrock+stiefelette'],
-                  haut=HELL + MITTEL, haar=['7a3b26', '5a3d2a', 'a06a3a', '8c8784'], mit_brille=['glatt']),
-    'frau4': dict(regler=dict(mann=0., alter=.862, muskel=.4, gewicht=.58, groesse=.49, busen=.5, zuege={'eyes/*eye-scale-incr': .3, 'mouth/mouth-angles-up': .3}),
+                  haut=HELL + MITTEL, haar=['5b382d', '504034', '7f664e', '84807e'], mit_brille=['glatt']),
+    'frau4': dict(regler=dict(mann=0., alter=.862, muskel=.4, gewicht=.58, groesse=.49, busen=.5, zuege={**freundlich(.40), 'eyes/*eye-scale-incr': .05}),
                   koepfe=['bob_kinn', 'glatt', 'dutt'], oben=['strick', 'bluse', 'blazer'], unten=['rock+halbschuh', 'wollhose+halbschuh', 'langrock+stiefelette'],
-                  haut=HELL, haar=['d9d6d2', 'b9b4b0', 'e8e4dc', '9c9a97'], mit_brille=['glatt']),
-    'frau5': dict(regler=dict(mann=0., alter=.54, muskel=.62, gewicht=.46, groesse=.565, busen=.42, herkunft={'african': .9, 'caucasian': .1}, zuege={'eyes/*eye-scale-incr': .3, 'mouth/mouth-angles-up': .4}),
+                  haut=HELL, haar=['cecbc8', 'afaba8', 'dcd9d2', '949290'], mit_brille=['glatt']),
+    'frau5': dict(regler=dict(mann=0., alter=.54, muskel=.62, gewicht=.46, groesse=.565, busen=.42, herkunft={'african': .9, 'caucasian': .1}, zuege={**freundlich(.45, art='african'), 'eyes/*eye-scale-incr': .05}),
                   koepfe=['kraus', 'dutt', 'zopf'], oben=['damenshirt', 'blazer', 'steckshirt', 'kleid'], unten=['jeans+turnschuh', 'wollhose+ballerina', 'pluderhose+turnschuh', 'beine+stiefelette'],
-                  haut=DUNKEL, haar=['1c1719', '241a18', '33211b']),
-    'mann1': dict(regler=dict(mann=1., alter=.508, muskel=.5, gewicht=.38, groesse=.617, zuege={'eyes/*eye-scale-incr': .4, 'head/head-rectangular': .4, 'nose/nose-scale-vert-incr': .3}),
-                  koepfe=['strubbel', 'glatt', 'kurz+muetze'], oben=['pulli', 'tshirt', 'hemd', 'jacke'], unten=['jeans+turnschuh', 'kurz+turnschuh', 'wollhose+boots'],
-                  haut=HELL, haar=['b5803f', '6b4427', '3a261b', '8f5a2c']),
-    'mann2': dict(regler=dict(mann=1., alter=.623, muskel=.75, gewicht=.62, groesse=.522, herkunft={'caucasian': .7, 'african': .15, 'asian': .15}, zuege={'eyes/*eye-scale-incr': .35, 'nose/nose-hump-incr': .4, 'head/head-square': .4}),
+                  haut=DUNKEL, haar=['1a1618', '211918', '2e201b']),
+    'mann1': dict(regler=dict(mann=1., alter=.508, muskel=.5, gewicht=.38, groesse=.617, zuege={**freundlich(.25), 'eyes/*eye-scale-incr': .05, 'head/head-rectangular': .4, 'nose/nose-scale-vert-incr': .3}),
+                  koepfe=['scheitel', 'glatt', 'kurz+muetze'], oben=['pulli', 'tshirt', 'hemd', 'jacke'], unten=['jeans+turnschuh', 'kurz+turnschuh', 'wollhose+boots'],
+                  haut=HELL, haar=['947f62', '574335', '352a24', '6f553f']),
+    'mann2': dict(regler=dict(mann=1., alter=.623, muskel=.75, gewicht=.62, groesse=.522, herkunft={'caucasian': .7, 'african': .15, 'asian': .15}, zuege={**freundlich(.30), 'eyes/*eye-scale-incr': .05, 'nose/nose-hump-incr': .4, 'head/head-square': .4}),
                   koepfe=['kurz+bart', 'stoppel+bart', 'stoppel+kappe+bart'], oben=['polo', 'jacke', 'tshirt', 'hemd'], unten=['jeans+boots', 'wollhose+halbschuh', 'kurz+turnschuh'],
-                  haut=OLIV, haar=['1f1a1b', '2b211d', '3b2a22']),
-    'mann3': dict(regler=dict(mann=1., alter=.754, muskel=.5, gewicht=.82, groesse=.536, zuege={'eyes/*eye-scale-incr': .3, 'head/head-round': .4, 'nose/nose-volume-incr': .4, 'stomach/stomach-tone-decr': .5}),
+                  haut=OLIV, haar=['1b1919', '241f1c', '342a25']),
+    'mann3': dict(regler=dict(mann=1., alter=.754, muskel=.5, gewicht=.82, groesse=.536, zuege={**freundlich(.35), 'eyes/*eye-scale-incr': .05, 'head/head-round': .4, 'nose/nose-volume-incr': .4, 'stomach/stomach-tone-decr': .5}),
                   koepfe=['kranz', 'scheitel', 'scheitel+hut'], oben=['hemd', 'strick', 'sakko', 'polo'], unten=['wollhose+halbschuh', 'jeans+halbschuh', 'anzughose+halbschuh'],
-                  haut=HELL + MITTEL, haar=['8c8784', '6a5a4c', '4a3a30', 'b0aba6'], mit_brille=['scheitel']),
-    'mann4': dict(regler=dict(mann=1., alter=.885, muskel=.4, gewicht=.42, groesse=.47, zuege={'eyes/*eye-scale-incr': .3, 'nose/nose-hump-incr': .5, 'ears/*ear-scale-incr': .3}),
+                  haut=HELL + MITTEL, haar=['84807e', '63564b', '443830', 'a7a39f'], mit_brille=['scheitel']),
+    'mann4': dict(regler=dict(mann=1., alter=.885, muskel=.4, gewicht=.42, groesse=.47, zuege={**freundlich(.35, lider=.05), 'eyes/*eye-scale-incr': .05, 'nose/nose-hump-incr': .5, 'ears/*ear-scale-incr': .3}),
                   koepfe=['glatt', 'kranz', 'glatt+hut'], oben=['strick', 'jacke', 'hemd', 'sakko'], unten=['wollhose+halbschuh', 'anzughose+halbschuh', 'jeans+boots'],
-                  haut=HELL, haar=['e2dfda', 'c9c5c0', 'a5a09b'], mit_brille=['kranz']),
-    'mann5': dict(regler=dict(mann=1., alter=.585, muskel=.68, gewicht=.48, groesse=.535, herkunft={'african': .85, 'caucasian': .15}, zuege={'eyes/*eye-scale-incr': .3, 'mouth/mouth-angles-up': .3}),
+                  haut=HELL, haar=['d6d4d0', 'bebbb7', '9c9894'], mit_brille=['kranz']),
+    'mann5': dict(regler=dict(mann=1., alter=.585, muskel=.68, gewicht=.48, groesse=.535, herkunft={'african': .85, 'caucasian': .15}, zuege={**freundlich(.35, art='african'), 'eyes/*eye-scale-incr': .05}),
                   koepfe=['stoppel', 'kraus', 'stoppel+bart'], oben=['sakko', 'shirt', 'pulli', 'tshirt'], unten=['anzughose+halbschuh', 'jeans+turnschuh', 'kurz+turnschuh'],
-                  haut=DUNKEL + ('a06b48',), haar=['1c1719', '241a18']),
+                  haut=DUNKEL + ('966549',), haar=['1a1618', '211918']),
 }
 
 
@@ -1021,7 +1207,7 @@ def main():
     leute = json.load(open(liste, encoding='utf-8')) if os.path.exists(liste) else {}
     for name, e in MENSCHEN.items():
         if not namen or name in namen:
-            leute[name] = figur(Mensch(daten, sk, e['regler']), name, e, ziel)
+            leute[name] = figur(Mensch(daten, sk, e['regler'], name), name, e, ziel)
     leute = {n: leute[n] for n in MENSCHEN if n in leute}
     with open(liste, 'w', encoding='utf-8', newline='\n') as d:
         json.dump(leute, d, ensure_ascii=False, indent=1)

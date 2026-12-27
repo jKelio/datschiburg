@@ -485,7 +485,12 @@ def schaufenster(m, R, a0, a1, z0, z1, scheiben, n=.05, tuer=None):
         tafel(m, R, a0 + i * w + .09, a0 + (i + 1) * w - .09, unten + .10, z1 - .10, n + .02, GLAS)
 
 
-def laeden(m, mf):
+# Plakate in einem Schaukasten: Mitte, Unterkante, Breite
+AUSHANG = [[(0, -.02, .74)], [(-.235, .55, .43), (.235, .55, .43), (-.235, -.17, .43), (.235, -.17, .43)],
+           [(-.16, .42, .56), (.32, .74, .27), (.32, .30, .27), (-.33, -.17, .27), (0, -.17, .27), (.32, -.17, .27)]]
+
+
+def laeden(m, mf, mp, ms):
     aussen = {}
     for name, (p, q, tief) in {'W': (A, B, 1.9), 'S': (B, C, 4.2), 'N': (D, A, 3.7)}.items():
         R, l = wand(p, q)
@@ -533,11 +538,14 @@ def laeden(m, mf):
     for i in range(k):
         x = .1 + (l - .1) * (i + .5) / k
         quader(m, R, x - .60, x + .60, 0, .34, -.42, 1.42, LADEN)
-        tafel(m, R, x - .50, x + .50, -.30, 1.30, .36, ('#E8E2D4', '#D5DDE0', '#EBDDB8', '#D9E0CF', '#E4CFC4')[i * 3 % 5])
+        tafel(m, R, x - .50, x + .50, -.30, 1.30, .345, GLAS)  # aus der Ferne sieht man nur die Scheibe
+        tafel(mf, R, x - .50, x + .50, -.30, 1.30, .35, '#CFCBC0')
+        tafel(ms, R, x - .50, x + .50, -.30, 1.30, .375, '#DDE6E2', a=.07)
         quader(m, R, x + .60, x + .60 + (l - .1) / k - 1.2, 0, .30, -.42, 1.42, PFOSTEN)
-        for s in range(3):  # Aushänge
-            u, v = ((-.36, .72), (.10, .60), (-.22, -.02))[(s + i) % 3]
-            tafel(mf, R, x + u, x + u + .28, v, v + .34, .375, ('#8FA3B5', '#C98B6B', '#9DAE85', '#D9B45F', '#7E8790')[(i + s * 2) % 5])
+        for s, (u, v, b) in enumerate(AUSHANG[i % 3]):
+            h = b * 724 / 512  # Seitenverhältnis in plakate.webp, Nr. 15 ist der Fahrplan
+            mp.flaeche([R.p(x + p, .355, q) for p, q in ((u - b / 2, v), (u + b / 2, v), (u + b / 2, v + h), (u - b / 2, v + h))], '#FFFFFF08',
+                       uv=[(0, 1), (1, 1), (1, 0), (0, 0)], uv2=(float(15 if i % 3 == 2 and s == 3 else (i * 4 + s * 7) % 15), 0.))
     for x in (3.0, 6.2):  # Lüftungsrohre
         x0, y0, z0 = RS.p(x, 1.0, OBEN - .24)
         drehkoerper(mf, x0, y0, [(.09, z0 - .05), (.09, z0 + .62)], 6, BLECH)
@@ -1015,16 +1023,18 @@ def laterne(m, x, y, z):
 def perlach():
     t, k, g, s = Netz(), Netz(), Netz(), Netz()
     fein = {name: Netz() for name in ('sockel', 'kirche', 'mauer')}
+    plakate, scheiben = Netz(), Netz()
     turm(t)
     sockelbau(t, fein['sockel'])
-    laeden(t, fein['sockel'])
+    laeden(t, fein['sockel'], plakate, scheiben)
     kirche(k, fein['kirche'])
     suedportal(k, fein['kirche'])
     anbau(k, fein['kirche'])
     stuetzmauer(g, fein['mauer'], s)
-    for n in (t, k, g, s, *fein.values()):
+    for n in (t, k, g, s, plakate, scheiben, *fein.values()):
         n.v = [(x, z - FUSS, y) for x, z, y in n.v]
-    return {'Perlachturm': {'Stein': t}, 'St_Peter': {'Stein': k}, 'Perlachberg': {'Stein': g}, 'Perlachtreppe_figuren': {'Stein': s}, **{f'Perlach_{n}_fein': {'Stein': v} for n, v in fein.items()}}
+    return {'Perlachturm': {'Stein': t}, 'St_Peter': {'Stein': k}, 'Perlachberg': {'Stein': g}, 'Perlachtreppe_figuren': {'Stein': s}, **{f'Perlach_{n}_fein': {'Stein': v} for n, v in fein.items()},
+            'Perlach_aushang_fein': {'Requisite': plakate, 'Scheibe': scheiben}}
 
 
 if __name__ == '__main__':

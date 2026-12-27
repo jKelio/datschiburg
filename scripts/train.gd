@@ -89,6 +89,7 @@ var _gates := {}       # Tür -> ab dann ist sie wieder frei
 
 static var _meshes := {}
 static var _material: ShaderMaterial
+static var _places: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/fahrzeuge/zuege.json"))  # Kopf -> Zielanzeige: vorn, oben, Neigung
 
 ## Ein einzelner Wagen, ohne Kollision und noch nicht aufgestellt
 static func wagon(id: String, color := Color.WHITE) -> MeshInstance3D:
@@ -99,10 +100,12 @@ static func wagon(id: String, color := Color.WHITE) -> MeshInstance3D:
 		source.free()
 		_material = ShaderMaterial.new()
 		_material.shader = load("res://shaders/zug.gdshader")
+		_material.set_shader_parameter("fahrgaeste", load("res://assets/material/fahrgaeste.webp"))
 	var part := MeshInstance3D.new()
 	part.mesh = _meshes[id]
 	part.material_override = _material
 	part.set_instance_shader_parameter("lack", color)
+	part.set_instance_shader_parameter("wagen", randf() * 50.0)
 	return part
 
 static func length_of(list: Array) -> float:
@@ -288,6 +291,12 @@ func _build() -> void:
 		w.body = body_of(w, color)
 		w.mesh = w.body.get_child(0)
 		add_child(w.body)
+	if goal and wagons[0].turn > 0.0 and _places.has(wagons[0].id):  # vorn steht, wohin er fährt
+		var sign: Array = _places[wagons[0].id]
+		var text := (line + " " + goal).to_upper()
+		var at := Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -deg_to_rad(sign[2])), Vector3(0, sign[1], -sign[0]))
+		var wide := Tram.LED.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x / 64.0
+		wagons[0].body.add_child(Tram.label(text, Tram.LED, minf(0.24, 1.5 / wide), at, 120.0))
 
 static func body_of(w: Wagon, color: Color) -> AnimatableBody3D:
 	var body := AnimatableBody3D.new()

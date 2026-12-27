@@ -56,7 +56,7 @@ func _ready() -> void:
 	var flock := Pigeons.new()
 	flock.home = Terrain.on(-18, 13)
 	add_child(flock)
-	flock.setup(city.props, 26, city.materials.Requisite)
+	flock.setup(city, 26)
 	flock.disturbers = [player, cars[0]]
 	add_child(hud)
 	add_child(sound)
@@ -139,42 +139,7 @@ func _people() -> void:
 	crowd.setup(city.data)
 
 func _environment() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, -62, 0)  # Nachmittagssonne aus Suedwesten
-	RenderingServer.global_shader_parameter_set("sonne", sun.basis.z)  # für die Schatten in den Fensterlaibungen
-	sun.light_color = Color("fff0d6")
-	sun.light_energy = 0.88
-	sun.shadow_enabled = true
-	sun.shadow_blur = 0.6
-	sun.shadow_bias = 0.05  # halb so viel Versatz wie üblich, sonst zerfallen schmale Schatten unter Gesimsen in Punkte
-	sun.shadow_normal_bias = 1.0
-	sun.directional_shadow_max_distance = 260.0
-	sun.directional_shadow_split_1 = 0.07
-	sun.directional_shadow_split_2 = 0.2
-	sun.directional_shadow_split_3 = 0.45
-	add_child(sun)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	env.sky.sky_material = ShaderMaterial.new()
-	env.sky.sky_material.shader = load("res://shaders/himmel.gdshader")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c4c9da")  # nur leicht blau, sonst werden gelbe Wände im Schatten grün
-	env.ambient_light_energy = 0.44
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.ssao_enabled = true
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 1.6
-	env.ssao_light_affect = 0.25
-	env.fog_enabled = true
-	env.fog_light_color = Color("bcdcec")
-	env.fog_density = 0.00075
-	env.fog_sky_affect = 0.0
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
+	Daylight.setup(self)
 
 func _process(_delta: float) -> void:
 	Passerby.viewer = car.global_position if car else player.global_position
@@ -227,10 +192,9 @@ func toggle_car() -> void:
 		camera_rig.target = car
 		camera_rig.in_car = true
 		camera_rig.add_excluded_object(car.get_rid())
-		if car.spec.has("seat"):  # im offenen Wagen sieht man, wer fährt
-			player.figure.reparent(car, false)
-			player.figure.position = car.spec.seat
-			player.figure.play("Driving")
+		player.figure.reparent(car, false)
+		player.figure.position = car.spec.seat
+		player.figure.play("Driving")
 	elif car.linear_velocity.length() < 5.0:
 		player.global_position = _exit_spot()
 		player.rotation.y = car.global_rotation.y

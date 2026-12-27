@@ -1,26 +1,22 @@
 """Autos: python autos.py ../assets/fahrzeuge [modell …]
-Jedes Modell ist eine eigene .glb mit den Knoten Karosserie (Material Lack nimmt im Spiel die Wagenfarbe an) und Rad,
-dazu bei der Limousine das Taxischild und beim Cabrio die durchsichtige Scheibe.
+Jedes Modell ist eine eigene .glb mit den Knoten Karosserie (Material Lack nimmt im Spiel die Wagenfarbe an, Glas ist
+durchsichtig), Innenraum und Rad, dazu bei der Limousine das Taxischild.
 x = rechts, y = vorn (in Godot -Z), z = oben, alles in Metern, Nullpunkt auf der Straße unter der Wagenmitte.
-Länge, Höhe, Achsen und Radgröße stehen auch in scripts/car.gd, der Selbsttest vergleicht beide.
+Länge, Höhe, Achsen, Radgröße und Fahrersitz stehen auch in scripts/car.gd, der Selbsttest vergleicht beide.
 Alle Formen sind frei erfunden, ohne Marken und Embleme."""
 import sys
 from shapely import affinity
 from blech import *
 from geo import schreibe_glb
 
-GLAS, GLANZ, RAHMEN, GUMMI, FUGE, PLASTIK = '#22303D', '#3D566A', '#15181C', '#1C1E22', '#211C26', '#34383E'
-CHROM, LICHT, LICHTRAND, BLINKER, ROT, DUNKELROT = '#CDD3D8', '#F6F8F4', '#A9BBC6', '#F0A030', '#D42A20', '#8E1A17'
-SCHILD, EURO, FELGE, FELGENTIEFE, CREME, LEDER, STOFF = '#F4F4F0', '#1B4FA0', '#C6CCD2', '#2A2D32', '#EFE6CF', '#8A5A3C', '#2E3036'
-LACK = '#FFFFFF'
-
 
 class Wagen:
     """Karosserie aus Unterbau (u), Kabine (k), Haube mit Heckdeckel und Dach. Formen auf dem Blech sammeln die Listen
-    unten, oben, deckel und dach, freie Anbauteile der rechten Seite netze, was es nur einmal gibt mitte."""
+    unten, oben, deckel und dach, Abdeckungen der Scheinwerfer glaeser, freie Anbauteile der rechten Seite netze, was es
+    nur einmal gibt mitte, was man durch die Scheiben sieht innen."""
 
     def __init__(w, L, B, radstand, ueberhang, r, reifen, breite, bug, heck, sohle, schulter, kehle, haube, form=(2.6, 3.), taille=(.05, .04),
-                 lauf=.05, flanke=.012, bauch=.10, sicke=None, mitte=0., zeilen=(.3, .6, .85), ecken=(.04, .04)):
+                 lauf=.05, flanke=.012, bauch=.10, sicke=None, mitte=0., zeilen=(.15, .3, .45, .6, .75, .88), ecken=(.04, .04)):
         w.L, w.B, w.r, w.reifen, w.R, w.einzug, w.zeilen = L, B, r, reifen, r + lauf, .025, zeilen
         w.va, w.ha = L / 2 - ueberhang, L / 2 - ueberhang - radstand  # Vorder- und Hinterachse
         b, v, h = kurve(breite), kurve(bug), kurve(heck)
@@ -37,11 +33,11 @@ class Wagen:
         w.u = u = Schale(lambda z: B / 2 + b(z), lambda z: L / 2 + v(z), lambda z: -L / 2 + h(z), lambda z: yv + 0 * z, lambda z: yh + 0 * z, form,
                          lambda t: s(u.y(t)), lambda t: o(u.y(t)), lambda t: k(u.y(t)), .55, taille, mitte, beule)
         w.haube = Deckel(u, kurve(haube))
-        w.netze, w.mitte = {'Lack': Netz(), 'Stein': Netz()}, Netz()
-        w.unten, w.oben, w.deckel, w.dach, w.schilder, w.extra = [], [], [], [], [], {}
+        w.netze, w.mitte, w.innen = {'Lack': Netz(), 'Stein': Netz(), 'Glas': Netz()}, Netz(), Netz()
+        w.unten, w.oben, w.deckel, w.dach, w.glaeser, w.schilder, w.extra = [], [], [], [], [], [], {}
         w.k = None
 
-    def kabine(w, breite, front, heck, dach, kehle, woelbung, tief=(.34, .26), form=(2.3, 2.8), zeilen=(.5,), grund=('Lack', LACK)):
+    def kabine(w, breite, front, heck, dach, kehle, woelbung, tief=(.34, .26), form=(2.3, 2.8), zeilen=(.25, .5, .75), grund=('Lack', LACK)):
         """dach und kehle hängen von der Stelle im Umlauf ab: 0 = vorn Mitte, 1 = A-Säule, 2 = C-Säule, 3 = hinten Mitte"""
         f, h, b = kurve(front), kurve(heck), kurve(breite)
         zb = float(w.schulter(0))
@@ -56,48 +52,62 @@ class Wagen:
         a, b = (kurve(z if isinstance(z, list) else [(0, z)])(s) for z in (z0, z1))
         return Teil(Polygon([*zip(s, a), *zip(s[::-1], b[::-1])]), farbe, stoff, hoch)
 
-    def linie(w, *linien, k=None, breite=.009, farbe=FUGE):
+    def linie(w, *linien, k=None, breite=.006, farbe=FUGE):
         """Fugen und Zierleisten aus der Seitenansicht [(y, z), …]"""
         (w.oben if k else w.unten).extend(Teil(strich((k or w.u).seite(l), breite), farbe) for l in linien)
 
     def griff(w, y, z, laenge=.17, farbe=None):
-        """Türgriff vor einer dunklen Mulde"""
+        """Türgriff vor einer flachen Mulde"""
         s = w.u.seite([(y, z)])[0][0]
-        kasten = lambda a, b, c, d, r: rund([(s + a, z + c), (s + b, z + c), (s + b, z + d), (s + a, z + d)], r, 1)
-        w.unten.append(Teil(kasten(-laenge * .40, laenge * .28, -.034, .018, .015), FUGE))
-        w.unten.append(Teil(kasten(-laenge / 2, laenge / 2, -.012, .014, .010), farbe or LACK, 'Stein' if farbe else 'Lack', .022))
+        kasten = lambda a, b, c, d, r: rund([(s + a, z + c), (s + b, z + c), (s + b, z + d), (s + a, z + d)], r, 2)
+        w.unten.append(Teil(kasten(-laenge * .40, laenge * .28, -.030, .020, .018), LACK, 'Lack', -.012))
+        w.unten.append(Teil(kasten(-laenge / 2, laenge / 2, -.010, .012, .010), farbe or LACK, 'Stein' if farbe else 'Lack', .024))
 
-    def leuchte(w, form, *felder, rahmen=RAHMEN, farbe=LICHTRAND, saum=.011):
-        """Scheinwerfer oder Rücklicht: dunkler Saum, Grundfarbe, darauf Felder (Form, Farbe)"""
-        w.unten += [Teil(form.buffer(saum, quad_segs=2), rahmen), Teil(form, farbe)] + [Teil(f & form, c) for f, c in felder]
+    def leuchte(w, form, *felder, rahmen=FUGE, farbe=REFLEKTOR, saum=.004, tief=.05):
+        """Vorn (farbe REFLEKTOR) ein vertieftes Gehäuse unter klarem Glas, runde Felder in LICHT werden Linsen. Hinten farbiges Glas.
+        Felder: (Form, Farbe)"""
+        w.unten.append(Teil(form.buffer(saum, quad_segs=3), rahmen, hoch=.004 if rahmen == CHROM else 0.))
+        if farbe != REFLEKTOR:
+            w.unten += [Teil(form, farbe, hoch=.003)] + [Teil(f & form, c, hoch=.003) for f, c in felder]
+            return
+        w.unten.append(Teil(form, farbe, hoch=-tief, rand=RAHMEN))
+        w.glaeser.append(form)
+        for f, c in felder:
+            s0, z0, s1, z1 = f.bounds
+            if c != LICHT or f.area < .7 * (s1 - s0) * (z1 - z0):  # Blinker füllen eine Ecke des Gehäuses
+                w.unten.append(Teil(f & form, c, hoch=-tief))
+                continue
+            r = min(s1 - s0, z1 - z0) / 2
+            q = np.array([((s0 + s1) / 2, (z0 + z1) / 2)])
+            (x, y, z), n = w.u.punkt(q)[0], w.u.normale(q)[0]
+            y -= r * abs(n[0] / n[1]) + .010  # die Linse schaut geradeaus, das Glas darüber liegt schräg
+            m = w.netze['Stein']
+            drehteil(m, (x, y, z), 'y', [(-.05, r * 1.0), (-.004, r), (0, r * .94), (-.008, r * .80)], CHROM, 20)
+            drehteil(m, (x, y, z), 'y', [(-.012, r * .82), (-.004, r * .62), (.001, r * .32), (.002, .0005)], LICHT, 16)
 
-    def grill(w, form, streben=(), tief=.03, farbe=GUMMI, strebe=PLASTIK, dick=.014):
-        """Kühleröffnung mit waagerechten Streben in den Höhen streben"""
+    def grill(w, form, streben=(), tief=.03, farbe=GRILL, strebe=PLASTIK, dick=.014):
+        """Kühleröffnung mit waagerechten Streben in den Höhen streben, dahinter zeichnet der Shader ein Gitter"""
         w.unten.append(Teil(form, farbe, hoch=-tief))
         w.unten += [Teil(shapely.box(-1, z, 9, z + dick) & form, strebe, hoch=-tief / 3) for z in streben]
-
-    def scheibe(w, form, glanz=((.40, .16), (.64, .05)), neigung=.55, achse=None):
-        """Scheibe mit schrägen Lichtstreifen. achse: Mitte des Wagens auf der Abwicklung, wenn die Scheibe über sie hinausreicht"""
-        for f in shapely.get_parts(form):
-            s0, v0, s1, v1 = f.bounds
-            w.oben.append(Teil(f & shapely.box(0, 0, w.k.ende, 9), GLAS))
-            for ort, breit in glanz:
-                a, h = s0 + (s1 - s0) * ort, (v1 - v0) * neigung
-                c = a + max(.02, (s1 - s0) * breit)
-                q = Polygon([(a, v0), (c, v0), (c - h, v1), (a - h, v1)]) & f
-                w.oben += [Teil(g, GLANZ, nur=0 if achse is None else 1) for g in shapely.get_parts(q & shapely.box(0, 0, w.k.ende, 9)) if g.geom_type == 'Polygon' and g.area > 1e-5]
-                if achse is not None:
-                    q = affinity.scale(q, -1, 1, origin=(achse, 0)) & shapely.box(0, 0, w.k.ende, 9)
-                    w.oben += [Teil(g, GLANZ, nur=-1) for g in shapely.get_parts(q) if g.geom_type == 'Polygon' and g.area > 1e-5]
 
     def frontscheibe(w, unten, oben, saum=.022, rahmen=RAHMEN):
         """unten und oben: (x am Rand, z). Der dunkle Rand reicht bis unter die Haube"""
         (xu, zu), (xo, zo) = unten, oben
+        w.front = zu, zo
         w.a_saeule = lambda z: w.k.vorn([(xu + (xo - xu) * (z - zu) / (zo - zu), z)])[0][0]
         p = Polygon(w.k.vorn([(0, zu - .12), (xu + .02, zu - .12), (xu, zu), (xo, zo), (0, zo + .012)]))
         w.oben.append(Teil(p, rahmen))
         ganz = shapely.union_all([p, affinity.scale(p, -1, 1, origin=(0, 0))])
-        w.scheibe(ganz.buffer(-saum - .04).buffer(.04, quad_segs=3) & shapely.box(-9, zu, 9, 9), ((.60, .07), (.71, .02)), achse=0.)
+        w.oben.append(Teil(ganz.buffer(-saum - .04).buffer(.04, quad_segs=4) & shapely.box(0, zu, 9, 9), GLAS, 'Glas'))
+
+        def auf(x, z):  # Stelle knapp vor der Scheibe
+            q = np.array(w.k.vorn([(abs(x), z)]))
+            p = (w.k.punkt(q) + w.k.normale(q) * .012)[0]
+            return p * (math.copysign(1, x), 1, 1)
+        for a, b in ((-.80, .05), (-.04, .78)):  # Scheibenwischer in Ruhe, beide liegen nach links
+            blatt = [auf(xu * (a + (b - a) * f), zu + .020 + .030 * f) for f in np.linspace(0, 1, 6)]
+            rohr(w.mitte, blatt, .007, RAHMEN, 4)
+            rohr(w.mitte, [auf(xu * b, zu - .02) + (0, .01, .01), *(p + (0, .012, .012) for p in blatt[5:2:-1])], .006, RAHMEN, 4)
 
     def seitenband(w, hinten, unten=.035, oben=.02, saeule=.055, ecke=.035):
         """Bereich der Seitenscheiben: von der A-Säule bis zur Linie hinten [(y, z), …], über dem Unterbau, unter dem Dach"""
@@ -108,33 +118,39 @@ class Wagen:
         t = np.interp(s, k.S, k.T)
         u, o = k.unten(t) + .05 + unten, k.oben(t) - k.kehle(t) * math.sin(BIEGUNG) - oben
         band = Polygon([*zip(s, u), *zip(s[::-1], o[::-1])]) & Polygon([*links, (9, z[-1]), (9, z[0])]) & Polygon([(0, 0), (rechts[0][0], 0), *rechts, (rechts[-1][0], 4), (0, 4)])
-        return rund(band, ecke, 2)
+        return rund(band, ecke, 3)
 
-    def seitenscheiben(w, band, *saeulen, saum=.012, rahmen=RAHMEN, zier=None, stab=RAHMEN):
-        """saeulen: (Linie [(y, z), …], Breite)"""
+    def seitenscheiben(w, band, *saeulen, saum=.012, rahmen=RAHMEN, zier=None, dunkel=-9.):
+        """saeulen: (Linie [(y, z), …], Breite). Hinter der Stelle dunkel sind die Scheiben getönt"""
         if zier:
             w.oben.append(Teil(band.buffer(.013, quad_segs=2), zier))
         w.oben.append(Teil(band, rahmen))
         for g in shapely.get_parts(shapely.difference(band.buffer(-saum), shapely.union_all([strich(w.k.seite(l), b) for l, b in saeulen]))):
-            w.scheibe(rund(g, .012, 1))
+            f = rund(g, .012, 2)
+            y = float(np.interp(f.centroid.x, w.k.S, w.k.y(w.k.T)))
+            w.oben.append(Teil(f, GETOENT if y < dunkel else GLAS, 'Glas'))
 
-    def heckscheibe(w, unten, oben, saum=.02, rahmen=RAHMEN, ecke=.05, wischer=False):
+    def heckscheibe(w, unten, oben, saum=.02, rahmen=RAHMEN, ecke=.05, wischer=False, glas=GLAS):
         (xu, zu), (xo, zo) = unten, oben
         e = w.k.ende
         p = Polygon(w.k.hinten([(0, zu), (xu, zu + .004), (xo, zo), (0, zo + .008)]))
-        p = rund(shapely.union_all([p, affinity.scale(p, -1, 1, origin=(e, 0))]), ecke, 2)
+        p = rund(shapely.union_all([p, affinity.scale(p, -1, 1, origin=(e, 0))]), ecke, 3)
         halb = shapely.box(0, 0, e, 9)
-        w.oben.append(Teil(p & halb, rahmen))
-        w.scheibe(p.buffer(-saum), ((.36, .09), (.50, .025)), achse=e)
+        w.oben += [Teil(p & halb, rahmen), Teil(p.buffer(-saum) & halb, glas, 'Glas')]
         if wischer:
-            w.oben.append(Teil(shapely.box(e - .27, zu + .035, e, zu + .05), RAHMEN))
+            q = np.array([(e - .30 * f, zu + .045 + .02 * f) for f in np.linspace(0, 1, 5)])
+            rohr(w.netze['Stein'], w.k.punkt(q) + w.k.normale(q) * .014, .007, RAHMEN, 4)
+            drehteil(w.mitte, w.k.punkt(q[:1])[0] + (0, .01, -.004), 'y', [(-.035, .001), (-.03, .017), (0, .022)], RAHMEN, 10)
 
     # -------------------------------- Anbauteile
     def spiegel(w, y, z, farbe=None, x=None, halb=(.095, .055, .066)):
         x = x or w.B / 2 - .03
-        rohr(w.netze['Stein'], [(x - .09, y + .02, z - .05), (x + .06, y, z)], .017, GUMMI, 4, deckel=False)
-        kissen(w.netze['Stein' if farbe else 'Lack'], (x + .03 + halb[0], y, z + .035), halb, farbe or LACK, .62, 8, 4, dreh=-8)
-        viereck(w.netze['Stein'], *[(x + .03 + halb[0] + a * halb[0] * .8, y - halb[1] * 1.03 - a * halb[0] * .14, z + .035 + b * halb[2] * .72) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, -1, 0), '#8FA3B0')
+        rohr(w.netze['Stein'], [(x - .09, y + .02, z - .05), (x + .06, y, z)], .017, RAHMEN, 6, deckel=False)
+        m = x + .03 + halb[0], y, z + .035
+        kissen(w.netze['Stein' if farbe else 'Lack'], m, halb, farbe or LACK, .62, 14, 8, dreh=-8)
+        for d, f, vor in ((.90, RAHMEN, .001), (.80, SPIEGEL, .004)):
+            r = [(m[0] + halb[0] * d * np.sign(c) * abs(c) ** .5, y - halb[1] * 1.01 - vor - c * halb[0] * .13, m[2] + halb[2] * d * np.sign(s) * abs(s) ** .5) for c, s in ((math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 16, endpoint=False))]
+            hinzu(w.netze['Glas' if f == SPIEGEL else 'Stein'], [[r[0], r[i], r[i + 1]] for i in range(1, 15)], [[(0, -1, 0)] * 3] * 14, f)
 
     def kennzeichen(w, z, hinten=False, y=None):
         """Schild mit blauem Streifen, die Schrift setzt car.gd davor. Ohne y liegt es dicht auf dem Blech"""
@@ -146,14 +162,17 @@ class Wagen:
 
         def tafel(x0, x1, h, vor, farbe):
             viereck(m, (x0, y + v * vor, z - h), (x1, y + v * vor, z - h), (x1, y + v * vor, z + h), (x0, y + v * vor, z + h), (0, v, 0), farbe)
-        tafel(-.275, .275, .07, 0, GUMMI)
-        viereck(m, *((x, y - v * .06, z + h) for x, h in ((-.275, -.07), (.275, -.07), (.275, .07), (-.275, .07))), (0, -v, 0), GUMMI)
+        tafel(-.268, .268, .063, 0, RAHMEN)
+        viereck(m, *((x, y - v * .06, z + h) for x, h in ((-.268, -.063), (.268, -.063), (.268, .063), (-.268, .063))), (0, -v, 0), GUMMI)
         tafel(-.26, .26, .055, .004, SCHILD)
-        tafel(v * .215, v * .26, .055, .006, EURO)
-        for x in (-.275, .275):
-            viereck(m, (x, y, z - .07), (x, y - v * .06, z - .07), (x, y - v * .06, z + .07), (x, y, z + .07), (x, 0, 0), GUMMI)
-        for h in (-.07, .07):
-            viereck(m, (-.275, y, z + h), (.275, y, z + h), (.275, y - v * .06, z + h), (-.275, y - v * .06, z + h), (0, 0, h), GUMMI)
+        tafel(v * .218, v * .26, .055, .006, EURO)
+        for oben, farbe in ((-.021, SIEGEL), (.021, PLAKETTE))[:1 + hinten]:  # zwischen Ort und Buchstaben
+            r = [(v * .113 + .0175 * math.cos(a), y + v * .007, z + oben + .0175 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 13)]
+            hinzu(m, [[r[0], r[i], r[i + 1]] for i in range(1, 11)], [[(0, v, 0)] * 3] * 10, farbe)
+        for x in (-.268, .268):
+            viereck(m, (x, y, z - .063), (x, y - v * .06, z - .063), (x, y - v * .06, z + .063), (x, y, z + .063), (x, 0, 0), RAHMEN)
+        for h in (-.063, .063):
+            viereck(m, (-.268, y, z + h), (.268, y, z + h), (.268, y - v * .06, z + h), (-.268, y - v * .06, z + h), (0, 0, h), RAHMEN)
 
     def reling(w, y0, y1, hoch=.045, farbe=PLASTIK, innen=.03):
         """Dachreling: Leiste auf zwei Füßen"""
@@ -163,20 +182,94 @@ class Wagen:
         p = np.stack([x, y, z + hoch], 1)
         p[[0, -1], 2] = z[[0, -1]]
         p = np.insert(p, [1, 5], [(x[0], y0 + (y1 - y0) * .05, z[0] + hoch), (x[-1], y1 - (y1 - y0) * .05, z[-1] + hoch)], 0)
-        rohr(w.netze['Stein'], p, .017, farbe, 4, deckel=False)
+        rohr(w.netze['Stein'], p, .015, farbe, 6, deckel=False)
+
+    def antenne(w, y):
+        """Haifischflosse auf dem Dach"""
+        z = float(w.dachdeckel.hoehe(np.array([0.]), np.array([y]))[0]) - .004
+        P = [[(b * s, y + a, z + h) for b, s, a, h in ((.024, -1, t, 0), (.016 * (1 - q), -1, t - q * .035, .055 * q), (.016 * (1 - q), 1, t - q * .035, .055 * q), (.024, 1, t, 0))]
+             for t, q in ((.07, .02), (.03, .35), (-.02, .8), (-.06, 1.), (-.075, .95))]
+        gitter(w.mitte, P, RAHMEN)
+        viereck(w.mitte, *P[-1], (0, -1, 0), RAHMEN)
+
+    # -------------------------------- Innenraum
+    def cockpit(w, y, z, hinten=None, x=.36, bezug=STOFF, ablage=None, wand=None, pult=True):
+        """Sitze, Armaturenbrett und Lenkrad. y und z: Mitte des Sitzkissens vorn, hinten: dasselbe Maß längs für die Rückbank,
+        ablage: (y, z) der Kante über der Rückbank, wand: Trennwand an dieser Stelle. Der Fahrer sitzt links."""
+        m, k = w.innen, w.k
+        w.sitz = -x, y, z
+
+        def sitz(x, y, halb, stuetzen, hoch=.31):
+            kissen(m, (x, y, z), (halb, .27, .10), bezug, .5, 14, 5, kipp=6)
+            kissen(m, (x, y - .31, z + .10 + hoch * .58), (halb - .01, .08, hoch), bezug, .5, 14, 6, kipp=-15)
+            for d in stuetzen:
+                kissen(m, (x + d, y - .43, z + .27 + hoch * 1.12), (.12, .045, .08), bezug, .6, 10, 5, kipp=-12)
+                for b in (-.05, .05):
+                    rohr(m, [(x + d + b, y - .39, z + .10 + hoch), (x + d + b, y - .43, z + .24 + hoch)], .006, RAHMEN, 5, deckel=False)
+        for v in (-1, 1):
+            sitz(v * x, y, .25, (0,))
+        if hinten is not None:
+            sitz(0, hinten, x + .27, (-x, x), .29)
+        if ablage:
+            sx, sy = k._schnitt(ablage[1] + .04)  # der Umriss der Kabine, sonst stechen die Ecken durchs Blech
+            platte = Polygon([*zip(sx, sy), *zip(-sx[::-1], sy[::-1])]).buffer(0).buffer(-.05) & shapely.box(-2, -9, 2, ablage[0])
+            r = [(*p, ablage[1]) for p in shapely.get_coordinates(shapely.simplify(platte, .01).exterior)[:-1]]
+            hinzu(m, [[r[0], r[i], r[i + 1]] for i in range(1, len(r) - 1)], [[(0, 0, 1)] * 3] * (len(r) - 2), INNEN)
+            b = max(p[0] for p in r)
+            viereck(m, (-b, ablage[0], ablage[1]), (b, ablage[0], ablage[1]), (b, ablage[0] - .02, .25), (-b, ablage[0] - .02, .25), (0, 1, 0), INNEN)
+        if wand is not None:
+            dach, r = float(k.oben(1.5)) - .02, .16  # oben rund wie das Dach
+            zs = np.r_[.3, .8, w.schulter(0) - .01, w.schulter(0) + .01, 1.5, dach - r * np.cos(np.linspace(0, 1.4, 5))]
+            b = [float(k.breite(q) if q > w.schulter(0) else w.B / 2 - .04) - .03 - r + math.sqrt(max(r * r - max(q - dach + r, 0) ** 2, 0)) for q in zs]
+            for i in range(len(zs) - 1):
+                viereck(m, (-b[i], wand, zs[i]), (b[i], wand, zs[i]), (b[i + 1], wand, zs[i + 1]), (-b[i + 1], wand, zs[i + 1]), (0, 1, 0), INNEN)
+        # Armaturenbrett: Querschnitt von der Scheibe bis zum Fußraum, folgt vorn der gewölbten Scheibe
+        zu = w.front[0] - .015
+        kante, wulst = y + .49, zu - .03
+        rand = float(k.breite(zu)) - .03
+        P = []
+        for a in np.linspace(-1, 1, 13):
+            q = np.array(k.vorn([(abs(a) * rand * .93, zu + .01)]))
+            vor = float(k.punkt(q)[0, 1]) - .02
+            huegel = .045 * math.exp(-((a * rand + x) / .17) ** 2)  # Haube über den Instrumenten
+            bug = kante - .05 * (1 - a * a)
+            P.append([(a * rand, *p) for p in ((max(vor, bug + .05), zu), ((max(vor, bug) + bug) / 2, zu + .012 + huegel * .5), (bug + .03, wulst + .035 + huegel), (bug, wulst + .01 + huegel * .8),
+                                                (bug + .015, wulst - .05), (bug + .05, wulst - .20), (bug + .16, wulst - .34), (bug + .22, .25))])
+        gitter(m, P, INNEN)
+        if pult:
+            kasten(m, (0, y + .06, z - .02), (.07, .44, .12), INNEN)
+            rohr(m, [(0, y + .22, z + .08), (0, y + .20, z + .20)], .009, CHROM, 5, deckel=False)
+            kissen(m, (0, y + .20, z + .21), (.022, .022, .028), GUMMI, .8, 8, 4)
+        # Lenkrad links, so wie die Spielfigur es greift
+        ly, lz = y + .35, z + .38
+        ring_ = [(-x + .175 * math.cos(q), ly + .175 * math.sin(q) * .42, lz + .175 * math.sin(q) * .91) for q in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
+        rohr(m, ring_, .014, GUMMI, 6, zu=True)
+        for q in (math.radians(195), math.radians(-15), math.radians(270)):
+            rohr(m, [(-x, ly + .01, lz), (-x + .17 * math.cos(q), ly + .17 * math.sin(q) * .42, lz + .17 * math.sin(q) * .91)], .013, INNEN, 5, deckel=False)
+        kissen(m, (-x, ly, lz), (.055, .025, .05), INNEN, .6, 10, 5, kipp=-25)
+        rohr(m, [(-x, ly, lz), (-x, ly + .22, lz - .09)], .028, INNEN, 6, deckel=False)
+
+    def innenspiegel(w):
+        z = w.front[1] - .07
+        y = float(w.k.vorn_(z)) - .05
+        kissen(w.innen, (0, y, z), (.11, .016, .032), RAHMEN, .55, 12, 5, kipp=10)
+        viereck(w.innen, *((a, y - .017, z + b) for a, b in ((-.098, -.022), (.098, -.022), (.098, .022), (-.098, .022))), (0, -1, 0), REFLEKTOR)
+        rohr(w.innen, [(0, y, z), (0, y + .045, z + .04)], .008, RAHMEN, 5, deckel=False)
 
     # -------------------------------- zusammensetzen
-    def fertig(w, winkel=13.):
+    def fertig(w, winkel=9.):
         u, k, m = w.u, w.k, {s: Netz() for s in w.netze}
         tief = w.B / 2 - .42  # so weit innen enden die Radhäuser, eingeschlagene Räder brauchen Platz
-        w.unten += [Teil(Polygon(u.seite(kreis(y, w.r, w.R, 5) + [(y + w.R, w.r)])), tief=tief, rand=GUMMI) for y in (w.va, w.ha)]
+        w.unten += [Teil(Polygon(u.seite(kreis(y, w.r, w.R, 9) + [(y + w.R, w.r)])), tief=tief, rand=GUMMI) for y in (w.va, w.ha)]
         spalten = u.spalten(winkel)
         b, l = u.netzlinien(spalten, w.zeilen)
         if w.sicke:
             l.append(LineString([(a, float(w.sicke(u.y(np.interp(a, u.S, u.T))))) for a in spalten]))
         belege(m, u, b, w.unten, l)
+        for f in w.glaeser:
+            belege(m, u, f & b, [Teil(f, KLAR, 'Glas', .001)], l)
         for y in (w.va, w.ha):  # Rückwand der Radhäuser
-            p = [(tief, a, max(c, float(u.unten(np.interp(-a, -u.y(u.T), u.T))))) for a, c in kreis(y, w.r, w.R + .03, 5)]
+            p = [(tief, a, max(c, float(u.unten(np.interp(-a, -u.y(u.T), u.T))))) for a, c in kreis(y, w.r, w.R + .03, 9)]
             for i in range(len(p)):
                 hinzu(m['Stein'], [[(tief, y, .3), p[i - 1], p[i]]], [[(1, 0, 0)] * 3], GUMMI)
         achsen = [y + d for y in (w.va, w.ha) for d in (-w.R, w.R)]
@@ -186,7 +279,6 @@ class Wagen:
             if min(abs((a[1] + c[1]) / 2 - y) for y in (w.va, w.ha)) < w.R:
                 a, c = a * (0, 1, 1) + (tief, 0, 0), c * (0, 1, 1) + (tief, 0, 0)
             viereck(m['Stein'], a, c, c * (0, 1, 1), a * (0, 1, 1), (0, 0, -1), GUMMI)
-        rechts, links = {s: Netz() for s in m}, {s: Netz() for s in m}  # die Kabine, ihre Lichtstreifen sind nicht symmetrisch
         bereich = w.haube.bereich(spalten)
         if k:  # unter der Kabine ausgespart
             ks = k.spalten(winkel)
@@ -197,18 +289,16 @@ class Wagen:
             G[[0, -1], 0] = -1
             bereich = bereich - Polygon(G[:, :2]).buffer(-.05)
             b, l = k.netzlinien(ks, w.kzeilen)
-            for seite, netze in ((1, rechts), (-1, links)):
-                belege(netze, k, b, [q for q in w.oben if q.nur != -seite], l, w.grund)
-            belege(m, w.dachdeckel, w.dachdeckel.bereich(ks), w.dach, w.dachdeckel.raster(.42, (.3, .65)), w.grund)
+            belege(m, k, b, w.oben, l, w.grund)
+            belege(m, w.dachdeckel, w.dachdeckel.bereich(ks), w.dach, w.dachdeckel.raster(.30, (.3, .6, .85)), w.grund)
         else:
             bereich = w.ausschnitt(bereich, m)
         for f in shapely.get_parts(bereich):
-            if f.area > .002:
-                belege(m, w.haube, f, w.deckel, w.haube.raster(.32, (.3, .65)))
+            if f.area > 1e-5:
+                belege(m, w.haube, f, w.deckel, w.haube.raster(.24, (.3, .55, .8)))
         for s, n in m.items():
             n.plus(w.netze[s])
-            for q in (spiegelbild(n), rechts[s], spiegelbild(links[s])):
-                n.plus(q)
+            n.plus(spiegelbild(n))
         m['Stein'].plus(w.mitte)
         return m
 
@@ -230,20 +320,24 @@ class Felge:
         return n / np.linalg.norm(n, axis=1)[:, None]
 
 
-def rad(r, breite, art='fuenf', felge=FELGE, quote=.63, seg=16):
+def rad(r, breite, art='fuenf', felge=FELGE, quote=.63, seg=32):
     """Reifen und Felge, Achse = x, die Außenseite zeigt nach +x. quote: Felgenradius zu Radradius"""
     m = {'Lack': Netz(), 'Stein': Netz()}
     b, f = breite / 2, r * quote
-    drehteil(m['Stein'], (0, 0, 0), 'x', [(-b + .015, f), (-b, f + (r - f) * .5), (-b + .022, r), (b - .022, r), (b, f + (r - f) * .5), (b - .012, f)], GUMMI, seg)
+    drehteil(m['Stein'], (0, 0, 0), 'x', [(-b + .015, f), (-b, f + (r - f) * .5), (-b + .010, r - .012), (-b + .024, r), (b - .024, r), (b - .010, r - .012), (b, f + (r - f) * .5), (b - .010, f)], REIFEN, seg)
     drehteil(m['Stein'], (0, 0, 0), 'x', [(-b + .04, .001), (-b + .015, f)], GUMMI, seg)  # innen zu, sonst schaut man unter dem Wagen hindurch
     if art == 'chrom':  # Weißwandreifen
-        drehteil(m['Stein'], (.003, 0, 0), 'x', [(b, f + (r - f) * .56), (b - .004, f + (r - f) * .22)], '#F2EEE2', seg)
+        drehteil(m['Stein'], (.003, 0, 0), 'x', [(b, f + (r - f) * .56), (b - .004, f + (r - f) * .22)], CREME, seg)
     F = Felge([(0, b - .045), (f * .3, b - .042), (f * .75, b - .030), (f * .90, b - .014), (f, b - .012)])
     kreisform = Polygon([(f * math.cos(2 * math.pi * i / seg), f * math.sin(2 * math.pi * i / seg)) for i in range(seg)])
-    ring = Polygon(kreis(0, 0, f * .87, 4)) - Polygon(kreis(0, 0, f * .24, 2))
+    ring = Polygon(kreis(0, 0, f * .87, 8)) - Polygon(kreis(0, 0, f * .24, 4))
+    scheibe = Polygon(kreis(0, 0, f * .70, 6))
     strahl = lambda w, b0, b1: affinity.rotate(Polygon([(0, -b0 / 2), (f, -b1 / 2), (f, b1 / 2), (0, b0 / 2)]), w, origin=(0, 0))
-    luecken = lambda speichen, ecke: [Teil(rund(g, f * ecke, 1), FELGENTIEFE, hoch=-.05, rand='#8A9198') for g in shapely.get_parts(ring - shapely.union_all(speichen))]
-    teile, linien = [], []
+
+    def luecken(speichen, ecke):  # durch sie sieht man die Bremsscheibe
+        l = [rund(g, f * ecke, 2) for g in shapely.get_parts(ring - shapely.union_all(speichen))]
+        return [Teil(g, FELGENTIEFE, hoch=-.05, rand=felge) for g in l] + [Teil(g & scheibe, SCHEIBENBREMSE, hoch=-.05, rand=felge) for g in l]
+    teile = []
     if art == 'fuenf':
         teile = luecken([strahl(72 * i + 90, f * .36, f * .26) for i in range(5)], .05)
     elif art == 'doppel':
@@ -251,15 +345,16 @@ def rad(r, breite, art='fuenf', felge=FELGE, quote=.63, seg=16):
     elif art == 'viele':
         teile = luecken([strahl(40 * i + 90, f * .15, f * .11) for i in range(9)], .03)
     elif art == 'kappe':
-        teile = [Teil(affinity.rotate(rund([(f * .50, -f * .09), (f * .80, -f * .14), (f * .80, f * .14), (f * .50, f * .09)], f * .05, 1), 45 * i, origin=(0, 0)), FELGENTIEFE, hoch=-.012) for i in range(8)]
+        teile = [Teil(affinity.rotate(rund([(f * .50, -f * .09), (f * .80, -f * .14), (f * .80, f * .14), (f * .50, f * .09)], f * .05, 2), 45 * i, origin=(0, 0)), FELGENTIEFE, hoch=-.012) for i in range(8)]
     elif art == 'stahl':
-        teile = [Teil(Polygon(kreis(f * .66 * math.cos(w), f * .66 * math.sin(w), f * .11, 2)), FELGENTIEFE, hoch=-.03) for w in (math.pi * i / 4 for i in range(8))]
-        teile.append(Teil(Polygon(kreis(0, 0, f * .34, 3)), PLASTIK, hoch=.02))
+        teile = [Teil(Polygon(kreis(f * .66 * math.cos(w), f * .66 * math.sin(w), f * .11, 3)), FELGENTIEFE, hoch=-.03) for w in (math.pi * i / 4 for i in range(8))]
+        teile.append(Teil(Polygon(kreis(0, 0, f * .34, 5)), PLASTIK, hoch=.02))
     if art in ('fuenf', 'doppel', 'viele'):
-        teile.append(Teil(Polygon(kreis(0, 0, f * .13, 2)), '#5C636B', hoch=.004))
-    belege(m, F, kreisform, teile, linien, ('Stein', CREME if art == 'chrom' else felge))
+        teile.append(Teil(Polygon(kreis(0, 0, f * .13, 4)), RAHMEN, hoch=.004))
+        teile += [Teil(Polygon(kreis(f * .185 * math.cos(w), f * .185 * math.sin(w), f * .028, 2)), FELGENTIEFE, hoch=-.008) for w in (2 * math.pi * i / 5 + .3 for i in range(5))]
+    belege(m, F, kreisform, teile, [], ('Stein', CREME if art == 'chrom' else felge))
     if art == 'chrom':
-        drehteil(m['Stein'], (b - .035, 0, 0), 'x', [(0, f * .66), (.022, f * .60), (.040, f * .36), (.046, .001)], CHROM, 12)
+        drehteil(m['Stein'], (b - .035, 0, 0), 'x', [(0, f * .66), (.022, f * .60), (.040, f * .36), (.046, .001)], CHROM, 24)
     return m['Stein']
 
 
@@ -283,12 +378,12 @@ def kompakt():
     w.grill(rund([(-1, .275), (.42, .275), (.50, .43), (-1, .43)], .02), (.31, .35, .39))
     w.grill(rund([(-1, .595), (g(20), .595), (g(20), .645), (-1, .645)], .012), (.612,), .012, strebe=CHROM, dick=.010)
     s = g(30)
-    w.unten += [Teil(rund([(s, .29), (s + .24, .30), (s + .20, .41), (s + .03, .39)], .02), GUMMI, hoch=-.015), Teil(Polygon(kreis(s + .11, .345, .034, 2)), LICHT)]
+    w.unten += [Teil(rund([(s, .29), (s + .24, .30), (s + .20, .41), (s + .03, .39)], .02), GUMMI, hoch=-.015), Teil(Polygon(kreis(s + .11, .345, .034, 5)), REFLEKTOR)]
     a, b = g(21), g(78)
     lampe = rund([(a, .590), (a + .16, .580), (b - .08, .635), (b, .72), (b - .22, .715), (a + .03, .655)], .02)
     w.leuchte(lampe, *[(Polygon(kreis(a + d, h, .034, 2)), LICHT) for d, h in ((.17, .628), (.31, .648))], (shapely.box(b - .17, 0, 9, 2), BLINKER))
     leuchte = rund([(e - .44, .80), (e - .98, .815), (e - 1.08, .90), (e - .92, .985), (e - .46, .95)], .025)
-    w.leuchte(leuchte, (shapely.box(0, .865, 9, .90), LICHT), (shapely.box(0, .83, 9, .865), BLINKER), farbe=ROT)
+    w.leuchte(leuchte, (shapely.box(0, .865, 9, .90), KLARGLAS), (shapely.box(0, .83, 9, .865), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .60), (e - .52, .60), (e - .56, .80)]), FUGE)]
     w.linie([(.80, 1.2), (.82, .92), (.84, .78), (.84, .50), (.79, .32), (.72, .262), (-.12, .262), (-.19, .32), (-.19, 1.2)],
             [(-.19, .32), (-.25, .262), (-.78, .262), (-.89, .36), (-.98, .56), (-1.12, .76), (-1.17, 1.2)])
@@ -299,6 +394,9 @@ def kompakt():
     w.heckscheibe((.60, 1.045), (.52, 1.30), wischer=True)
     w.deckel.append(Teil(strich([(-1, 1.955), (.50, 1.93), (.655, 1.78), (.70, 1.3), (.72, .70)]), FUGE))
     w.spiegel(.70, 1.00)
+    w.cockpit(0, .36, -.84, .36, ablage=(-1.22, .93))
+    w.innenspiegel()
+    w.antenne(-1.40)
     w.kennzeichen(.505)
     w.kennzeichen(.73, True)
     return w
@@ -323,12 +421,12 @@ def kleinwagen():
     w.unten += [w.streifen(0, .25, PLASTIK), Teil(strich(u.seite([(1.2, .47), (-1.4, .47)]), .05) & shapely.box(g(89), 0, g(91), 2), PLASTIK, hoch=.008)]
     w.grill(rund([(-1, .30), (.34, .32), (.42, .40), (.34, .42), (-1, .42)], .03), (.345, .38))
     a = g(38)
-    kreisring = lambda s, v, r: Polygon(kreis(s, v, r, 4))
+    kreisring = lambda s, v, r: Polygon(kreis(s, v, r, 8))
     w.leuchte(kreisring(a, .635, .092), (kreisring(a, .635, .052), LICHT), rahmen=CHROM, saum=.016)
     w.leuchte(kreisring(a - .02, .475, .036), rahmen=PLASTIK, farbe=BLINKER)
     b = g(136)
     w.leuchte(kreisring(b, .845, .078), (kreisring(b, .845, .038), DUNKELROT), rahmen=CHROM, farbe=ROT, saum=.013)
-    w.leuchte(kreisring(b, .68, .058), (kreisring(b, .68, .030), LICHT), rahmen=CHROM, farbe=BLINKER, saum=.013)
+    w.leuchte(kreisring(b, .68, .058), (kreisring(b, .68, .030), KLARGLAS), rahmen=CHROM, farbe=BLINKER, saum=.013)
     w.unten += [Teil(strich([(e, .565), (e - .44, .565), (e - .47, 1.2)]), FUGE)]
     w.linie([(.70, 1.2), (.72, .92), (.73, .50), (.69, .33), (.61, .27), (-.34, .27), (-.42, .34), (-.45, .6), (-.45, 1.2)])
     w.griff(-.30, .84, farbe=CHROM)
@@ -337,6 +435,9 @@ def kleinwagen():
     w.heckscheibe((.54, 1.07), (.47, 1.36), ecke=.07, wischer=True)
     w.deckel.append(Teil(strich([(-1, 1.62), (.36, 1.585), (.545, 1.42), (.60, 1.1), (.62, .6)]), FUGE))
     w.spiegel(.60, 1.01)
+    w.cockpit(-.08, .42, -.80, .32, ablage=(-1.18, .95))
+    w.innenspiegel()
+    w.antenne(-1.25)
     w.kennzeichen(.54)
     w.kennzeichen(.71, True)
     return w
@@ -368,7 +469,7 @@ def limousine():
     lampe = rund([(a, .625), (b - .10, .655), (b, .735), (b - .18, .745), (a - .015, .705)], .015)
     w.leuchte(lampe, *[(shapely.box(a + d, .645, a + d + .055, .70), LICHT) for d in (.05, .13, .21)], (shapely.box(b - .10, 0, 9, 2), BLINKER))
     leuchte = rund([(e - .40, .84), (e - .80, .835), (e - 1.10, .87), (e - 1.13, .935), (e - .42, .955)], .015)
-    w.leuchte(leuchte, (shapely.box(0, .905, 9, 2), DUNKELROT), (shapely.box(e - .62, .85, e - .46, .895), LICHT), farbe=ROT)
+    w.leuchte(leuchte, (shapely.box(0, .905, 9, 2), DUNKELROT), (shapely.box(e - .62, .85, e - .46, .895), KLARGLAS), farbe=ROT)
     w.unten += [Teil(strich([(e, .60), (e - .56, .60), (e - .60, .82), (e - .62, 1.2)]), FUGE), Teil(shapely.box(e - .40, .92, e + 1, .933), CHROM)]
     w.linie([(1.02, 1.2), (1.05, .92), (1.06, .50), (1.01, .32), (.94, .255), (-.03, .255), (-.10, .32), (-.10, 1.2)],
             [(-.10, .32), (-.16, .255), (-.72, .255), (-.83, .36), (-.92, .56), (-1.06, .76), (-1.14, 1.2)])
@@ -380,6 +481,9 @@ def limousine():
     w.heckscheibe((.62, 1.065), (.54, 1.29))
     w.deckel += [Teil(strich([(-1, 2.20), (.52, 2.17), (.70, 1.98), (.74, 1.4), (.76, .8)]), FUGE), Teil(strich([(.66, -1.5), (.70, -1.9), (.69, -2.4)]), FUGE)]
     w.spiegel(.80, 1.005)
+    w.cockpit(.08, .35, -.80, .37, ablage=(-1.18, .97))
+    w.innenspiegel()
+    w.antenne(-.95)
     w.kennzeichen(.505)
     w.kennzeichen(.74, True)
     # Dachschild fürs Taxi
@@ -388,7 +492,7 @@ def limousine():
     p = [(-.26, .065), (.26, .065), (.235, -.05), (-.235, -.05)]
     for v in (1, -1):
         f = [(x, -.28 + v * (.055 if h < 0 else .035), z + .105 + h) for x, h in p]
-        viereck(s, *f, (0, v, .1), '#F6C62B')
+        viereck(s, *f, (0, v, .1), LEUCHTGELB)
         zug = {'T': [[(0, 1), (1, 1)], [(.5, 0), (.5, 1)]], 'A': [[(0, 0), (.5, 1), (1, 0)], [(.22, .35), (.78, .35)]], 'X': [[(0, 0), (1, 1)], [(0, 1), (1, 0)]], 'I': [[(.5, 0), (.5, 1)]]}
         for i, b in enumerate('TAXI'):
             for l in zug[b]:
@@ -397,7 +501,7 @@ def limousine():
                     P = [(-v * x, -.28 + v * (.0565 - (h + .05) * .174), z + .105 + h) for x, h in q]
                     hinzu(s, [P], [[(0, v, .1)] * 3], GUMMI)
     for a, b in zip(p, p[1:] + p[:1]):
-        viereck(s, *[(x, -.28 + v * (.055 if h < 0 else .035), z + .105 + h) for (x, h), v in ((a, 1), (b, 1), (b, -1), (a, -1))], ((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2 - .01), '#F6C62B')
+        viereck(s, *[(x, -.28 + v * (.055 if h < 0 else .035), z + .105 + h) for (x, h), v in ((a, 1), (b, 1), (b, -1), (a, -1))], ((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2 - .01), LEUCHTGELB)
     w.extra['Taxischild'] = {'Stein': s}
     return w
 
@@ -424,18 +528,21 @@ def kombi():
     lampe = rund([(a, .575), (a + .22, .57), (b, .665), (b - .03, .735), (a + .10, .70), (a + .035, .66)], .012)
     w.leuchte(lampe, (rund([(a + .06, .60), (a + .16, .595), (a + .17, .655), (a + .07, .65)], .01, 1), LICHT), (rund([(a + .19, .60), (a + .29, .615), (a + .30, .675), (a + .20, .66)], .01, 1), LICHT), (shapely.box(b - .14, 0, 9, 2), BLINKER))
     leuchte = rund([(e - .62, .69), (e - .92, .705), (e - .98, .925), (e - .72, .935), (e - .68, .81)], .02)
-    w.leuchte(leuchte, (shapely.box(0, .78, 9, .83), LICHT), (shapely.box(0, .735, 9, .78), BLINKER), farbe=ROT)
+    w.leuchte(leuchte, (shapely.box(0, .78, 9, .83), KLARGLAS), (shapely.box(0, .735, 9, .78), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .55), (e - .58, .55), (e - .65, .85), (e - .71, 1.2)]), FUGE)]
     w.linie([(.98, 1.2), (1.0, .92), (1.01, .50), (.96, .33), (.89, .265), (-.05, .265), (-.12, .33), (-.12, 1.2)],
             [(-.12, .33), (-.18, .265), (-.70, .265), (-.81, .37), (-.90, .56), (-1.03, .76), (-1.09, 1.2)])
     w.griff(.01, .85)
     w.griff(-.92, .86)
     w.frontscheibe((.71, 1.005), (.575, 1.33))
-    w.seitenscheiben(w.seitenband([(-2.05, .9), (-1.95, 1.10), (-1.80, 1.30), (-1.74, 1.5)], ecke=.025), ([(-.12, .9), (-.15, 1.45)], .085), ([(-1.10, .9), (-1.13, 1.45)], .07))
-    w.heckscheibe((.62, 1.04), (.55, 1.32), wischer=True)
+    w.seitenscheiben(w.seitenband([(-2.05, .9), (-1.95, 1.10), (-1.80, 1.30), (-1.74, 1.5)], ecke=.025), ([(-.12, .9), (-.15, 1.45)], .085), ([(-1.10, .9), (-1.13, 1.45)], .07), dunkel=-.2)
+    w.heckscheibe((.62, 1.04), (.55, 1.32), wischer=True, glas=GETOENT)
     w.deckel.append(Teil(strich([(-1, 2.15), (.50, 2.12), (.67, 1.95), (.72, 1.4), (.74, .8)]), FUGE))
-    w.reling(.02, -1.68, farbe='#B9BFC5')
+    w.reling(.02, -1.68, farbe=CHROM)
     w.spiegel(.77, 1.005)
+    w.cockpit(.06, .37, -.80, .36, ablage=(-1.20, .92))
+    w.innenspiegel()
+    w.antenne(-1.62)
     w.kennzeichen(.485)
     w.kennzeichen(.74, True)
     return w
@@ -458,28 +565,32 @@ def suv():
              kehle=[(0, .075)], woelbung=[(.20, 0), (0, .03), (-.8, .04), (-1.6, .025), (-1.80, 0)], tief=(.32, .38), form=(2.5, 3.6))
     u, e, g = w.u, w.u.ende, w.u.blick
     w.unten.append(w.streifen(0, [(0, .42), (g(60), .42), (g(89), .385), (g(91), .385), (g(120), .45), (e, .45)], PLASTIK))
-    w.unten += [Teil(Polygon(u.seite(kreis(y, w.r, w.R + .055, 5) + [(y + w.R + .055, w.r)])), PLASTIK, hoch=.010) for y in (w.va, w.ha)]
-    w.unten += [Teil(rund([(-1, .27), (.46, .27), (.40, .34), (-1, .34)], .015), '#B9BFC5', hoch=.006), Teil(rund([(e + 1, .32), (e - .46, .32), (e - .40, .39), (e + 1, .39)], .015), '#B9BFC5', hoch=.006)]
+    w.unten += [Teil(Polygon(u.seite(kreis(y, w.r, w.R + .055, 9) + [(y + w.R + .055, w.r)])), PLASTIK, hoch=.010) for y in (w.va, w.ha)]
+    w.unten += [Teil(rund([(-1, .27), (.46, .27), (.40, .34), (-1, .34)], .015), CHROM, hoch=.006), Teil(rund([(e + 1, .32), (e - .46, .32), (e - .40, .39), (e + 1, .39)], .015), CHROM, hoch=.006)]
     rahmen = rund([(-1, .60), (.40, .60), (.44, .80), (-1, .80)], .03)
-    w.unten.append(Teil(rahmen.buffer(.014, quad_segs=2), '#B9BFC5', hoch=.004))
+    w.unten.append(Teil(rahmen.buffer(.014, quad_segs=2), CHROM, hoch=.004))
     w.grill(rahmen, (.655, .705, .755), .035, dick=.02)
     a, b = .50, g(70)
     lampe = rund([(a, .705), (b, .725), (b + .02, .83), (a - .005, .825)], .02)
     w.leuchte(lampe, (Polygon(kreis(a + .10, .767, .042, 3)), LICHT), (Polygon(kreis(a + .22, .772, .042, 3)), LICHT), (shapely.box(b - .09, 0, 9, 2), BLINKER))
-    w.leuchte(Polygon(kreis(g(38), .50, .045, 3)), rahmen=GUMMI, farbe=LICHT, saum=.02)
+    nebel = Polygon(kreis(g(38), .50, .045, 6))
+    w.leuchte(nebel, (nebel, LICHT), rahmen=GUMMI, saum=.02)
     leuchte = rund([(e - .66, .80), (e - 1.0, .81), (e - 1.02, 1.0), (e - .66, 1.0)], .025)
-    w.leuchte(leuchte, (shapely.box(0, .88, 9, .922), LICHT), (shapely.box(0, .838, 9, .88), BLINKER), farbe=ROT)
+    w.leuchte(leuchte, (shapely.box(0, .88, 9, .922), KLARGLAS), (shapely.box(0, .838, 9, .88), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .60), (e - .60, .60), (e - .64, .84), (e - .64, 1.3)]), FUGE)]
     w.linie([(.84, 1.3), (.86, 1.0), (.86, .58), (.81, .41), (.74, .35), (-.09, .35), (-.16, .41), (-.16, 1.3)],
             [(-.16, .41), (-.22, .35), (-.68, .35), (-.79, .45), (-.90, .70), (-1.05, .90), (-1.10, 1.3)])
     w.griff(-.03, .955)
     w.griff(-.94, .965)
     w.frontscheibe((.75, 1.105), (.62, 1.53))
-    w.seitenscheiben(w.seitenband([(-1.90, 1.0), (-1.80, 1.22), (-1.64, 1.50), (-1.58, 1.7)], ecke=.03), ([(-.16, 1.0), (-.18, 1.65)], .09), ([(-1.12, 1.0), (-1.12, 1.65)], .075))
-    w.heckscheibe((.66, 1.155), (.58, 1.515), wischer=True)
+    w.seitenscheiben(w.seitenband([(-1.90, 1.0), (-1.80, 1.22), (-1.64, 1.50), (-1.58, 1.7)], ecke=.03), ([(-.16, 1.0), (-.18, 1.65)], .09), ([(-1.12, 1.0), (-1.12, 1.65)], .075), dunkel=-.2)
+    w.heckscheibe((.66, 1.155), (.58, 1.515), wischer=True, glas=GETOENT)
     w.deckel.append(Teil(strich([(-1, 2.09), (.56, 2.07), (.72, 1.90), (.76, 1.3), (.78, .7)]), FUGE))
     w.reling(-.02, -1.62, .05, PLASTIK)
     w.spiegel(.68, 1.13, PLASTIK, halb=(.105, .06, .085))
+    w.cockpit(.03, .56, -.84, .38, ablage=(-1.24, 1.06))
+    w.innenspiegel()
+    w.antenne(-1.58)
     w.kennzeichen(.515)
     w.kennzeichen(.79, True)
     return w
@@ -505,20 +616,20 @@ def kastenwagen():
     w.unten.append(Teil(strich(u.seite([(1.12, .60), (-.98, .60)]), .075), PLASTIK, hoch=.012))
     w.unten.append(Teil(strich(u.seite([(-2.02, .60), (-2.40, .60)]), .075), PLASTIK, hoch=.012))
     w.grill(rund([(-1, .635), (.44, .635), (.40, .765), (-1, .765)], .02), (.665, .70, .735), dick=.012)
-    w.grill(rund([(-1, .30), (.50, .30), (.50, .385), (-1, .385)], .02), (.335,), .02, strebe='#4A4F56')
+    w.grill(rund([(-1, .30), (.50, .30), (.50, .385), (-1, .385)], .02), (.335,), .02)
     a, b = .50, g(72)
     lampe = rund([(a, .635), (b - .06, .66), (b + .02, .86), (b - .12, .90), (a + .06, .80)], .03)
     w.leuchte(lampe, (Polygon(kreis(a + .13, .72, .055, 3)), LICHT), (shapely.box(b - .13, 0, 9, 2), BLINKER))
     c = g(135)
     leuchte = rund([(c - .10, .70), (c + .06, .70), (c + .06, 1.14), (c - .10, 1.14)], .02, 1)
-    w.leuchte(leuchte, (shapely.box(0, .80, 9, .90), LICHT), (shapely.box(0, .90, 9, .99), BLINKER), farbe=ROT)
+    w.leuchte(leuchte, (shapely.box(0, .80, 9, .90), KLARGLAS), (shapely.box(0, .90, 9, .99), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .53), (e, 2)], .014), FUGE), Teil(strich([(e + 1, .535), (c + .10, .535), (c + .10, 2)]), FUGE)]
     ke = k.ende
     kc = k.blick(150)
     w.oben += [Teil(strich([(ke, 0), (ke, 1.95)], .014), FUGE), Teil(strich([(ke + 1, 1.95), (kc, 1.95), (kc, 0)]), FUGE)]
     w.linie([(1.30, 1.4), (1.30, 1.1), (1.27, .62), (1.20, .36), (.52, .36), (.42, .44), (.42, 1.4)], [(.42, .44), (.36, .32), (-.70, .32), (-.78, .42), (-.78, 1.4)])
     w.linie([(.42, 1.0), (.42, 1.90)], [(-.78, 1.0), (-.78, 1.90), (.42, 1.90)], k=k)
-    w.unten.append(Teil(strich(u.seite([(-.78, 1.095), (-2.25, 1.095)]), .03), FUGE))  # Laufschiene der Schiebetür
+    w.unten.append(Teil(strich(u.seite([(-.78, 1.095), (-2.25, 1.095)]), .03), PLASTIK, hoch=-.012))  # Laufschiene der Schiebetür
     w.griff(.56, 1.0, farbe=PLASTIK)
     w.griff(.28, 1.0, farbe=PLASTIK)
     w.unten.append(Teil(rund([(e - .17, .92), (e - .06, .92), (e - .06, .97), (e - .17, .97)], .01, 1), PLASTIK, hoch=.02))
@@ -526,6 +637,7 @@ def kastenwagen():
     w.seitenscheiben(w.seitenband([(.50, 1.0), (.50, 2.0)], unten=.05, oben=.05, saeule=.07), ([(1.36, 1.0), (1.36, 2.0)], .03))
     w.deckel.append(Teil(strich([(-1, 2.33), (.50, 2.29), (.72, 2.08), (.80, 1.7), (.86, 1.3)]), FUGE))
     w.spiegel(1.42, 1.22, PLASTIK, w.B / 2, (.10, .06, .15))
+    w.cockpit(.74, .80, None, .48, wand=.24, pult=False)
     w.kennzeichen(.53)
     w.kennzeichen(.75, True)
     return w
@@ -549,14 +661,14 @@ def oldtimer():
              kehle=[(0, .15)], woelbung=[(.44, .03), (.2, .065), (-.15, .08), (-.6, .06), (-.88, .02)], tief=(.34, .42), form=(2.1, 2.1), grund=('Stein', CREME))
     u, e, g = w.u, w.u.ende, w.u.blick
     # Kühlergrill: flaches Oval mit waagerechten Stäben
-    oval = Polygon(kreis(0, .605, .31, 6, .105))
-    w.unten += [Teil(oval.buffer(.020, quad_segs=2), CHROM, hoch=.012), Teil(oval, GUMMI, hoch=-.02)]
+    oval = Polygon(kreis(0, .605, .31, 9, .105))
+    w.unten += [Teil(oval.buffer(.020, quad_segs=2), CHROM, hoch=.012), Teil(oval, GRILL, hoch=-.02)]
     w.unten += [Teil(shapely.box(-1, z, 9, z + .014) & oval, CHROM, hoch=0.) for z in (.545, .598, .651)]
     w.unten.append(Teil(strich(u.seite([(1.80, .70), (1.0, .72), (-1.0, .70), (-1.72, .66)]), .020), CHROM, hoch=.008))
-    w.leuchte(Polygon(kreis(g(33), .545, .028, 3)), rahmen=CHROM, farbe=BLINKER, saum=.012)
+    w.leuchte(Polygon(kreis(g(33), .545, .028, 5)), rahmen=CHROM, farbe=BLINKER, saum=.012)
     c = g(141)
-    w.leuchte(Polygon(kreis(c, .62, .045, 3)), rahmen=CHROM, farbe=ROT, saum=.014)
-    w.leuchte(Polygon(kreis(c, .745, .030, 3)), rahmen=CHROM, farbe=BLINKER, saum=.012)
+    w.leuchte(Polygon(kreis(c, .62, .045, 6)), rahmen=CHROM, farbe=ROT, saum=.014)
+    w.leuchte(Polygon(kreis(c, .745, .030, 5)), rahmen=CHROM, farbe=BLINKER, saum=.012)
     w.linie([(.74, 1.3), (.78, .90), (.79, .52), (.73, .34), (.66, .27), (-.34, .27), (-.42, .34), (-.45, .60), (-.44, 1.3)])
     w.griff(-.28, .80, .15, CHROM)
     w.frontscheibe((.52, 1.055), (.42, 1.30), rahmen=CHROM)
@@ -566,8 +678,8 @@ def oldtimer():
     m = w.netze['Stein']
     # Scheinwerfer in Chromringen vorn auf den Kotflügeln
     p, n = u.punkt(np.array([[g(24), .70]]))[0], 0
-    drehteil(m, (p[0], p[1] - .10, p[2]), 'y', [(0, .098), (.11, .103), (.13, .098), (.135, .084)], CHROM, 14)
-    drehteil(m, (p[0], p[1] - .10, p[2]), 'y', [(.128, .086), (.145, .06), (.152, .001)], '#E9F0F2', 14)
+    drehteil(m, (p[0], p[1] - .10, p[2]), 'y', [(0, .098), (.11, .103), (.13, .098), (.135, .084)], CHROM, 28)
+    drehteil(m, (p[0], p[1] - .10, p[2]), 'y', [(.128, .086), (.145, .06), (.152, .001)], KLARGLAS, 28)
     # Stoßstangen folgen der Karosserie, mit Hörnern
     for hinten, z in ((False, .42), (True, .46)):
         s = np.linspace(e, g(112), 9) if hinten else np.linspace(0, g(66), 9)
@@ -576,11 +688,13 @@ def oldtimer():
         P[:, 2] = z
         if hinten:
             P[0, 0] = 0
-        rohr(m, P, .045, CHROM, 6, flach=1.15)
+        rohr(m, P, .045, CHROM, 10, flach=1.15)
         x = .34
         i = np.interp(x, P[:, 0], P[:, 1])
         kissen(m, (x, i + (-.02 if hinten else .02), z + .02), (.024, .045, .10), CHROM, .7, 6, 4)
     w.spiegel(.74, .98, CHROM, .66, (.055, .03, .055))
+    w.cockpit(-.10, .41, -.76, .29, LEDER, ablage=(-1.12, .90), pult=False)
+    w.innenspiegel()
     w.kennzeichen(.42, y=2.165)
     w.kennzeichen(.46, True, -2.17)
     return w
@@ -604,8 +718,8 @@ def cabrio():
     lampe = rund([(a, .545), (a + .20, .535), (b, .615), (b - .10, .69), (a + .10, .66), (a + .01, .60)], .035)
     w.leuchte(lampe, (Polygon(kreis(a + .13, .60, .048, 3)), LICHT), (Polygon(kreis(a + .27, .62, .036, 3)), LICHT), (shapely.box(b - .12, 0, 9, 2), BLINKER))
     c = g(143)
-    for d, kern in ((0, BLINKER), (.15, LICHT)):
-        w.leuchte(Polygon(kreis(c + d, .73, .058, 4)), (Polygon(kreis(c + d, .73, .030, 3)), kern), farbe=ROT)
+    for d, kern in ((0, BLINKER), (.15, KLARGLAS)):
+        w.leuchte(Polygon(kreis(c + d, .73, .058, 7)), (Polygon(kreis(c + d, .73, .030, 5)), kern), farbe=ROT)
     w.linie([(.60, 1.2), (.64, .76), (.65, .46), (.60, .30), (.52, .235), (-.50, .235), (-.58, .32), (-.62, .60), (-.60, 1.2)])
     w.griff(-.44, .735)
     w.deckel += [Teil(strich([(-1, 1.76), (.40, 1.73), (.58, 1.55), (.63, 1.1), (.64, .75)]), FUGE), Teil(strich([(.56, -1.0), (.60, -1.35), (.55, -1.80), (-1, -1.84)]), FUGE)]
@@ -623,31 +737,30 @@ def cabrio():
             t = lambda c, h: np.array((c[0] * (1 - .05 * h), c[1], c[2] - .10 * h))
             viereck(netze['Stein'], A, B_, t(B_, 1), t(A, 1), innen * (1, 1, 0) + (0, 0, .3), PLASTIK)
             viereck(netze['Stein'], t(A, 1), t(B_, 1), t(B_, 1) * (1, 1, 0) + (0, 0, .30), t(A, 1) * (1, 1, 0) + (0, 0, .30), innen * (1, 1, 0), STOFF)
-        viereck(netze['Stein'], (0, .5, .30), (.7, .5, .30), (.7, -.9, .30), (0, -.9, .30), (0, 0, 1), '#3A3431')
+        viereck(netze['Stein'], (0, .5, .30), (.7, .5, .30), (.7, -.9, .30), (0, -.9, .30), (0, 0, 1), INNEN)
         return bereich - loch
     w.ausschnitt = ausschnitt
     # Sitze, Armaturenbrett, Mitteltunnel
-    kissen(m, (.33, -.22, .46), (.24, .27, .10), LEDER, .5, 10, 4, kipp=6)
-    kissen(m, (.33, -.53, .74), (.23, .08, .31), LEDER, .5, 10, 5, kipp=-15)
-    kissen(m, (.33, -.64, 1.06), (.12, .05, .085), LEDER, .6, 8, 4, kipp=-12)
-    kissen(m, (.0, .35, .77), (.66, .16, .085), PLASTIK, .5, 12, 4)
-    kasten(w.mitte, (0, -.10, .40), (.07, .42, .13), PLASTIK)
-    rohr(m, [(.18, -.76, .80), (.18, -.77, 1.03), (.24, -.77, 1.08), (.42, -.77, 1.08), (.48, -.77, 1.03), (.48, -.76, .80)], .022, CHROM, 5, deckel=False)
+    w.sitz = -.33, -.22, .46
+    kissen(m, (.33, -.22, .46), (.24, .27, .10), LEDER, .5, 14, 5, kipp=6)
+    kissen(m, (.33, -.53, .74), (.23, .08, .31), LEDER, .5, 14, 6, kipp=-15)
+    kissen(m, (.33, -.64, 1.06), (.12, .05, .085), LEDER, .6, 10, 5, kipp=-12)
+    kissen(m, (.0, .35, .77), (.66, .16, .085), INNEN, .5, 16, 6)
+    kasten(w.mitte, (0, -.10, .40), (.07, .42, .13), INNEN)
+    rohr(m, [(.18, -.76, .80), (.18, -.77, 1.03), (.24, -.77, 1.08), (.42, -.77, 1.08), (.48, -.77, 1.03), (.48, -.76, .80)], .022, CHROM, 8, deckel=False)
     kissen(m, (.0, -.96, .885), (.60, .17, .05), STOFF, .6, 12, 4)  # zusammengelegtes Verdeck
     # Rahmen der Frontscheibe
     zu, zo = .875, 1.235
     unten = np.array([(x, .70 - .27 * (x / .66) ** 2, zu - .02 * (x / .66) ** 2) for x in np.linspace(0, .66, 7)])
     oben_ = np.array([(x, .20 - .20 * (x / .56) ** 2, zo - .03 * (x / .56) ** 2) for x in np.linspace(0, .56, 7)])
-    rohr(m, [*unten[::-1][:1], *(unten[-1] + (oben_[-1] - unten[-1]) * f for f in (.5, 1.)), *oben_[::-1][1:]], .022, RAHMEN, 5, deckel=False)
+    rohr(m, [*unten[::-1][:1], *(unten[-1] + (oben_[-1] - unten[-1]) * f for f in (.5, 1.)), *oben_[::-1][1:]], .022, RAHMEN, 8, deckel=False)
     G = np.stack([unten, oben_], 1)
-    halb = Netz()
-    gitter(halb, G, '#FFFFFF')
-    halb.plus(spiegelbild(halb))
-    w.extra['Scheibe'] = {'Glas': halb}
+    gitter(w.netze['Glas'], G, GLAS)
+    gitter(w.netze['Glas'], G[:, ::-1] - (0, .004, 0), GLAS)  # man sieht sie auch von innen
     kasten(w.mitte, (0, .13, 1.165), (.10, .014, .030), RAHMEN, kipp=8)
     w.spiegel(.52, .90)
     # Lenkrad links
-    ring_ = [(-.33 + .175 * math.cos(q), .13 + .175 * math.sin(q) * .42, .84 + .175 * math.sin(q) * .91) for q in np.linspace(0, 2 * math.pi, 14, endpoint=False)]
+    ring_ = [(-.33 + .175 * math.cos(q), .13 + .175 * math.sin(q) * .42, .84 + .175 * math.sin(q) * .91) for q in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
     rohr(w.mitte, ring_, .015, GUMMI, 5, zu=True)
     for q in (math.radians(200), math.radians(-20), math.radians(270)):
         rohr(w.mitte, [(-.33, .13, .84), (-.33 + .17 * math.cos(q), .13 + .17 * math.sin(q) * .42, .84 + .17 * math.sin(q) * .91)], .014, CHROM, 4, deckel=False)
@@ -664,11 +777,12 @@ MODELLE = {'kleinwagen': (kleinwagen, 'kappe'), 'kompakt': (kompakt, 'fuenf'), '
 def baue(name):
     f, art = MODELLE[name]
     w = f()
-    return w, {'Karosserie': w.fertig(), 'Rad': {'Stein': rad(w.r, w.reifen, art)}, **w.extra}
+    return w, {'Karosserie': w.fertig(), 'Innenraum': {'Stein': w.innen}, 'Rad': {'Stein': rad(w.r, w.reifen, art)}, **w.extra}
 
 
 if __name__ == '__main__':
     for n in sys.argv[2:] or MODELLE:
         w, teile = baue(n)
         zahl = schreibe_glb(f'{sys.argv[1]}/{n}.glb', teile, raster=RASTER)
-        print(f'{n:12} {zahl} Dreiecke, davon Rad {len(teile["Rad"]["Stein"].i) // 3}, Achsen {w.va:.2f} {w.ha:.2f}, Rad {w.r}')
+        x, y, z = w.sitz
+        print(f'{n:12} {zahl} Dreiecke, davon Innenraum {len(w.innen.i) // 3}, Rad {len(teile["Rad"]["Stein"].i) // 3}, Achsen {w.va:.2f} {w.ha:.2f}, Rad {w.r}, seat = Vector3({x:.2f}, {z - .45:.2f}, {-y - .20:.2f})')

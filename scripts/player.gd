@@ -19,7 +19,7 @@ func _ready() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 	add_child(figure)
-	figure.setup({skin = "eebd99", hair = "3a261b", top = "c4312b", accent = "f4f1e6", pants = "2f4468", shoes = "f3f2ee"})
+	figure.setup({skin = "c4977f", hair = "3d2e25", top = "7c3532", accent = "e9e6de", pants = "41557a", shoes = "dcdad4", beard = 0.35})
 	floor_snap_length = 0.35
 	collision_mask = 1 | Passerby.LAYER
 	platform_floor_layers = 1  # auf dem Kopf eines Passanten fährt man nicht mit
@@ -37,7 +37,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		_air = 0.0
 		if Input.is_action_just_pressed("springen"):
-			velocity.y = JUMP
+			var wall := Quays.land(Vector2(global_position.x, global_position.z)) - global_position.y
+			velocity.y = maxf(JUMP, sqrt(28.0 * maxf(wall + 0.3, 0.0)))  # aus einem Kanal reicht es bis auf die Ufermauer
 	else:
 		_air += delta
 		velocity.y -= 14.0 * delta

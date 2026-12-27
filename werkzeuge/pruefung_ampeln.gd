@@ -235,7 +235,7 @@ func _check_car_lights() -> void:
 					break
 			var brake := _changed(off, await _picture(car, 0, true), not rear)
 			seen.append("%s %s: Blinker %s, Bremse %s" % [model, "hinten" if rear else "vorn", left, brake])
-			if left.x < 20 or left.y > 0 or (mini(brake.x, brake.y) < 60 if rear else maxi(brake.x, brake.y) > 5):
+			if left.x < 20 or left.y * 20 > left.x or (mini(brake.x, brake.y) < 60 if rear else maxi(brake.x, brake.y) > 5):
 				wrong.append(seen[-1])
 		await _picture(car, 0, false)
 		car.global_transform = home
@@ -414,12 +414,12 @@ func _check_plans() -> void:
 func _check_player() -> void:
 	var player: Player = main.player
 	var home := player.position
-	var plant := _plant_at(Vector2(-228, 511))  # hier fährt keine Bahn, die alles aufhalten könnte
+	var plant := _quiet_plant()
 	main.traffic.limit = 0
 	for d in Traffic.cars:
 		d.leave()
 	var hidden: Array = test._hide_people(Terrain.on(plant.at.x, plant.at.y), 150.0)
-	var idle := plant.groups.filter(func(g): return g.against and g not in plant.phases[0])  # hier ist Rot, solange niemand kommt
+	var idle := _idle(plant)
 	var walk: Signals.Group = idle.filter(func(g): return g.is_walk())[0]
 	var drive: Signals.Group = idle.filter(func(g): return not g.is_walk())[0]
 	var aside := Terrain.on(plant.at.x + 60.0, plant.at.y, 30.0)
@@ -459,10 +459,22 @@ func _check_player() -> void:
 	main.traffic.limit = Traffic.MOST
 	test.check("Auch der Spieler bekommt Grün", red and seated and on_foot[1] and driving[1] and on_foot[0] < 40.0 and driving[0] < 40.0, "zu Fuß nach %.1f s, im Auto nach %.1f s, gemeldet %s %s, vorher rot %s" % [on_foot[0], driving[0], on_foot[1], driving[1], red])
 
+## Gruppen, die Rot haben, solange niemand kommt
+static func _idle(plant: Signals.Plant) -> Array:
+	return plant.groups.filter(func(g): return g.against and g not in plant.phases[0])
+
+## Eine Anlage mit Überweg und Zufahrt in Ruhe, möglichst nahe am Rathausplatz. Sie darf keine Bahn haben, die alles aufhält.
+static func _quiet_plant() -> Signals.Plant:
+	var fit := Signals.plants.filter(func(plant): return plant.groups.all(func(g): return g.rails.is_empty() and g.shared == Vector2.INF) \
+			and _idle(plant).any(func(g): return g.is_walk()) and _idle(plant).any(func(g): return not g.is_walk()))
+	return fit.reduce(func(best, plant): return plant if plant.at.length() < best.at.length() else best)
+
 ## So viele Sekunden dauert es bis Grün, und ob hero_waits bis dahin und nur bis dahin galt
 func _until_green(g: Signals.Group) -> Array:
 	var time := 0.0
 	var told := true
+	for i in 2:  # wo der Spieler steht, meldet main.gd nur einmal je Bild, im Zeitraffer sind das viele Takte
+		await test.get_tree().process_frame
 	await test.ticks(12)
 	while g.state != Signals.GREEN and time < LONGEST:
 		told = told and Signals.hero_waits

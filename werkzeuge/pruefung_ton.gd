@@ -5,13 +5,13 @@ extends RefCounted
 
 const ENDLESS := ["bach", "bahn_motor", "bahn_rollen", "brunnen", "hupe", "menge", "motor_last_1700", "motor_last_3000", "motor_last_5000", "motor_last_850",
 	"motor_leer_1700", "motor_leer_3000", "motor_leer_5000", "motor_leer_850", "quietschen", "reifen", "stadt", "verkehr_fahrt", "verkehr_stand", "zug_diesel", "zug_gueter", "zug_lok", "zug_rollen"]
-const RATE := 44100
 
 var test: Node
 var main: Node
 var sound: Sound
 var heard := []   # [Ton, Stelle, Takt]
 var most := 0     # so viele Töne liefen höchstens gleichzeitig
+var rate := int(AudioServer.get_mix_rate())  # damit mischt Godot: stumm 44,1 kHz, sonst wie die Tonausgabe, oft 48 kHz
 
 func run(node: Node) -> void:
 	test = node
@@ -81,7 +81,7 @@ func check(label: String, ok: bool, info := "") -> void:
 func _mix(stream: AudioStream, from: float, length: float) -> PackedVector2Array:
 	var playback := stream.instantiate_playback()
 	playback.start(from)
-	return playback.mix_audio(1.0, int(length * RATE))
+	return playback.mix_audio(1.0, int(length * rate))
 
 func _peak(wave: PackedVector2Array) -> float:
 	var high := 0.0
@@ -96,7 +96,7 @@ func _seam(stream: AudioStream) -> Vector2:
 	if stream is AudioStreamWAV:
 		length = float(stream.loop_end) / stream.mix_rate
 	var wave := _mix(stream, length - 0.5, 1.0)
-	var at := int(0.5 * RATE)
+	var at := int(0.5 * rate)
 	var usual := 0.0
 	var here := 0.0
 	var before := 0.0
@@ -201,6 +201,7 @@ func _check_car() -> void:
 	AudioServer.add_bus_effect(0, record)
 	record.set_recording_active(true)
 	Input.action_press("vor")
+	var quarter := rate / 4  # eine Viertelsekunde
 	var tones := []
 	var due := []
 	for speed: float in [3.0, 5.2]:
@@ -209,11 +210,11 @@ func _check_car() -> void:
 			await test.ticks(1)
 		ear.clear_buffer()
 		for i in 120:  # gemischt wird in echter Zeit, die Takte können nach einem Ruckler schneller laufen
-			if ear.get_frames_available() >= 11025:
+			if ear.get_frames_available() >= quarter:
 				break
 			car.linear_velocity = Vector3(0, 0, -speed)
 			await test.ticks(1)
-		tones.append(_pitch(ear.get_buffer(mini(ear.get_frames_available(), 11025))))
+		tones.append(_pitch(ear.get_buffer(mini(ear.get_frames_available(), quarter))))
 		due.append(sound.rpm / 30.0 * pow(1250.0 / car.spec.mass, 0.2))  # vier Zylinder zünden zweimal je Umdrehung
 	var fits: bool = absf(tones[0] / due[0] - 1.0) < 0.05 and absf(tones[1] / due[1] - 1.0) < 0.05
 	check("Motor wird mit dem Tempo höher", fits and due[1] / due[0] > 1.5 and sound.gear == 0, "bei 11 km/h %.0f Hz, bei 19 km/h %.0f Hz, nach der Drehzahl %.0f und %.0f Hz" % (tones + due))
@@ -321,17 +322,17 @@ func _pitch(wave: PackedVector2Array) -> float:
 			sum += wave[i * THIN + k].x
 		x.append(sum)
 	var fits := PackedFloat32Array()
-	for shift in range(0, RATE / THIN / 40):
+	for shift in range(0, rate / THIN / 40):
 		var sum := 0.0
 		for i in x.size() - shift:
 			sum += x[i] * x[i + shift]
 		fits.append(sum / (x.size() - shift))
 	var best := 0.0
-	for shift in range(RATE / THIN / 250, fits.size()):
+	for shift in range(rate / THIN / 250, fits.size()):
 		best = maxf(best, fits[shift])
-	for shift in range(RATE / THIN / 250, fits.size() - 1):
+	for shift in range(rate / THIN / 250, fits.size() - 1):
 		if fits[shift] > 0.5 * best and fits[shift] >= fits[shift - 1] and fits[shift] >= fits[shift + 1]:
-			return RATE / float(THIN) / shift
+			return rate / float(THIN) / shift
 	return 0.0
 
 # ---------------------------------------------------------------- Warnungen

@@ -16,7 +16,7 @@ FUSS = 2.0
 PUTZ, STEIN, SCHATTIG, GRANIT, STUFE = '#F0D294', '#DDD0B0', '#D2C4A2', '#ABA69B', '#9C968A'
 RAHMEN, TUER, SAEULE, SPARREN, LEIBHOLZ, BRETT = '#3B2A26', '#4B3630', '#24272E', '#3A2D27', '#DAD6CB', '#B8A985'
 BLECH, BLECH_ALT, KUPFER_NEU, RINNE, ANSCHLUSS, KIES = '#8F989D', '#6E6A66', '#94705D', '#3C4145', '#4C5257', '#B9B4A8'
-WEISSDACH, DACHGLAS, STAHL, WELLBLECH = '#DADCDA', '#B4C6C8', '#8B8D89', '#C3C6C3'
+WEISSDACH, DACHGLAS, STAHL, WELLBLECH = '#DADCDA01', '#8FA3A502', '#8B8D89', '#C3C6C3'  # 01 = Dachbahn mit Nähten, 02 = Oberlicht (stein.gdshader)
 
 W0 = math.radians(-59.34)
 U = np.array((math.cos(W0), math.sin(W0)))
@@ -439,7 +439,7 @@ def dachaufbauten(m, mf):
     block(m, 35.0, 44.80, -12.85, -5.75, 15.44, 15.47, KIES)
     for a in (37.0, 39.4, 41.8):
         x, y = ort(a, -9.3)
-        drehkoerper(m, x, y, [(.62, 15.4), (.62, 15.62), (.46, 15.82), (.2, 15.92), (0, 15.94)], 8, WEISSDACH)
+        drehkoerper(m, x, y, [(.62, 15.4), (.62, 15.62), (.46, 15.82), (.2, 15.92), (0, 15.94)], 8, WEISSDACH[:7])
     for a, n, b, t, h in ((-28.7, -12.3, 2.4, 1.7, .75), (-26.0, -10.0, 1.3, 1.6, .7), (16.8, -7.4, 2.2, 1.3, .7), (15.4, -12.6, 1.1, 2.2, .8),
                           (15.5, -15.6, 1.0, 1.0, .9), (25.4, -10.2, 1.3, 1.4, .6), (29.9, -5.4, 1.0, 3.6, .9)):
         z = 13.85 + .085 * abs(n + 7.95)
@@ -607,8 +607,8 @@ def falz(mf, p, q, farbe):
 
 def saeule(m, x, y):
     """Säule aus Gusseisen: achteckiger Sockel, schlanker Schaft, Ringkapitell und Block unter der Blende"""
-    drehkoerper(m, x, y, [(.125, BODEN), (.125, BODEN + .85), (.145, BODEN + .88), (.145, BODEN + .95), (.105, BODEN + .99), (.095, 8.34), (.20, 8.51),
-                          (.225, 8.54), (.225, 8.59), (.175, 8.62), (.175, 8.95)], 8, SAEULE, math.pi / 8 + W0)
+    drehkoerper(m, x, y, [(.125, BODEN), (.125, BODEN + .85), (.145, BODEN + .88), (.145, BODEN + .95), (.105, BODEN + .99)], 8, SAEULE, math.pi / 8 + W0)
+    drehkoerper(m, x, y, [(.105, BODEN + .98), (.095, 8.34), (.20, 8.51), (.225, 8.54), (.225, 8.59), (.175, 8.62), (.175, 8.95)], 16, SAEULE)
 
 
 def deckenbalken(m, a, halb, z):
@@ -683,7 +683,7 @@ def dachplatte(m, a0, a1, n0, n1, z0, z1, dick, oben, unten, rand):
     """Ebene Dachfläche mit der Höhe z0 bei n0 und z1 bei n1"""
     p = lambda a, n, h=0.: punkt(a, n, (z0 if n == n0 else z1) + h)
     e = [(a0, n0), (a1, n0), (a1, n1), (a0, n1)]
-    m.flaeche([p(*q) for q in e], oben)
+    m.flaeche([p(*q) for q in e], oben, uv=e)
     m.flaeche([p(*q, -dick) for q in e[::-1]], unten)
     for q, r in zip(e, e[1:] + e[:1]):
         m.flaeche([p(*q, -dick), p(*r, -dick), p(*r), p(*q)], rand)
@@ -696,10 +696,16 @@ def neues_dach(m, a0, a1, n0, n1, z, glas, schub=0., reihen=None, feld=8.7):
     reihen = reihen or (c - 1.9, c + 1.9)
     dachplatte(m, a0, a1, n0, c, z, tief, d, WEISSDACH, WELLBLECH, STAHL)
     dachplatte(m, a0, a1, c, n1, tief, z, d, WEISSDACH, WELLBLECH, STAHL)
-    block(m, a0 + .4, a1 - .4, c - 1.35, c + 1.35, tief - .02, tief + .06, WEISSDACH)
+    def liegend(x0, x1, y0, y1, h, farbe, f=1):
+        e = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)][::f]
+        m.flaeche([punkt(*q, h) for q in e], farbe, uv=[(x - x0, y - y0) for x, y in e] if farbe == DACHGLAS else e)
+    block(m, a0 + .4, a1 - .4, c - 1.35, c + 1.35, tief - .02, tief + .06, WEISSDACH[:7], deckel=False)
+    liegend(a0 + .4, a1 - .4, c - 1.35, c + 1.35, tief + .06, WEISSDACH)
     for g0, g1 in glas:
-        for h, f in ((tief + .075, 1), (tief - d - .012, -1)):  # von oben und von unten sichtbar
-            m.flaeche([punkt(g0, c - 1.1, h), punkt(g1, c - 1.1, h), punkt(g1, c + 1.1, h), punkt(g0, c + 1.1, h)][::f], DACHGLAS)
+        block(m, g0 - .07, g1 + .07, c - 1.17, c + 1.17, tief + .05, tief + .13, STAHL, deckel=False)
+        liegend(g0 - .07, g1 + .07, c - 1.17, c + 1.17, tief + .13, STAHL)
+        liegend(g0, g1, c - 1.1, c + 1.1, tief + .135, DACHGLAS)
+        liegend(g0, g1, c - 1.1, c + 1.1, tief - d - .012, DACHGLAS, -1)
     zahl = round((a1 - a0) / feld)
     unten = tief - d
     for n in reihen:
@@ -719,7 +725,7 @@ def neues_dach(m, a0, a1, n0, n1, z, glas, schub=0., reihen=None, feld=8.7):
 def altes_dach(m, a0, a1, n0, n1, z, reihen=None, farbe='#A89C92', feld=8.):
     """Dünnes altes Dach mit Kiesbelag auf zwei Reihen Stahlstützen"""
     c = (n0 + n1) / 2
-    dachplatte(m, a0, a1, n0, n1, z, z, .26, farbe, '#9B958A', '#6A6762')
+    dachplatte(m, a0, a1, n0, n1, z, z, .26, farbe + '01', '#9B958A', '#6A6762')
     zahl = max(2, round((a1 - a0) / feld))
     for n in reihen or (c - 1.8, c + 1.8):
         block(m, a0 + .2, a1 - .2, n - .09, n + .09, z - .52, z - .25, '#59615F', boden=True, deckel=False)
@@ -782,10 +788,10 @@ def bahnsteige(m):
     vorn = ueber(ringe, -89.8, 83.0, -31.0, -19.5)[2]
     neues_dach(m, -37.2, 35.1, vorn, -19.62, 8.45, ((-32.9, -24.6), (-22.9, -15.8), (-3.6, 4.2), (16.3, 23.3), (25.0, 30.2)), -.2, (-28.6, -22.4))
     for a0, a1, n1, z1 in ((-55.8, -37.3, -19.38, 9.1), (35.2, 71.0, -19.36, 9.1), (71.0, 83.0, -22.72, 8.9)):
-        dachplatte(m, a0, a1, -27.0, n1, 8.6, z1, .30, '#A39A8F', '#9B958A', '#6A6762')
-        dachplatte(m, a0, a1, vorn, -27.0, 7.5, 7.1, .24, '#A39A8F', '#9B958A', '#6A6762')
+        dachplatte(m, a0, a1, -27.0, n1, 8.6, z1, .30, '#A39A8F01', '#9B958A', '#6A6762')
+        dachplatte(m, a0, a1, vorn, -27.0, 7.5, 7.1, .24, '#A39A8F01', '#9B958A', '#6A6762')
         block(m, a0, a1, -27.02, -26.98, 7.05, 8.35, '#8D877C', boden=True, deckel=False)
-    dachplatte(m, -89.8, -55.8, max(vorn, -30.3), -26.2, 7.5, 7.1, .24, '#8F8A84', '#9B958A', '#6A6762')
+    dachplatte(m, -89.8, -55.8, max(vorn, -30.3), -26.2, 7.5, 7.1, .24, '#8F8A8401', '#9B958A', '#6A6762')
     hof = [(-57.6, -19.4), (-60, -16.9), (-60, -16.4), (-78.2, -16.4), (-78.2, -19.7), (-75.1, -22.6), (-74.3, -21.6), (-63.4, -21.6), (-61.9, -23.2),
            (-58.2, -23.2), (-55.8, -25.5), (-55.8, -19.4)]
     for z, unten in ((7.5, False), (7.2, True)):

@@ -1,34 +1,13 @@
-// Comic-Himmel mit flächigen Wolken.
+// Himmel aus einem Foto (assets/material/himmel.hdr, nur die obere Hälfte). Es liefert auch das Umgebungslicht und die Spiegelungen,
+// dafür ist die Sonne gedeckelt, denn ihr Licht kommt vom DirectionalLight3D. Unten liegt für beides der mittlere Boden einer Straße.
 shader_type sky;
-#include "rauschen.gdshaderinc"
-uniform vec3 oben : source_color = vec3(0.22, 0.47, 0.77);
-uniform vec3 unten : source_color = vec3(0.74, 0.86, 0.93);
-
-float wolken(vec2 p) {
-	float w = 0.0, staerke = 0.5;
-	for (int i = 0; i < 5; i++) {
-		w += rauschen(p) * staerke;
-		p = p * 2.07 + vec2(3.1, 7.7);
-		staerke *= 0.5;
-	}
-	return w;
-}
+uniform sampler2D panorama : filter_linear, repeat_enable, hint_default_black;
+uniform float drehung = 0.0;
+uniform vec3 dunst = vec3(0.5); // Farbe am Horizont, dieselbe wie die des Nebels: So geht der Rand der Karte in den Himmel über
 
 void sky() {
-	float y = max(EYEDIR.y, 0.0);
-	vec3 c = mix(unten, oben, pow(y, 0.55));
-	if (EYEDIR.y > 0.02) {
-		vec2 p = EYEDIR.xz / (EYEDIR.y + 0.18) * 1.35 + vec2(TIME * 0.004, 2.3);
-		float w = wolken(p);
-		float decke = smoothstep(0.52, 0.60, w) * smoothstep(0.02, 0.18, EYEDIR.y);
-		// Die sonnenabgewandte Seite jeder Wolke liegt im Schatten
-		float dicke = wolken(p + normalize(vec2(LIGHT0_DIRECTION.xz) + 0.001) * 0.11) - w;
-		vec3 wolke = mix(vec3(0.99, 0.985, 0.97), vec3(0.76, 0.82, 0.89), smoothstep(-0.02, 0.09, dicke + (w - 0.62) * 0.35));
-		c = mix(c, wolke, decke * 0.94);
-	}
-	if (LIGHT0_ENABLED) {
-		float s = dot(EYEDIR, LIGHT0_DIRECTION);
-		c = mix(c, vec3(1.0, 0.97, 0.85), smoothstep(0.9993, 0.9995, s) + 0.18 * pow(max(s, 0.0), 24.0));
-	}
-	COLOR = EYEDIR.y < 0.0 ? unten : c;
+	vec3 c = texture(panorama, vec2(SKY_COORDS.x + drehung, clamp(SKY_COORDS.y * 2.0, 0.0005, 0.9995))).rgb;
+	c = mix(c, dunst, 1.0 - smoothstep(-0.01, 0.10, EYEDIR.y));
+	COLOR = min(c, vec3(AT_CUBEMAP_PASS ? 6.0 : 60.0));
+	if (AT_CUBEMAP_PASS) COLOR = mix(COLOR, vec3(0.30, 0.28, 0.25), smoothstep(0.02, -0.10, EYEDIR.y));
 }

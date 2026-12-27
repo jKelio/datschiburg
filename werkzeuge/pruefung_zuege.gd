@@ -33,9 +33,9 @@ func _check_models() -> void:
 		var axles := {}
 		var doors := {}
 		for i in points.size():
-			if kinds[i].x > 1.5:
+			if roundi(kinds[i].x) == 2:
 				axles[snappedf(more[i].x, 0.01)] = true
-			elif kinds[i].x > 0.5:
+			elif roundi(kinds[i].x) == 1:
 				for d: float in spec.doors:
 					if absf(-points[i].z - d) < spec.half + 0.02:
 						doors[d] = maxf(doors.get(d, 0.0), absf(-points[i].z - d))

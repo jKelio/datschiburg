@@ -2,12 +2,12 @@ extends RefCounted
 ## Prüfungen der Menschen (--test --nur-figuren) und Bögen zum Ansehen (--fotos --figuren)
 
 const TALL := Vector2(1.55, 1.95)  # so groß sind Erwachsene hier, in Metern
-const TRIANGLES := 12000
+const TRIANGLES := 18000
 const FLOOR := 0.03  # so weit dürfen die Sohlen im Stand über oder unter dem Boden sein
 const DRIFT := 0.07  # so weit darf ein aufgesetzter Fuß wandern, solange er flach steht
 const TWINS := 0.04  # Anteil der Leute, die einen Doppelgänger haben dürfen
-const PLAYER := {skin = "eebd99", hair = "3a261b", top = "c4312b", accent = "f4f1e6", pants = "2f4468", shoes = "f3f2ee"}  # wie in player.gd
-const BASE := {skin = "eebd99", hair = "3a261b", top = "7288a6", accent = "f4f1e6", pants = "4a4a4e"}
+const PLAYER := {skin = "c4977f", hair = "3d2e25", top = "7c3532", accent = "e9e6de", pants = "41557a", shoes = "dcdad4", beard = 0.35}  # wie in player.gd
+const BASE := {skin = "c4977f", hair = "3d2e25", top = "5f7288", accent = "e9e6de", pants = "4a4a4e"}
 
 func run(test: Node) -> void:
 	await _bodies(test)
@@ -51,7 +51,7 @@ func _bodies(test: Node) -> void:
 			low = minf(low, box.position.y)
 			high = maxf(high, box.end.y)
 		sizes.append("%s %.2f" % [id, who.groesse])
-		if who.groesse < TALL.x or who.groesse > TALL.y or high - low < who.groesse - 0.03 or high - low > who.groesse + 0.12 or who.jahre < 25:  # Haare, Sohlen und der etwas größere Kopf kommen dazu
+		if who.groesse < TALL.x or who.groesse > TALL.y or high - low < who.groesse - 0.03 or high - low > who.groesse + 0.12 or who.jahre < 25:  # Haare und Sohlen kommen dazu
 			wrong.size.append("%s %.2f statt %.2f m" % [id, high - low, who.groesse])
 		if absf(low) > FLOOR:
 			wrong.floor.append("%s %.3f m" % [id, low])

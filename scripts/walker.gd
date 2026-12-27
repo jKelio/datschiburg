@@ -108,7 +108,7 @@ func _appear(closest: float) -> void:
 		var gap := spot.distance_to(viewer)
 		if gap < closest or gap > FAR or closest >= CLOSE and eye and i < 9 and gap < 95.0 and eye.is_position_in_frustum(spot + Vector3.UP):
 			continue
-		if Crowd.is_wet(p) or Crowd.fountain(p, 0.5) or not Crowd.is_free(spot) or not Crowd.is_outside(spot) or not Crowd.near(p, 1.5, self).is_empty() or Signals.walk_at(p):
+		if Crowd.is_wet(p) or Crowd.fountain(p, 0.5) or not Crowd.is_free(spot) or not Crowd.is_outside(spot) or not Crowd.near(p, 1.5, self).is_empty() or Signals.walk_at(p) or Crowd.is_in_way(p):
 			continue
 		_lost = 0
 		_over = null
