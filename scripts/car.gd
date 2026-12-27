@@ -9,7 +9,8 @@ extends VehicleBody3D
 ##   wheel   Radradius, zugleich die Bodenfreiheit des Kollisionskastens
 ##   cabin   Fensterkante, dann Vorderkante, Hinterkante und Breite des Aufbaus darüber
 ##   plates  Kennzeichen vorn und hinten: Abstand von der Wagenmitte nach vorn, Höhe
-##   seat    nur bei offenen Wagen: Dort sitzt die Spielfigur, während sie fährt
+##   seat    Füße der Figur am Steuer. Wo der Sitz ist, sagt autos.py beim Bauen
+##   open    ohne Dach
 ##   smoked  nur wo hinten das gelbe Glas fehlt: Der Blinker sitzt hinter dem dunkelroten
 ## Fahrwerte:
 ##   mass    Kilogramm
@@ -29,41 +30,51 @@ const MODELS := {
 	kleinwagen = {scene = preload("res://assets/fahrzeuge/kleinwagen.glb"), size = Vector3(1.67, 1.50, 3.60),
 		axles = [1.13, -1.25], track = 0.7075, wheel = 0.285, cabin = [1.00, 0.62, -1.58, 1.32], plates = [Vector2(1.799, 0.54), Vector2(-1.785, 0.71)],
 		mass = 920.0, pull = 10.4, top = 122.0, stop = 8.6, turn = [0.66, 0.1], grip = [2.3, 2.3], drive = "vorn", spring = 50.0, sway = 0.24,
-		share = 24, colors = ["8fc1c8", "d9483b", "f2c230", "efece4", "4a86b8", "e07b39", "7fb069"]},
+		seat = Vector3(-0.32, -0.03, -0.12),
+		share = 24, colors = ["6f9299", "9c2f27", "a87e2a", "e3e1db", "3d6484", "a65a36", "6c8260"]},
 	kompakt = {scene = preload("res://assets/fahrzeuge/kompakt.glb"), size = Vector3(1.80, 1.46, 4.28),
 		axles = [1.27, -1.36], track = 0.7675, wheel = 0.316, cabin = [0.98, 0.58, -1.80, 1.44], plates = [Vector2(2.142, 0.505), Vector2(-2.104, 0.73)],
 		mass = 1150.0, pull = 11.8, top = 137.0, stop = 8.8, turn = [0.67, 0.09], grip = [2.4, 2.4], drive = "alle", spring = 48.0, sway = 0.25,
-		share = 24, colors = ["2f6fa3", "c4312b", "e9e6dd", "3a3f47", "3f8f7a", "8d9299", "b5633a"]},
+		seat = Vector3(-0.36, -0.09, -0.20),
+		share = 24, colors = ["2c4f74", "8f2622", "e1dfd9", "2f3237", "36584f", "83878c", "7d4a33"]},
 	limousine = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
 		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
 		mass = 1580.0, pull = 12.4, top = 165.0, stop = 9.2, turn = [0.65, 0.08], grip = [2.4, 2.4], drive = "hinten", spring = 38.0, sway = 0.25,
-		share = 12, colors = ["2c3e58", "2a2c31", "a7adb3", "6b2226", "4b5a52", "e4e1d8"], smoked = true},
+		seat = Vector3(-0.37, -0.10, -0.28),
+		share = 12, colors = ["26344a", "1b1c1f", "9da1a6", "55191d", "3c4740", "dedcd6"], smoked = true},
 	kombi = {scene = preload("res://assets/fahrzeuge/kombi.glb"), size = Vector3(1.83, 1.47, 4.68),
 		axles = [1.46, -1.28], track = 0.7725, wheel = 0.322, cabin = [0.99, 0.62, -2.05, 1.46], plates = [Vector2(2.342, 0.485), Vector2(-2.311, 0.74)],
 		mass = 1450.0, pull = 11.0, top = 150.0, stop = 8.8, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "vorn", spring = 44.0, sway = 0.26,
-		share = 20, colors = ["5d6b55", "9aa1a8", "34435e", "3a3f47", "e9e6dd", "3d6f73", "7a4a3a"]},
+		seat = Vector3(-0.36, -0.08, -0.26),
+		share = 20, colors = ["4a5546", "91969b", "29364c", "2f3237", "e1dfd9", "33575c", "5b3a30"]},
 	suv = {scene = preload("res://assets/fahrzeuge/suv.glb"), size = Vector3(1.91, 1.67, 4.48),
 		axles = [1.35, -1.31], track = 0.7875, wheel = 0.362, cabin = [1.10, 0.55, -1.95, 1.52], plates = [Vector2(2.242, 0.515), Vector2(-2.222, 0.79)],
 		mass = 1850.0, pull = 11.2, top = 145.0, stop = 8.4, turn = [0.62, 0.075], grip = [2.1, 2.1], drive = "alle", spring = 34.0, sway = 0.30,
-		share = 11, colors = ["7a2a2a", "4b4f45", "efece4", "33363b", "3b5570", "9b8d74"]},
+		seat = Vector3(-0.38, 0.11, -0.23),
+		share = 11, colors = ["5f2020", "40443c", "e3e1db", "25272b", "30465d", "887c67"]},
 	kastenwagen = {scene = preload("res://assets/fahrzeuge/kastenwagen.glb"), size = Vector3(1.99, 2.09, 5.06),
 		axles = [1.60, -1.50], track = 0.8425, wheel = 0.34, cabin = [1.15, 1.45, -2.46, 1.84], plates = [Vector2(2.532, 0.53), Vector2(-2.500, 0.75)],
 		mass = 1950.0, pull = 7.6, top = 115.0, stop = 7.4, turn = [0.65, 0.07], grip = [1.75, 1.8], drive = "vorn", spring = 34.0, sway = 0.37,
-		share = 6, colors = ["f2f2ee", "f2f2ee", "c9cdd0", "2f5f93", "5b7f4e"]},
+		seat = Vector3(-0.48, 0.35, -0.94),
+		share = 6, colors = ["e6e6e2", "e6e6e2", "b9bdc0", "2b4c74", "4a6842"]},
 	cabrio = {scene = preload("res://assets/fahrzeuge/cabrio.glb"), size = Vector3(1.77, 1.26, 4.06),
 		axles = [1.23, -1.19], track = 0.7425, wheel = 0.312, cabin = [0.86, 0.45, -0.75, 1.20], plates = [Vector2(2.021, 0.50), Vector2(-2.022, 0.55)],
 		mass = 1080.0, pull = 14.2, top = 172.0, stop = 10.0, turn = [0.62, 0.09], grip = [2.7, 2.6], drive = "hinten", spring = 62.0, sway = 0.21,
-		share = 2, colors = ["c8102e", "1f4d3a", "f1eee6", "5fa3c4"], seat = Vector3(-0.33, 0.05, 0.02)},
+		seat = Vector3(-0.33, 0.05, 0.02), open = true,
+		share = 2, colors = ["9e1a26", "1d3f31", "e5e2da", "567f98"]},
 	oldtimer = {scene = preload("res://assets/fahrzeuge/oldtimer.glb"), size = Vector3(1.75, 1.49, 4.35),
 		axles = [1.30, -1.16], track = 0.71, wheel = 0.325, cabin = [0.96, 0.60, -1.15, 1.24], plates = [Vector2(2.165, 0.42), Vector2(-2.170, 0.46)],
 		mass = 980.0, pull = 6.8, top = 96.0, stop = 6.4, turn = [0.62, 0.1], grip = [1.6, 1.6], drive = "hinten", spring = 27.0, sway = 0.29,
-		share = 1, colors = ["7fa8a0", "8fb3c9", "7a2b33", "b9a88a"]},
+		seat = Vector3(-0.29, -0.04, -0.10),
+		share = 1, colors = ["748f89", "7c95a5", "5e2329", "a59779"]},
 	taxi = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
 		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
 		mass = 1620.0, pull = 11.4, top = 150.0, stop = 9.0, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "hinten", spring = 36.0, sway = 0.25,
-		share = 0, colors = ["e6d2b5"], smoked = true},  # Hellelfenbein. Taxis warten an festen Plätzen, siehe main.gd
+		seat = Vector3(-0.37, -0.10, -0.28),
+		share = 0, colors = ["dcc7a6"], smoked = true},  # Hellelfenbein. Taxis warten an festen Plätzen, siehe main.gd
 }
 const REST := 0.16  # Länge der ausgefederten Aufhängung
+const FAR := 70.0  # so weit sieht man durch die Scheiben
 static var GRAVITY: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 var model := "kompakt"
@@ -78,9 +89,10 @@ var blinker := 0          # links -1, rechts 1
 var braking := false      # Bremslicht
 var _wheels: Array[VehicleWheel3D] = []
 var _body: MeshInstance3D
-var _lights := Vector4.ZERO  # was davon gerade leuchtet, siehe stein.gdshader
+var _lights := Vector4.ZERO  # was davon gerade leuchtet, siehe fahrzeug.gdshader
 var _calm := 0.0
 static var _materials := {}  # je Farbe eines, sonst hätte jedes der über hundert Autos eigene
+static var _panes: ShaderMaterial
 
 func _ready() -> void:
 	mass = spec.mass
@@ -97,14 +109,15 @@ func _ready() -> void:
 	var parts: Node3D = spec.scene.instantiate()
 	_body = parts.get_node("Karosserie").duplicate()
 	for i in _body.mesh.get_surface_count():
-		var is_paint := _body.mesh.surface_get_material(i).resource_name == "Lack"
-		_body.set_surface_override_material(i, _material(color if is_paint else Color.WHITE))
+		var id := _body.mesh.surface_get_material(i).resource_name
+		_body.set_surface_override_material(i, glass() if id == "Glas" else _material(color if id == "Lack" else Color.WHITE))
 	add_child(_body)
-	if parts.has_node("Scheibe"):
-		var glass: MeshInstance3D = parts.get_node("Scheibe").duplicate()
-		glass.material_override = _glass()
-		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(glass)
+	if parts.has_node("Innenraum"):
+		var cabin: MeshInstance3D = parts.get_node("Innenraum").duplicate()
+		cabin.material_override = _material(Color.WHITE)
+		cabin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabin.visibility_range_end = FAR
+		add_child(cabin)
 	if model == "taxi":
 		var roof_sign: MeshInstance3D = parts.get_node("Taxischild").duplicate()
 		roof_sign.material_override = _material(Color.WHITE)
@@ -115,14 +128,16 @@ func _ready() -> void:
 	parts.free()
 	for i in 2:
 		var text := Label3D.new()
-		text.text = plate
-		text.font_size = 40
+		text.text = plate.replace(" ", "  ").replace("A  ", "A     ")  # Platz für die Plaketten
+		text.font = preload("res://assets/schrift/BebasNeue-Regular.ttf")
+		text.font_size = 64
 		text.outline_size = 0
-		text.pixel_size = 0.0019
-		text.modulate = Color("16181c")
+		text.pixel_size = 0.00165
+		text.modulate = Color("0c0d10")
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		text.visibility_range_end = 45.0
 		var away := -1.0 if i == 0 else 1.0
-		text.position = Vector3(0.025 * away, spec.plates[i].y, -spec.plates[i].x + 0.008 * away)
+		text.position = Vector3(-0.195 * away, spec.plates[i].y + 0.004, -spec.plates[i].x + 0.008 * away)
 		text.rotation.y = PI if i == 0 else 0.0
 		add_child(text)
 
@@ -158,22 +173,36 @@ static func boxes(id: String) -> Array[AABB]:
 static func _material(c: Color) -> ShaderMaterial:
 	if c not in _materials:
 		var m := ShaderMaterial.new()
-		m.shader = preload("res://shaders/stein.gdshader")
+		m.shader = preload("res://shaders/fahrzeug.gdshader")
 		m.set_shader_parameter("lack", c)
+		m.set_shader_parameter("metallic", 0.0 if c.v > 0.84 or c.s > 0.68 else 1.0)  # Weiß und kräftige Farben gibt es meist ohne
 		_materials[c] = m
 	return _materials[c]
 
-func _glass() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.75, 0.87, 0.95, 0.28)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+static func glass() -> ShaderMaterial:
+	if _panes == null:
+		_panes = ShaderMaterial.new()
+		_panes.shader = preload("res://shaders/scheibe.gdshader")
+		_panes.set_shader_parameter("weit", FAR)
+	return _panes
+
+## Ein unbewegter Mensch am Steuer, siehe Figure.still
+func seat_driver(who: Mesh) -> void:
+	var driver := MeshInstance3D.new()
+	driver.mesh = who
+	driver.position = spec.seat
+	driver.scale = Vector3.ONE * 0.96
+	driver.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	driver.visibility_range_end = FAR * 0.7
+	add_child(driver)
+
+## Brennt das Tagfahrlicht? Bei geparkten nicht
+func _lit() -> bool:
+	return driven
 
 func _show_lights() -> void:
 	var beat := (plate.hash() % 100 + 1) / 100.0  # nicht alle blinken im selben Takt
-	var now := Vector4(float(blinker < 0), float(blinker > 0), float(braking), -beat if spec.has("smoked") else beat)
+	var now := Vector4(float(blinker < 0), float(blinker > 0), float(braking) + 2.0 * float(_lit()), -beat if spec.has("smoked") else beat)
 	if now != _lights:
 		_lights = now
 		_body.set_instance_shader_parameter("leuchten", now)

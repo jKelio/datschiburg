@@ -12,6 +12,16 @@ from geo import Netz, hexrgb
 RASTER = 2000  # alle Ecken liegen auf halben Millimetern, so passen Nachbarn genau aneinander
 BIEGUNG = math.radians(80)  # so weit biegt sich eine Schale oben nach innen, den Rest übernimmt die Wölbung des Deckels
 
+# Stoffe: Farbe, dahinter die Nummer, an der fahrzeug.gdshader sie erkennt. Beides steht in den Ecken, die Nummer im Alphakanal.
+LACK, FUGE, GUMMI, RAHMEN, PLASTIK, CHROM = '#FFFFFF01', '#FFFFFF02', '#1C1E2203', '#15181C04', '#34383E05', '#CDD3D806'
+FELGE, FELGENTIEFE, SCHEIBENBREMSE, REFLEKTOR, LICHT, BLINKER = '#C6CCD207', '#2A2D3208', '#8A8E9209', '#A9BBC60A', '#F6F8F40B', '#F0A0300C'
+ROT, DUNKELROT, SCHILD, EURO, STOFF, LEDER = '#D42A200D', '#8E1A170E', '#F4F4F00F', '#1B4FA010', '#2E303611', '#7A5038' + '12'
+INNEN, CREME, REIFEN, GRILL, LEUCHTGELB, KLARGLAS = '#3A3C4013', '#EFE6CF15', '#1C1E2216', '#17191C17', '#F6C62B18', '#E4E8E919'
+SIEGEL, PLAKETTE = '#A9AEB30F', '#D9822B0F'  # auf dem Kennzeichen
+LEUCHTE = '#FFFFFF1B'  # Lichtband an der Decke. Nummer 18 ist Kunststoff in beliebiger Farbe, 1A dasselbe im Innenraum.
+# Glas ist durchsichtig (scheibe.gdshader), dort steht hinten statt der Nummer, wie viel Licht es schluckt. Ganz dicht ist nur ein Spiegel.
+GLAS, GETOENT, KLAR, SPIEGEL = '#0A0E104A', '#06080AC8', '#C8D2D612', '#D8DDE0FF'
+
 
 def kurve(punkte):
     """Glatte Kurve durch [(x, y), …] ohne Überschwingen, außerhalb bleibt der Randwert stehen"""
@@ -243,11 +253,11 @@ def rund(punkte, r=.03, n=2):
     return f.simplify(.0008)
 
 
-def strich(punkte, breite=.009):
+def strich(punkte, breite=.006):
     return LineString(punkte).buffer(breite / 2, cap_style='flat', join_style='mitre')
 
 
-def umriss(form, breite=.009):
+def umriss(form, breite=.006):
     return form.exterior.buffer(breite / 2, join_style='mitre', quad_segs=2) if form.geom_type == 'Polygon' else shapely.union_all([umriss(f, breite) for f in form.geoms])
 
 
@@ -265,24 +275,28 @@ class Teil:
     hoch: float = 0.   # steht vor dem Blech (oder liegt vertieft, dann negativ)
     rand: str = None   # Farbe der Kante, sonst wie das höhere Teil
     tief: float = None
-    nur: int = 0       # 1 = nur rechts, -1 = nur links (in gespiegelten Koordinaten)
+
+    def __post_init__(t):
+        if t.farbe and t.farbe.endswith('02'):  # Fugen sind dunkler Lack und verblassen in der Ferne
+            t.stoff = 'Lack'
 
 
-def hinzu(m, P, N, farbe):
-    """Dreiecke [n, 3, 3] mit eigenen Normalen, die Drehrichtung richtet sich nach ihnen"""
+def hinzu(m, P, N, farbe, uv=None, uv2=(0., 0.)):
+    """Dreiecke [n, 3, 3] mit eigenen Normalen, die Drehrichtung richtet sich nach ihnen. uv = [n, 3, 2]"""
     P, N = np.round(np.array(P, float) * RASTER) / RASTER, np.array(N, float)
+    U = np.zeros((len(P), 3, 2)) if uv is None else np.array(uv, float)
     if not len(P):
         return
     n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
-    P, N = P[np.linalg.norm(n, axis=1) > 1e-9], N[np.linalg.norm(n, axis=1) > 1e-9]
+    P, N, U = (q[np.linalg.norm(n, axis=1) > 1e-9] for q in (P, N, U))
     um = np.einsum('ij,ij->i', np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), N.sum(1)) < 0
-    P[um], N[um] = P[um][:, ::-1], N[um][:, ::-1]
+    P[um], N[um], U[um] = P[um][:, ::-1], N[um][:, ::-1], U[um][:, ::-1]
     P, N, b = P.reshape(-1, 3), N.reshape(-1, 3), len(m.v)
     m.v += [(x, z, -y) for x, y, z in P.tolist()]
     m.n += [(x, z, -y) for x, y, z in N.tolist()]
-    m.u += [(0., 0.)] * len(P)
-    m.w += [(0., 0.)] * len(P)
-    m.c += [(*hexrgb(farbe), 1.)] * len(P)
+    m.u += [tuple(q) for q in U.reshape(-1, 2).tolist()]
+    m.w += [uv2] * len(P)
+    m.c += [(*hexrgb(farbe), int(farbe[7:], 16) / 255 if len(farbe) == 9 else 1.)] * len(P)
     m.i += range(b, b + len(P))
 
 
@@ -296,18 +310,18 @@ def viereck(m, a, b, c, d, n, farbe):
     hinzu(m, [[a, b, c], [a, c, d]], [[q] * 3] * 2, farbe)
 
 
-def ohne_flache(q, i):
+def ohne_flache(q, i, teil):
     """Dreiecke, deren Ecken auf einer Geraden liegen, gehen im Nachbarn auf. Auf gewölbtem Blech wären sie sonst Risse.
-    q = Dreiecke [n, 3, 2], i = Nummer ihres Felds"""
+    q = Dreiecke [n, 3, 2], i = Nummer ihres Felds, teil = Nummer ihres Bauteils, nur darin dürfen sie Kanten tauschen"""
     T, an = [[tuple(p) for p in t] for t in q.tolist()], defaultdict(set)
     for n, t in enumerate(T):
         for a in range(3):
-            an[i[n], frozenset((t[a], t[a - 1]))].add(n)
+            an[teil[n], frozenset((t[a], t[a - 1]))].add(n)
 
     def setze(n, neu):
         for t, tu in ((T[n], 'discard'), (neu, 'add')):
             for a in range(3 if t else 0):
-                getattr(an[i[n], frozenset((t[a], t[a - 1]))], tu)(n)
+                getattr(an[teil[n], frozenset((t[a], t[a - 1]))], tu)(n)
         T[n] = neu
     for _ in range(6):
         fertig = True
@@ -319,11 +333,10 @@ def ohne_flache(q, i):
             A, B, C = t[k], t[k - 1], t[k - 2]                 # A und C an der langen Seite
             if abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) > .0003 * max(l):
                 continue
-            fertig, nachbar = False, an[i[n], frozenset((A, C))] - {n}
-            if not nachbar:
-                setze(n, None)
+            nachbar = an[teil[n], frozenset((A, C))] - {n}
+            if not nachbar:  # am Rand des Bauteils schließt es die Lücke zum nächsten
                 continue
-            m = nachbar.pop()
+            fertig, m = False, nachbar.pop()
             D = next(p for p in T[m] if p not in (A, C))
             setze(m, [B, C, D])
             setze(n, [A, B, D])
@@ -333,7 +346,7 @@ def ohne_flache(q, i):
     return np.array([T[n] for n in da]), i[da]
 
 
-def belege(netze, karte, bereich, teile, linien, grund=('Lack', '#FFFFFF')):
+def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK)):
     """Legt teile auf den Bereich einer Schale oder eines Deckels, spätere über frühere, und zerlegt alles lückenlos in Dreiecke.
     Wo Teile verschieden hoch liegen, entsteht eine Kante."""
     for t in teile:
@@ -354,7 +367,7 @@ def belege(netze, karte, bereich, teile, linien, grund=('Lack', '#FFFFFF')):
 
     # Flächen
     ecken, i = shapely.get_parts(shapely.constrained_delaunay_triangles(np.array(felder, object)), return_index=True)
-    q, i = ohne_flache(shapely.get_coordinates(ecken).reshape(-1, 4, 2)[:, :3], i)
+    q, i = ohne_flache(shapely.get_coordinates(ecken).reshape(-1, 4, 2)[:, :3], i, wer[i])
     mitte = q.mean(1, keepdims=True)
     weg = mitte - q
     nah = q + weg / np.maximum(np.linalg.norm(weg, axis=2, keepdims=True), 1e-6) * np.minimum(.0015, np.linalg.norm(weg, axis=2, keepdims=True) / 2)
@@ -411,8 +424,9 @@ def spiegelbild(m):
 
 
 # ---------------------------------------------------------------- freie Körper
-def gitter(m, P, farbe, ring=(False, False)):
-    """Gewölbte Fläche aus einem Punktraster [n, k, 3], ring: in dieser Richtung geschlossen. Außen liegt, wohin d/di × d/dk zeigt."""
+def gitter(m, P, farbe, ring=(False, False), uv=None, uv2=(0., 0.)):
+    """Gewölbte Fläche aus einem Punktraster [n, k, 3], ring: in dieser Richtung geschlossen. Außen liegt, wohin d/di × d/dk zeigt.
+    uv = Bildkoordinaten [n, k, 2]"""
     P = np.array(P, float)
 
     def ableitung(achse, zu):
@@ -430,14 +444,16 @@ def gitter(m, P, farbe, ring=(False, False)):
             n = N[i2].sum(0) if i in (0, len(P) - 1) else N[i, :].sum(0)
             N[i, k] = n / max(np.linalg.norm(n), 1e-9)
     n, k = P.shape[:2]
-    D, E = [], []
+    D, E, U = [], [], []
     for i in range(n if ring[0] else n - 1):
         for j in range(k if ring[1] else k - 1):
             e = [(i, j), ((i + 1) % n, j), ((i + 1) % n, (j + 1) % k), (i, (j + 1) % k)]
             for t in ((0, 1, 2), (0, 2, 3)):
                 D.append([P[e[x]] for x in t])
                 E.append([N[e[x]] for x in t])
-    hinzu(m, D, E, farbe)
+                if uv is not None:
+                    U.append([uv[e[x]] for x in t])
+    hinzu(m, D, E, farbe, U or None, uv2)
 
 
 def kissen(m, mitte, halb, farbe, e=.55, seg=10, ringe=6, dreh=0., kipp=0.):
@@ -493,3 +509,91 @@ def drehteil(m, mitte, achse, profil, farbe, seg=16, farben=None):
     else:
         for i, f in enumerate(farben):
             gitter(m, P[i:i + 2, ::-1], f, (False, True))
+
+
+# ------------------------------------------------------------------------------------------------ für Möbel und Laternen
+
+def weich(n, knick, zu):
+    """Normalen der Stücke einer Linie [k, 2] → je Stück die am Anfang und am Ende. Über Knicke unter knick Grad gemittelt"""
+    A, E = n.copy(), n.copy()
+    for i in range(len(n) if zu else len(n) - 1):
+        j = (i + 1) % len(n)
+        if n[i] @ n[j] > math.cos(math.radians(knick)):
+            E[i] = A[j] = (n[i] + n[j]) / np.linalg.norm(n[i] + n[j])
+    return A, E
+
+
+def drehform(m, cx, cy, profil, farbe, seg=16, farben=None, knick=40, kantig=False, dreh=0.):
+    """Drehkörper um die Hochachse. profil = [(r, z), …], links davon ist innen: außen von unten nach oben, innen zurück. Knicke über
+    knick Grad bleiben Kanten. kantig = Vieleck statt Kreis. farben = eine je Abschnitt"""
+    p = np.array(profil, float)
+    d = np.diff(p, axis=0)
+    n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+    A, E = weich(n, knick, False)
+    w = dreh + np.linspace(0, 2 * math.pi, seg + 1)
+    for i in range(len(d)):
+        D, N = [], []
+        for a, b in zip(w, w[1:]):
+            ecken = [(p[i], a, A[i]), (p[i], b, A[i]), (p[i + 1], b, E[i]), (p[i + 1], a, E[i])]
+            P = [(cx + r * math.cos(q), cy + r * math.sin(q), z) for (r, z), q, _ in ecken]
+            M = [(h * math.cos(q), h * math.sin(q), v) for _, q, (h, v) in ((e[0], (a + b) / 2 if kantig else e[1], e[2]) for e in ecken)]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                D.append([P[x] for x in t])
+                N.append([M[x] for x in t])
+        hinzu(m, D, N, farben[i] if farben else farbe)
+
+
+def abgerundet(m, mitte, halb, farbe, fase=.006, dreh=0., kipp=0.):
+    """Kasten mit gebrochenen Kanten. Alle Normalen sind die der großen Flächen, dadurch wirken die Kanten rund"""
+    h = np.array(halb, float)
+    f = np.minimum(fase, h * .95)
+    k, w = math.radians(kipp), math.radians(dreh)
+    M = np.array([[1, 0, 0], [0, math.cos(k), math.sin(k)], [0, -math.sin(k), math.cos(k)]]) @ np.array([[math.cos(w), math.sin(w), 0], [-math.sin(w), math.cos(w), 0], [0, 0, 1]])
+
+    def ecke(s, achse):
+        p = np.array(s) * (h - f)
+        p[achse] = s[achse] * h[achse]
+        return p @ M + np.array(mitte, float), np.eye(3)[achse] * s[achse] @ M
+    vierecke, dreiecke = [], []
+    for a in range(3):
+        b, c = (a + 1) % 3, (a + 2) % 3
+        for s in (-1, 1):
+            def s3(sb, sc, sa=s):
+                v = [0, 0, 0]
+                v[a], v[b], v[c] = sa, sb, sc
+                return v
+            vierecke.append([ecke(s3(sb, sc), a) for sb, sc in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            for t in (-1, 1):  # Kante zwischen den Flächen a und b, läuft entlang c
+                vierecke.append([ecke(s3(t, -1), a), ecke(s3(t, 1), a), ecke(s3(t, 1), b), ecke(s3(t, -1), b)])
+    for s in ((x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)):
+        dreiecke.append([ecke(s, a) for a in range(3)])
+    dreiecke += [[v[i] for i in t] for v in vierecke for t in ((0, 1, 2), (0, 2, 3))]
+    hinzu(m, [[p for p, _ in d] for d in dreiecke], [[n for _, n in d] for d in dreiecke], farbe)
+
+
+def platte(m, x0, x1, umriss, farbe, fase=.006, knick=40):
+    """Konvexer Umriss [(y, z), …] (von rechts gesehen gegen den Uhrzeigersinn) von x0 bis x1, mit gebrochenen Kanten"""
+    p = np.array(umriss, float)
+    d = np.roll(p, -1, 0) - p
+    n = np.stack([d[:, 1], -d[:, 0]], 1) / np.linalg.norm(d, axis=1)[:, None]
+    A, E = weich(n, knick, True)
+    v = np.roll(n, 1, 0)
+    innen = p - fase * (n + v) / (1 + (n * v).sum(1))[:, None]
+    D, N = [], []
+    for i in range(len(p)):
+        j = (i + 1) % len(p)
+        a, b = (0, *A[i]), (0, *E[i])
+        for x, seite in ((x0 + fase, x0), (x1 - fase, x1)):  # Fase
+            s = (1. if seite == x1 else -1., 0, 0)
+            q = [((x, *p[i]), a), ((x, *p[j]), b), ((seite, *innen[j]), s), ((seite, *innen[i]), s)]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                D.append([q[k][0] for k in t])
+                N.append([q[k][1] for k in t])
+            if 0 < i < len(p) - 1:
+                D.append([(seite, *innen[k]) for k in (0, i, i + 1)])
+                N.append([s] * 3)
+        q = [((x0 + fase, *p[i]), a), ((x1 - fase, *p[i]), a), ((x1 - fase, *p[j]), b), ((x0 + fase, *p[j]), b)]
+        for t in ((0, 1, 2), (0, 2, 3)):
+            D.append([q[k][0] for k in t])
+            N.append([q[k][1] for k in t])
+    hinzu(m, D, N, farbe)

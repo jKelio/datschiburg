@@ -24,6 +24,7 @@ const RANGE := 110.0    # weiter weg sieht man die Möbel nicht mehr
 const HIGH := 190.0     # die Ampeln schon
 const SLIM := 65.0      # Fahrräder und Bügel sind so dünn, dass sie schon früher nur noch flimmern
 const EDGE := 0.42      # Breite der Sitzränder
+const STONE := Color("b5b0a402")  # Beton, siehe moebel.gdshader
 
 static func build(city: City, street: Dictionary) -> void:
 	var props: Node = (load("res://assets/requisiten/moebel.glb") as PackedScene).instantiate()
@@ -54,7 +55,7 @@ static func build(city: City, street: Dictionary) -> void:
 static func _draw(city: City, id: String, list: Array, mesh: Mesh) -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = mesh
+	multi.mesh = city.dress(mesh)
 	multi.instance_count = list.size()
 	var middle := Vector3.ZERO
 	for place: Transform3D in list:
@@ -64,7 +65,6 @@ static func _draw(city: City, id: String, list: Array, mesh: Mesh) -> void:
 	var part := MultiMeshInstance3D.new()
 	part.multimesh = multi
 	part.position = middle
-	part.material_override = city.materials.Requisite
 	part.visibility_range_end = (SLIM if id.begins_with("Rad") or id in ["Buegel", "Klemme"] else HIGH if SignalLamps.HEADS.has(id) else RANGE) + CELL * 0.5
 	city.add_child(part)
 
@@ -94,7 +94,7 @@ static func _box(body: StaticBody3D, place: Transform3D, size: Vector3) -> void:
 	shape.transform = place
 	body.add_child(shape)
 
-## Gemauerter Sitzrand um eine Bauminsel, innen bis knapp unter die Kante mit Erde gefüllt
+## Gemauerter Sitzrand um eine Bauminsel, innen bis knapp unter die Kante mit Erde gefüllt und bepflanzt
 static func _edge(city: City, tall: float, flat: Array, shy: StaticBody3D) -> void:
 	var ring := PackedVector2Array()
 	for i in range(0, flat.size(), 2):
@@ -110,11 +110,12 @@ static func _edge(city: City, tall: float, flat: Array, shy: StaticBody3D) -> vo
 	var top := level + tall
 	_skirt(tool, ring, top, level - 0.5, 1.0)
 	if inner.size() == 1:
-		_cap(tool, Geometry2D.clip_polygons(ring, PackedVector2Array()), top, Color("c3beb2"), inner[0])
+		_cap(tool, Geometry2D.clip_polygons(ring, PackedVector2Array()), top, STONE.lightened(0.08), inner[0])
 		_skirt(tool, inner[0], top, level - 0.5, -1.0)
-		_cap(tool, inner, top - 0.12, Color("85705a"))
+		_cap(tool, inner, top - 0.12, Color("5c4a3a0b"))
+		_plant(city, inner[0], top - 0.12)
 	else:
-		_cap(tool, [ring], top, Color("c3beb2"))
+		_cap(tool, [ring], top, STONE.lightened(0.08))
 	tool.index()
 	var part := MeshInstance3D.new()
 	part.mesh = tool.commit()
@@ -131,6 +132,29 @@ static func _edge(city: City, tall: float, flat: Array, shy: StaticBody3D) -> vo
 		shape.shape.points = points
 		shy.add_child(shape)
 
+## Niedrige Sträucher auf einem Beet, zur Mitte hin höher
+static func _plant(city: City, ring: PackedVector2Array, level: float) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	for i in ceili(box.get_area() * 26.0):
+		var p := box.position + box.size * Vector2(rng.randf(), rng.randf())
+		if not Geometry2D.is_point_in_polygon(p, ring):
+			continue
+		var lean := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1))
+		var inside := minf((p - box.get_center()).length() / box.size.x * 2.0, 1.0)
+		TreeMesh.sprig(tool, Vector3(p.x, level + rng.randf_range(-0.12, 0.16) * (1.3 - inside), p.y), (Vector3.UP + lean * 0.75).normalized(), (Vector3.UP + lean).normalized(), rng.randf_range(0.34, 0.5), 0.85, rng)
+	tool.index()
+	var part := MeshInstance3D.new()
+	part.mesh = tool.commit()
+	part.material_override = city.materials.hecke
+	part.visibility_range_end = 200.0
+	city.add_child(part)
+
 ## Senkrechte Fläche entlang eines Rings, side = 1 schaut nach außen, -1 nach innen
 static func _skirt(tool: SurfaceTool, ring: PackedVector2Array, top: float, foot: float, side: float) -> void:
 	for i in ring.size():
@@ -138,7 +162,7 @@ static func _skirt(tool: SurfaceTool, ring: PackedVector2Array, top: float, foot
 		var b := ring[(i + 1) % ring.size()]
 		var out := Vector3(b.y - a.y, 0.0, a.x - b.x).normalized() * side
 		var quad := [Vector3(a.x, top, a.y), Vector3(b.x, top, b.y), Vector3(b.x, foot, b.y), Vector3(a.x, foot, a.y)]
-		_face(tool, quad, out, Color("b5b0a4"))
+		_face(tool, quad, out, STONE)
 
 static func _face(tool: SurfaceTool, points: Array, out: Vector3, color: Color) -> void:
 	tool.set_color(color)

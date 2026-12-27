@@ -16,7 +16,7 @@ from zeughaus import flicken, raute, spirale, stufenzug
 
 FUSS = 1.2  # tiefer als das Gelände an jeder Wand
 # Die Straßenseiten liegen im Schatten: Putz warm, Rahmen kühler und dunkler, hinter Stuck ein grauer Grund, sonst verschwimmt alles
-PUTZ, RAHMEN, QUADER, FUGE, RELIEF, TIEFE, GRUND = '#FFFAF0', '#D3DAE0', '#DAE0E5', '#7C848B', '#F6F5F0', '#727A82', '#A9B2BA'
+PUTZ, RAHMEN, QUADER, FUGE, RELIEF, TIEFE, GRUND = '#FFFAF0', '#D3DAE0', '#DAE0E5', '#A3ABB2', '#F6F5F0', '#9FA7AE', '#B4BCC4'
 SOCKELSTEIN, KELLER, BANK, BLECH, RINNE = '#BFAB8A', '#2B2A29', '#D8CBB0', '#5C5F61', '#6A6E70'
 RASEN, BECKEN, WASSER = '#8AA552', '#8F887C', '#6FB4C4'
 RAHMENHOLZ, TORHOLZ, SCHNITZWERK, SPROSSE, GITTER = '#4B2D20', '#3A251C', '#5A3C2B', '#8E959B', '#26282B'

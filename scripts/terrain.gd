@@ -9,6 +9,7 @@ const CHUNK := 100   # Kantenlänge eines Bodenstücks in Metern
 const SKIRT := 1.5   # Schürze am Rand der Stücke, verdeckt Ritzen zwischen verschieden feinen Nachbarn
 
 static var _near := PackedFloat32Array()
+static var _bed := PackedFloat32Array()  # dasselbe mit dem Bett der Bäche und Kanäle, an dem _near das Land fortsetzt
 static var _far := PackedFloat32Array()
 static var _width := 0  # Rasterpunkte je Zeile
 static var _far_width := 0
@@ -26,6 +27,9 @@ static func load_data() -> void:
 	_far = far.get_data().to_float32_array()
 	_width = near.get_width()
 	_far_width = far.get_width()
+	var grids := Quays.load_data(_near, _width)
+	_near = grids[0]
+	_bed = grids[1]
 	_load_bridge()
 
 static func _load_bridge() -> void:
@@ -91,7 +95,7 @@ static func height(x: float, z: float) -> float:
 	var u := x - City.AREA.position.x
 	var v := z - City.AREA.position.y
 	if u >= 0.0 and v >= 0.0 and u <= City.AREA.size.x and v <= City.AREA.size.y:
-		var ground := _between(_near, _width, u, v)
+		var ground := _between(_bed if Quays.shore[int(v) * _width + int(u)] and Quays.water(u, v) > 0.0 else _near, _width, u, v)
 		if _bridge_box.has_point(Vector2(x, z)):
 			return maxf(ground, _bridge_height(Vector2(x, z)))
 		return ground
@@ -108,7 +112,7 @@ static func walk(x: float, z: float) -> Vector3:
 		var axis: Vector3 = (deck[1] - deck[0]) * Vector3(1, 0, 1)
 		var away: Vector3 = (p - deck[0]) * Vector3(1, 0, 1)
 		var t := away.dot(axis) / axis.length_squared()
-		if t > 0.0 and t < 1.0 and (away - axis * t).length() < deck[2] + 0.5:
+		if t >= 0.0 and t <= 1.0 and (away - axis * t).length() < deck[2] + 0.5:
 			p.y = maxf(p.y, lerpf(deck[0].y, deck[1].y, t))
 	return p
 
@@ -134,7 +138,8 @@ static func build(city: City) -> void:
 	mat.shader = load("res://shaders/boden.gdshader")
 	mat.set_shader_parameter("karte", load("res://assets/stadt/boden_sdf.png"))
 	mat.set_shader_parameter("belag", load("res://assets/stadt/boden_belag.png"))
-	mat.set_shader_parameter("hoehen", ImageTexture.create_from_image(load("res://assets/stadt/gelaende.res")))
+	mat.set_shader_parameter("hoehen", ImageTexture.create_from_image(Image.create_from_data(_width, _width, false, Image.FORMAT_RF, _near.to_byte_array())))
+	mat.set_shader_parameter("ufer", Quays.texture())
 	mat.set_shader_parameter("hoehen_fern", ImageTexture.create_from_image(load("res://assets/stadt/gelaende_fern.res")))
 	var corners := [bridge_point(bridge.ends[0], -20.0), bridge_point(bridge.ends[1], -20.0), bridge_point(bridge.ends[1], 20.0), bridge_point(bridge.ends[0], 20.0)]
 	mat.set_shader_parameter("bruecke", range(4).map(func(i: int): return Vector4(corners[i].x, -corners[i].y, corners[(i + 1) % 4].x - corners[i].x, corners[i].y - corners[(i + 1) % 4].y)))
@@ -165,7 +170,7 @@ static func build(city: City) -> void:
 		var c := side.get_center()
 		_ground(city, plane, mat, Vector3(c.x, 0, c.y), AABB(Vector3(-side.size.x / 2, -60, -side.size.y / 2), Vector3(side.size.x, 120, side.size.y)))
 	var water := MeshInstance3D.new()
-	water.mesh = load("res://assets/stadt/wasser.res")
+	water.mesh = Quays.surface
 	water.material_override = ShaderMaterial.new()
 	water.material_override.shader = load("res://shaders/wasser.gdshader")
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -175,7 +180,7 @@ static func build(city: City) -> void:
 	var shape := HeightMapShape3D.new()  # quadratisch, sonst macht Jolt ein Netz aus Millionen Dreiecken daraus
 	shape.map_width = _width
 	shape.map_depth = _width
-	shape.map_data = _near
+	shape.map_data = _bed
 	ground.shape = shape
 	var middle := area.get_center()
 	ground.position = Vector3(middle.x, 0, middle.y)

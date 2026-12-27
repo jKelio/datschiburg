@@ -4,6 +4,7 @@ extends Node3D
 ## Wie ein einzelnes Auto fährt, steht in driver.gd.
 
 const MOST := 44          # höchstens so viele Autos fahren gleichzeitig
+const PEOPLE := 9  # so viele verschiedene Leute sitzen am Steuer
 const SPACING := 58.0     # im Mittel ein Auto auf so vielen Metern Hauptstraße
 const SHARES := [0.0, 0.25, 0.5, 0.9, 1.0]  # so viel davon je Rang der Straße
 const NEAR := 95.0        # näher taucht niemand auf, solange man es sehen könnte
@@ -39,6 +40,8 @@ static var _spots := {}    # Feld -> Autos darin, für die Suche nach Nachbarn
 static var _knots := {}    # Kreuzung -> wer gerade darüberfährt
 static var _queues := {}   # Kreuzung -> wer davor wartet oder gleich ankommt
 
+static var people: Array[ArrayMesh] = []  # wer am Steuer sitzt
+
 var limit := MOST  # im Selbsttest auch einmal weniger
 var rng := RandomNumberGenerator.new()
 var _beat := 0
@@ -52,9 +55,14 @@ func setup() -> void:
 	_knots.clear()
 	_queues.clear()
 	hero = null
+	if people.is_empty():
+		var looks := RandomNumberGenerator.new()
+		looks.seed = 11
+		for i in PEOPLE:
+			people.append(Figure.still(self, Figure.random_look(looks), "Driving"))
 	var deck: Array[String] = []
 	for model: String in Car.MODELS:
-		if not Car.MODELS[model].has("seat"):  # im offenen Wagen sähe man, dass niemand am Steuer sitzt
+		if not Car.MODELS[model].has("open"):  # im offenen Wagen sähe man, dass sich am Steuer niemand rührt
 			for i in ceili((4 if model == "taxi" else Car.MODELS[model].share) * MOST / 100.0):
 				deck.insert(rng.randi_range(0, deck.size()), model)
 	for i in MOST:
@@ -66,6 +74,7 @@ func setup() -> void:
 		d.number = i
 		d.rng.seed = 500 + i
 		add_child(d)
+		d.seat_driver(people[i % PEOPLE])
 		d.leave()
 		cars.append(d)
 	add_child(Signals.new())
@@ -229,6 +238,8 @@ func _appear(d: Driver, closest: float) -> void:
 			continue
 		d.enter(pick[0], pick[1] * lane.step)
 		_spots.get_or_add(Vector2i((d.here / 16.0).floor()), []).append(d)
+		for p in Crowd.near(spot, 25.0):
+			p.look_up()  # sonst bemerkt mancher das Auto erst nach 0,7 s
 		return
 
 ## Autos des Verkehrs im Umkreis

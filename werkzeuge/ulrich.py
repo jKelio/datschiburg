@@ -185,7 +185,7 @@ def ziergiebel(m, mf, R, west=None):
                 a, b = sorted((s * .207 * i, s * .207 * (i + 1)))
                 tafel(mf, R, a, b, schraege(.207 * (i + 1)) - .36, schraege(.207 * i) - .15, .11, STEIN)
         tafel(m, R, -.5, .5, 38.95, 39.42, .05, '#B9AF97')
-        schrift(mf, R, '1889', 39.05, .27, .08, '#5A5348')
+        inschrift(mf, R, '1889', 0, 39.05, .27, .08, '#5A5348')
     else:
         quader(m, R, -8.3, 8.3, 0, .30, 36.45, 36.72, STEIN, boden=True)
         quader(m, R, -8.4, 8.4, 0, .46, 36.72, 36.95, VERWITTERT, boden=True)
@@ -455,7 +455,7 @@ def vorhalle(m, mf):
     for i, (x, y) in enumerate(ecken[1:-1]):
         S = an(x, y, 90)
         if i % 2:  # Säule, oben eine Fiale
-            drehkoerper(m, x, y, [(.34, 7.7), (.34, 8.1), (.21, 8.25), (.21, 11.0), (.30, 11.08), (.30, 11.3), (.21, 11.4), (.21, 12.1), (.32, 12.3), (.32, 12.5)], 8, hell)
+            drehkoerper(m, x, y, [(.34, 7.7), (.34, 8.1), (.21, 8.25), (.21, 11.0), (.30, 11.08), (.30, 11.3), (.21, 11.4), (.21, 12.1), (.32, 12.3), (.32, 12.5)], 20, hell)
             pyramide(m, S, 0, 0, .16, .16, 15.7, 16.6, f)
         else:  # Zapfen, oben eine Kreuzblume
             drehkoerper(m, x, y, [(.02, 11.95), (.13, 12.1), (.20, 12.3), (.14, 12.45), (.25, 12.65), (.25, 12.8)], 8, f)
@@ -698,7 +698,7 @@ def sonnenuhr(m, mf, R):
                          ([(2.05, 31.9), (2.6, 31.75), (2.6, 32.4), (2., 32.55)], .05, falte), ([(1.95, 32.45), (2.6, 32.3), (2.62, 33.), (2.72, 33.7), (2.35, 33.42), (1.95, 33.62), (1.9, 33.)], .07, rot)):
         lochwand(m, R, umriss, [], n, f)  # aufgerollte Enden
     for text, w in (('VII', 182), ('VIII', 204), ('IX', 221), ('X', 239), ('XI', 253), ('XII', 268), ('I', 281), ('II', 294), ('III', 308), ('IIII', 324), ('V', 343), ('VI', 365)):
-        schrift(m, R, text, kreis(2.88, w)[1], .4, .06, '#F1E6D6', kreis(2.88, w)[0], w + 90)
+        inschrift(m, R, text, *kreis(2.88, w), .4, .06, '#F1E6D6', w + 90)
     scheibe(m, R, 0, 32.2, 1.1, .03, '#93A7BD', 24)
     for k in range(16):  # abwechselnd gerade und geflammte Strahlen
         strahl = [(.58, -.17), (.82, -.10 + .12 * (k % 2)), (1.07, .10 * (k % 2)), (.82, .10 + .12 * (k % 2)), (.58, .17)]
@@ -709,36 +709,14 @@ def sonnenuhr(m, mf, R):
     for a in (-.2, .2):
         scheibe(mf, R, a, 32.32, .05, .11, tinte, 6)
     for i, c in enumerate('1601 1990'):
-        schrift(mf, R, c, 33.62 + .012 * (16 - (i - 4) ** 2), .27, .05, tinte, .24 * (i - 4), -5 * (i - 4))
+        inschrift(mf, R, c, .24 * (i - 4), 33.62 + .012 * (16 - (i - 4) ** 2), .25, .05, tinte, -5 * (i - 4))
     scheibe(mf, R, 0, 33.95, .07, .05, tinte, 4)
     for text, z in (('WIRKET-', 30.5), ('SOLANGE ES', 29.85), ('TAG IST', 29.2)):
-        schrift(mf, R, text, z, .43, .05, tinte)
+        inschrift(mf, R, text, 0, z, .40, .05, tinte)
     spitze = R.p(-.55, .95, 29.3)  # Schattenstab mit zwei Streben
     for a, z in ((-.9, 31.4), (-1.75, 29.6), (.35, 29.5)):
         stange(mf, R.p(a, 0, z), spitze, .025)
     band(mf, R, [(-.88, 31.3), (-.8, 23.3)], .03, .05, tinte)
-
-
-# Striche der Zeichen in einem Feld von 1 x 1
-STRICHE = {
-    'W': [((0, 1), (.25, 0), (.5, .8), (.75, 0), (1, 1))], 'I': [((.5, 0), (.5, 1))], 'R': [((0, 0), (0, 1), (.8, .9), (.8, .6), (0, .5), (.9, 0))], 'K': [((0, 1), (0, 0)), ((.85, 1), (0, .45), (.9, 0))],
-    'E': [((.8, 1), (0, 1), (0, 0), (.8, 0)), ((0, .5), (.65, .5))], 'T': [((0, 1), (1, 1)), ((.5, 1), (.5, 0))], 'S': [((.85, .9), (.1, .95), (.1, .55), (.85, .45), (.85, .05), (.05, .1))], 'O': [((.1, .1), (.9, .1), (.9, .9), (.1, .9), (.1, .1))],
-    'L': [((0, 1), (0, 0), (.8, 0))], 'A': [((0, 0), (.45, 1), (.9, 0)), ((.2, .35), (.7, .35))], 'N': [((0, 0), (0, 1), (.9, 0), (.9, 1))], 'G': [((.9, .85), (.1, .95), (.1, .05), (.9, .05), (.9, .45), (.5, .45))],
-    'V': [((0, 1), (.5, 0), (1, 1))], 'X': [((0, 0), (1, 1)), ((0, 1), (1, 0))], '-': [((.1, .5), (.9, .5))],
-    '1': [((.3, .8), (.55, 1), (.55, 0))], '6': [((.8, 1), (.1, .6), (.1, 0), (.8, 0), (.8, .45), (.1, .45))], '0': [((.1, 0), (.8, 0), (.8, 1), (.1, 1), (.1, 0))], '9': [((.1, 0), (.8, .4), (.8, 1), (.1, 1), (.1, .55), (.8, .55))],
-    '8': [((.1, 0), (.85, 0), (.85, .5), (.1, .5), (.1, 0)), ((.17, .5), (.17, 1), (.78, 1), (.78, .5))],
-}
-
-
-def schrift(m, R, text, z, h, n, farbe, a=0., dreh=0.):
-    """Großbuchstaben und Ziffern, mittig um a, Grundlinie bei z, gedreht um dreh Grad"""
-    breit = [h * {'I': .42, ' ': .55, 'W': 1.1, '1': .62}.get(c, .82) for c in text]
-    x, y, i = math.cos(math.radians(dreh)), math.sin(math.radians(dreh)), -sum(breit) / 2
-    for c, b in zip(text, breit):
-        for zug in STRICHE.get(c, ()):
-            p = [(i + .12 * h + u * (b - .24 * h), v * h) for u, v in zug]
-            band(m, R, [(a + u * x - v * y, z + u * y + v * x) for u, v in p], h * .13, n, farbe)
-        i += b
 
 
 def chor(m, mf):
@@ -768,8 +746,8 @@ def chor(m, mf):
     quader(m, G, -.45, .45, -1.3, .15, 40.4, 41.25, '#8F8979')
     tafel(m, G, -.33, .33, 40.62, 41.12, .18, GLAS)
     # Treppentürmchen in der Ecke zwischen Chor und Turm
-    drehkoerper(m, 194.1, -823.3, [(1.05, FUSS), (1.05, 37.0)], 10, WEISS)
-    drehkoerper(m, 194.1, -823.3, [(1.05, 36.8), (1.25, 37.0), (1.25, 37.2), (1.35, 37.7), (1.2, 38.4), (.7, 39.0), (.25, 39.6), (.06, 40.4)], 10, KUPFER, cols=[STEIN, STEIN] + [KUPFER] * 5)
+    drehkoerper(m, 194.1, -823.3, [(1.05, FUSS), (1.05, 37.0)], 24, WEISS)
+    drehkoerper(m, 194.1, -823.3, [(1.05, 36.8), (1.25, 37.0), (1.25, 37.2), (1.35, 37.7), (1.2, 38.4), (.7, 39.0), (.25, 39.6), (.06, 40.4)], 24, KUPFER, cols=[STEIN, STEIN] + [KUPFER] * 5)
     S = an(194.1 + 1.0 * math.cos(math.radians(36)), -823.3 + 1.0 * math.sin(math.radians(36)), 36)
     for i in range(7):
         tafel(m, S, -.13, .13, 16.5 + 2.9 * i, 17.2 + 2.9 * i, .06, DUNKEL)
@@ -1056,7 +1034,7 @@ def portal_evangelisch(m, mf, F):
         for z, h in ((7.6, .8), (8.55, .85)):
             tafel(mf, F, s * .5 - .36, s * .5 + .36, z, z + h, .25, '#74413A')
         x, y, _ = F.p(s * 1.62, .32, 0)
-        drehkoerper(m, x, y, [(.27, 7.4), (.27, 7.75), (.19, 7.85), (.17, 10.7), (.26, 10.85), (.26, 11.05)], 8, f)
+        drehkoerper(m, x, y, [(.27, 7.4), (.27, 7.75), (.19, 7.85), (.17, 10.7), (.26, 10.85), (.26, 11.05)], 20, f)
         quader(m, F, s * 1.62 - .3, s * 1.62 + .3, 0, .62, 11.05, 11.7, f, boden=True)
         # Hälften des gesprengten Giebels
         bogen_ = [(s * a, z) for a, z in ((2.2, 12.0), (1.85, 12.35), (1.4, 12.6), (.95, 12.72))][::-s]

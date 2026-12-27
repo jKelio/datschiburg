@@ -1,10 +1,10 @@
 // Lichter der Ampeln: Scheiben vor den Gehäusen aus moebel.py, aufgestellt von signal_lamps.gd. Das leuchtende ist hell und
 // hat einen Hof, die anderen sind dunkles Glas. In der Ferne wird das leuchtende nie kleiner als ein paar Bildpunkte, damit
-// man es noch erkennt. Gezeichnet wird nach den Tuschelinien, sonst lägen diese darüber.
+// man es noch erkennt.
 // COLOR = Farbe des Lichts, INSTANCE_CUSTOM = (0 rund, 1 Figur steht, 2 Figur geht; 1 = leuchtet; Radius in Metern)
 shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled, fog_disabled;
-#include "toon.gdshaderinc"
+#include "material.gdshaderinc"
 const float HOF = 2.1; // so weit reicht der Schein, gemessen am Glas
 varying flat vec3 art;
 varying flat float fern;

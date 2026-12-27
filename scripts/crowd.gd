@@ -118,19 +118,21 @@ func _physics_process(delta: float) -> void:
 	_beat += 1
 	if _beat < 3:  # die Kollision der Stadt steht erst nach dem ersten Takt bereit
 		return
-	if _beat % 6 == 0 or _beat == 3:
+	var jumped := _last.distance_squared_to(Passerby.viewer) > 3600.0
+	_last = Passerby.viewer
+	if _beat % 6 == 0 or _beat == 3 or jumped:
 		_sort()
 	if _beat % 60 == 0 or _beat == 3:
 		_sort_cars()
 	# Nach einem Ortswechsel sind sofort überall Leute, sonst tauchen sie nach und nach auf
-	var jumped := _last.distance_squared_to(Passerby.viewer) > 3600.0
-	_last = Passerby.viewer
 	if jumped:
 		for p in people:
 			p.settle()
 	for p in people:
-		if p.visible or (_beat + p.number) % 8 == 0:  # wer gerade nicht zu sehen ist, schaut nur ab und zu nach
+		if p.visible or jumped or (_beat + p.number) % 8 == 0:  # wer gerade nicht zu sehen ist, schaut nur ab und zu nach
 			p.tick(delta if p.visible else delta * 8.0, _beat)
+	if jumped:
+		_sort()  # gleich danach stellt der Verkehr seine Autos auf und muss wissen, wo jemand steht
 
 func _sort() -> void:
 	_cells.clear()
@@ -218,6 +220,15 @@ static func rolling(at: Vector2) -> Array:
 			found.append(d)
 	return found
 
+## Steht hier ein Auto oder eine Bahn, oder kommt gleich eines vorbei? Dort taucht niemand auf. is_free allein genügt
+## nicht, es kennt fahrende Autos nur dort, wo sie einen Takt vorher waren.
+static func is_in_way(at: Vector2) -> bool:
+	for d in Traffic.near(at, 40.0):
+		if d.distance_to(Vector3(at.x, d.global_position.y, at.y)) < 0.6 or d.way_out(at) != Vector2.ZERO:
+			return true
+	var spot := Terrain.on(at.x, at.y)
+	return trams.any(func(t: Tram): return t.touches(spot, 0.4) or t.way_out(at) != Vector2.ZERO)
+
 ## Freie Strecke vom Standpunkt from in eine Richtung, höchstens so weit wie reach. Es zählt alles Feste: Häuser, Zäune,
 ## Bäume, Laternen, Tische, Autos und Bahnen.
 static func clear(from: Vector3, way: Vector2, reach: float) -> float:
@@ -280,7 +291,8 @@ static func on_road(p: Vector2) -> bool:
 
 ## Wasserbecken und Bäche, außer auf einem Steg
 static func is_wet(p: Vector2) -> bool:
-	return _pixel(_wet, p, 2, 1) > 127 and Terrain.walk(p.x, p.y).y < Terrain.height(p.x, p.y) + 0.1
+	var d := Quays.depth(p)
+	return (d > 0.0 if d > -3.97 else _pixel(_wet, p, 2, 1) > 127) and Terrain.walk(p.x, p.y).y < Terrain.height(p.x, p.y) + 0.1
 
 ## Abstand zur nächsten Gleismitte in Metern, höchstens 4
 static func track(p: Vector2) -> float:

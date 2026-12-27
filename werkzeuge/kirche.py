@@ -5,6 +5,7 @@ import shapely
 from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient
 from geo import *
+from lettern import inschrift
 
 # stein.gdshader erkennt Backstein (auch TUFF), Ziegel, Kupfer und Glas am Farbton
 BACKSTEIN, TUFF, WEISS, GRAU, SAND, CREME = '#C09D84', '#CDAE94', '#F3EEE3', '#CFC8B8', '#CDBF9E', '#EADFC6'

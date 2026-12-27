@@ -84,6 +84,14 @@ func _ready() -> void:
 func _wake(on: bool) -> void:
 	visible = on
 	process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	if on:
+		look_up()
+
+## Sich sofort neu umsehen, sonst ginge es bis zu 0,7 s blind in die alte Richtung weiter, auch in ein Auto hinein
+func look_up() -> void:
+	_want = Vector2.ZERO
+	_next = 0.0
+	_every = 1
 
 ## Ein Takt. Wer weit weg ist, rechnet seltener, dafür in größeren Schritten.
 func tick(delta: float, beat: int) -> void:
@@ -144,7 +152,7 @@ func stand(at: Vector2, ahead: Vector2) -> void:
 func _join(spot: Vector2) -> void:
 	for i in 13:
 		var far := spot.distance_to(leader.here)
-		if not Crowd.is_wet(spot) and Crowd.near(spot, 0.5, self).is_empty() and Crowd.clear(leader.position, spot - leader.here, far) > far * 0.97 and Crowd.is_free(Terrain.walk(spot.x, spot.y)):
+		if not Crowd.is_wet(spot) and Crowd.near(spot, 0.5, self).is_empty() and Crowd.clear(leader.position, spot - leader.here, far) > far * 0.97 and Crowd.is_free(Terrain.walk(spot.x, spot.y)) and not Crowd.is_in_way(spot):
 			_put(spot, leader._ahead)
 			return
 		spot = leader.here + Vector2.from_angle(i * 1.05) * (0.9 if i < 6 else 1.6)
@@ -161,6 +169,7 @@ func _put(at: Vector2, ahead: Vector2) -> void:
 	_safe = at
 	_stuck = 0.0
 	_placed = true
+	look_up()
 	Crowd.enter(self)
 
 ## Nächstes Ziel auf dem Platz: frei, in gerader Linie erreichbar und nicht im Gleis

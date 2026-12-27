@@ -5,9 +5,10 @@ import numpy as np
 def hexrgb(h): h=h.lstrip('#'); return tuple(int(h[i:i+2],16)/255 for i in (0,2,4))
 
 class Netz:
-    def __init__(s): s.v=[];s.n=[];s.u=[];s.w=[];s.c=[];s.i=[]
-    def flaeche(s,P,col,uv=None,uv2=(0.,0.),n=None,a=1.0):
-        """Konvexes Vieleck, von aussen gesehen gegen den Uhrzeigersinn."""
+    def __init__(s): s.v=[];s.n=[];s.u=[];s.w=[];s.c=[];s.i=[];s.x={}  # x = vier weitere Zahlen je Ecke (CUSTOM0), nur wo es sie braucht
+    def flaeche(s,P,col,uv=None,uv2=(0.,0.),n=None,a=1.0,mehr=None):
+        """Konvexes Vieleck, von aussen gesehen gegen den Uhrzeigersinn. mehr = CUSTOM0, für alle Ecken gleich oder eine Liste.
+        n = Normale, für runde Körper eine Liste mit einer je Ecke."""
         P=[np.asarray(p,float) for p in P]
         if n is None:
             n=np.zeros(3)
@@ -15,13 +16,18 @@ class Netz:
             l=np.linalg.norm(n)
             if l<1e-9: return
             n=n/l
-        b=len(s.v); col=hexrgb(col) if isinstance(col,str) else col
+        if isinstance(col,str):
+            if len(col)==9: a=int(col[7:],16)/255  # siehe Stoffe in blech.py
+            col=hexrgb(col)
+        b=len(s.v); je=isinstance(n,list)
         for k,p in enumerate(P):
-            s.v.append((p[0],p[2],-p[1])); s.n.append((n[0],n[2],-n[1]))
+            q=n[k] if je else n
+            s.v.append((p[0],p[2],-p[1])); s.n.append((q[0],q[2],-q[1]))
             s.u.append(uv[k] if uv else (0.,0.)); s.w.append(uv2); s.c.append((*col[:3],a))
+            if mehr: s.x[b+k]=mehr[k] if isinstance(mehr,list) else mehr
         for k in range(1,len(P)-1): s.i+= [b,b+k,b+k+1]
     def plus(s,o):
-        b=len(s.v); s.v+=o.v;s.n+=o.n;s.u+=o.u;s.w+=o.w;s.c+=o.c; s.i+=[b+k for k in o.i]
+        b=len(s.v); s.v+=o.v;s.n+=o.n;s.u+=o.u;s.w+=o.w;s.c+=o.c; s.i+=[b+k for k in o.i]; s.x.update({b+k:q for k,q in o.x.items()})
     def leer(s): return not s.i
 
 class Rahmen:
@@ -61,19 +67,26 @@ def spitzbogen(m,R,uc,b,z0,z1,n,col):
 def scheibe(m,R,uc,zc,r,n,col,seg=20,ro=None):
     m.flaeche([R.p(uc+r*math.cos(2*math.pi*k/seg),n,zc+(ro or r)*math.sin(2*math.pi*k/seg)) for k in range(seg)],col)
 
-def drehkoerper(m,cx,cy,profil,seg,col,dreh=0.,cols=None):
-    """profil = [(radius,z),...] von unten nach oben."""
-    w=[dreh+2*math.pi*k/seg for k in range(seg+1)]
-    for j in range(len(profil)-1):
+RUND=10  # ab so vielen Seiten ist ein Drehkörper rund gemeint, darunter eckig wie ein achteckiger Turm
+def drehkoerper(m,cx,cy,profil,seg,col,dreh=0.,cols=None,weich=40.):
+    """profil = [(radius,z),...] von unten nach oben. weich = Knicke im Profil bis zu so viel Grad werden rund."""
+    w=[dreh+2*math.pi*k/seg for k in range(seg+1)]; l=len(profil)-1
+    lage=[math.atan2(-(profil[j+1][0]-profil[j][0]),profil[j+1][1]-profil[j][1]) for j in range(l)]  # Neigung der Normale jedes Stücks nach oben
+    def naht(j,i):  # an der Kante zum Nachbarstück i mitteln, wenn der Knick klein ist
+        if not 0<=i<l: return lage[j]
+        d=(lage[i]-lage[j]+math.pi)%(2*math.pi)-math.pi
+        return lage[j]+(d/2 if abs(d)<math.radians(weich) else 0.)
+    for j in range(l):
         (r0,z0),(r1,z1)=profil[j],profil[j+1]; c=cols[j] if cols else col
         for k in range(seg):
             a,b=w[k],w[k+1]
             P=[(cx+r0*math.cos(a),cy+r0*math.sin(a),z0),(cx+r0*math.cos(b),cy+r0*math.sin(b),z0),(cx+r1*math.cos(b),cy+r1*math.sin(b),z1),(cx+r1*math.cos(a),cy+r1*math.sin(a),z1)]
-            if r0<1e-4: P=[P[0],P[2],P[3]]
-            elif r1<1e-4: P=P[:3]
-            m.flaeche(P,c)
+            n=[(math.cos(q)*math.cos(h),math.sin(q)*math.cos(h),math.sin(h)) for q,h in ((a,naht(j,j-1)),(b,naht(j,j-1)),(b,naht(j,j+1)),(a,naht(j,j+1)))] if seg>=RUND else None
+            i=[0,2,3] if r0<1e-4 else [0,1,2] if r1<1e-4 else [0,1,2,3]
+            m.flaeche([P[x] for x in i],c,n=n and [n[x] for x in i])
 
 def kugel(m,cx,cy,cz,r,col,seg=10,ring=6,sz=1.):
+    seg,ring=max(seg,RUND),max(ring,6)
     drehkoerper(m,cx,cy,[(max(0.,r*math.sin(math.pi*k/ring)),cz-r*sz*math.cos(math.pi*k/ring)) for k in range(ring+1)],seg,col)
 
 def uhr(m,R,u,z,r,n,blatt='#23262B',ziffer='#E2A52C'):
@@ -101,10 +114,13 @@ def schreibe_glb(pfad,netze,raster=200,hoehe=0.):
             if mat not in mi: mi[mat]=len(mats); mats.append({'name':mat,'pbrMetallicRoughness':{'metallicFactor':0,'roughnessFactor':1}})
             v=np.array(n.v,np.float32);no=np.array(n.n,np.float32);u=np.array(n.u,np.float32);w=np.array(n.w,np.float32);c=np.clip(np.array(n.c)*255+.5,0,255).astype(np.uint8)
             # gleiche Ecken zusammenfassen
-            k=np.concatenate([np.round(v*raster),np.round(no*100),np.round(u*100),np.round(w*100),c],1).astype(np.int32)
+            x=np.zeros((len(v),4),np.float32)
+            if n.x: x[list(n.x)]=list(n.x.values())
+            k=np.concatenate([np.round(v*raster),np.round(no*100),np.round(u*100),np.round(w*100),np.round(x*1000),c],1).astype(np.int32)
             _,erst,inv=np.unique(k,axis=0,return_index=True,return_inverse=True); ix=inv.reshape(-1)[np.array(n.i)].astype(np.uint32)
             at={'POSITION':add(v[erst],5126,'VEC3',34962,mm=True),'NORMAL':add(no[erst],5126,'VEC3',34962),'COLOR_0':add(c[erst],5121,'VEC4',34962,norm=True)}
             if np.abs(u).max()>0: at['TEXCOORD_0']=add(u[erst],5126,'VEC2',34962); at['TEXCOORD_1']=add(w[erst],5126,'VEC2',34962)
+            if n.x: at['TEXCOORD_2']=add(x[erst][:,:2].copy(),5126,'VEC2',34962); at['TEXCOORD_3']=add(x[erst][:,2:].copy(),5126,'VEC2',34962)
             prim.append({'attributes':at,'indices':add(ix,5125,'SCALAR',34963),'material':mi[mat]})
         if prim: meshes.append({'name':name,'primitives':prim}); nodes.append({'name':name,'mesh':len(meshes)-1,**({'translation':[0,hoehe,0]} if hoehe else {})})
     g={'asset':{'version':'2.0','generator':'augsburg-spiel'},'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],'nodes':nodes,'meshes':meshes,'materials':mats,'accessors':acc,'bufferViews':views,'buffers':[{'byteLength':len(bin_)}]}

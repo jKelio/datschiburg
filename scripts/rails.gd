@@ -8,7 +8,6 @@ const NEAR := 240.0    # weiter weg malt der Shader die Schienen nur auf
 const SLEEPER := 0.62  # Abstand der Schwellen
 const BED := [[-1.75, -0.17], [-1.35, 0.0], [1.35, 0.0], [1.75, -0.17]]          # Querschnitt im Spielgebiet
 const DAM := [[-3.6, -1.35], [-1.6, 0.0], [1.6, 0.0], [3.6, -1.35]]              # und im groben Umland
-const STEEL := Color("a3a8ac")
 const RUST := Color("6b4c3c")
 const CONCRETE := Color("bdb7ab")
 const DECK := 1.05     # Dicke der Brücke
@@ -116,15 +115,20 @@ static func _bed(tool: SurfaceTool, line: Array[Transform3D], shape: Array, conc
 				tool.add_vertex(p)
 				faces.append(p)
 
+## Schienen mit Fuß, Steg und Kopf. UV.x = 1 ist blank gefahren, UV.y die Lage quer zum Gleis, siehe moebel.gdshader
 static func _steel(tool: SurfaceTool, line: Array[Transform3D]) -> void:
-	const HALF := 0.036
+	const RIM := [Vector2(-0.075, 0.0), Vector2(-0.075, 0.012), Vector2(-0.009, 0.032), Vector2(-0.009, 0.122), Vector2(-0.036, 0.134), Vector2(-0.036, 0.160), Vector2(-0.026, TOP),
+			Vector2(0.026, TOP), Vector2(0.036, 0.160), Vector2(0.036, 0.134), Vector2(0.009, 0.122), Vector2(0.009, 0.032), Vector2(0.075, 0.012), Vector2(0.075, 0.0)]
+	tool.set_color(Color(1.0, 1.0, 1.0, 12.0 / 255.0))
 	for i in line.size() - 1:
 		for side: float in [-GAUGE, GAUGE]:
-			for face: Array in [[Vector2(-HALF, 0.0), Vector2(-HALF, TOP), Vector3.LEFT, RUST], [Vector2(-HALF, TOP), Vector2(HALF, TOP), Vector3.UP, STEEL], [Vector2(HALF, TOP), Vector2(HALF, 0.0), Vector3.RIGHT, RUST]]:
-				tool.set_color(face[3])
-				for c: Array in [[i, 0], [i + 1, 0], [i + 1, 1], [i, 0], [i + 1, 1], [i, 1]]:
-					tool.set_normal(line[c[0]].basis * face[2])
-					tool.add_vertex(line[c[0]] * Vector3(side + face[c[1]].x, face[c[1]].y, 0.0))
+			for k in RIM.size() - 1:
+				var way: Vector2 = (RIM[k + 1] - RIM[k]).normalized()
+				for c: Array in [[i, k], [i + 1, k], [i + 1, k + 1], [i, k], [i + 1, k + 1], [i, k + 1]]:
+					var p: Vector2 = RIM[c[1]]
+					tool.set_normal(line[c[0]].basis * Vector3(-way.y, way.x, 0.0))
+					tool.set_uv(Vector2(float(is_equal_approx(p.y, TOP)), side + p.x))
+					tool.add_vertex(line[c[0]] * Vector3(side + p.x, p.y, 0.0))
 
 ## Prellböcke: Balken auf zwei schrägen Stützen, davor die rote Haltscheibe
 static func _buffers(city: City, list: Array, body: StaticBody3D) -> void:
