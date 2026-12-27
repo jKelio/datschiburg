@@ -52,8 +52,7 @@ platform:
 # `test` ist unser Selbsttest. Aus seinem ersten Wort lesen die Befehle auch, wie Godot heißt.
 # `smoke` ist dessen kürzester Teil. Das übliche --quit-after 5 endet, bevor die Stadt steht,
 # und meldet auch bei Skriptfehlern Erfolg.
-# Beide laufen stumm: Die Motorprüfung in pruefung_ton.gd rechnet fest mit 44,1 kHz, so läuft
-# der Dummy-Treiber. Mit Ton fällt sie auf Rechnern mit 48 kHz durch.
+# Beide laufen stumm, sonst hört man beim Arbeiten minutenlang Motor und Hupe. Mit Ton gehen sie auch.
 commands:
   test: "Godot_v4.8-stable_win64_console.exe --audio-driver Dummy --path . -- --test --bilder=.bilder"
   run: "Godot_v4.8-stable_win64_console.exe --path . --windowed --resolution 1280x720"
