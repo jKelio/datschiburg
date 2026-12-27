@@ -1,0 +1,88 @@
+# Story 013: Karte mit Nachladen
+
+> **Epic**: Datschiburg
+> **Status**: Ready
+> **Layer**: Foundation
+> **Type**: Integration
+> **Estimate**: L
+> **Manifest Version**: N/A (minimal — no control manifest)
+> **Last Updated**: [set by /dev-story when implementation begins]
+
+## Context
+
+**GDD**: `design/game-brief.md`
+**Requirement**: `Brief MVP feature 17`
+
+**ADR Governing Implementation**: N/A (minimal — no ADRs)
+**ADR Decision Summary**: N/A (minimal — no ADRs)
+**ADR Version**: N/A (minimal — no ADRs)
+
+**Engine**: Godot 4.8 | **Risk**: NOT ASSESSED (no VERSION.md risk rating)
+**Engine Notes**: none (no ADR engine-compatibility analysis at minimal)
+
+**Control Manifest Rules (this layer)**: N/A (minimal — no control manifest)
+
+---
+
+## Acceptance Criteria
+
+*From `design/game-brief.md`. „(Vorschlag)“ steht für Werte und Einzelheiten, die der Spielplan nicht festlegt.*
+
+- [ ] Die Karte besteht aus Kacheln, geladen ist nur die Umgebung. Häuser sieht man so weit wie heute.
+- [ ] Bei 170 km/h entsteht keine Lücke im Boden, und kein Haus taucht näher als 300 m auf (Vorschlag).
+- [ ] Beim Nachladen gibt es auf dem Messrechner keinen Hänger über 50 ms (Vorschlag).
+- [ ] Die Innenstadt sieht aus wie vorher: Die Bilder aller festen Standpunkte zeigen keine Unterschiede an Häusern, Straßen und Gelände.
+- [ ] Verkehr, Passanten, Ampeln und Möbel kommen und gehen mit ihren Kacheln, Straßenbahnen und Züge fahren über Kachelgrenzen.
+- [ ] Der Start dauert nicht länger als heute (19 s auf dem Messrechner).
+- [ ] Der Grafikspeicher bleibt unter 2 GB (Vorschlag, heute 1,5 GB).
+- [ ] Alle bisherigen Prüfungen bestehen.
+
+---
+
+## Implementation Notes
+
+- Die feste Karte steckt in 23 Dateien: `city`, `crowd`, `hud`, `lod2_import`, `quays`, `rails`, `signal_lamps`, `terrain`, die Shader `boden`, `markierung`, `rasen` und die Werkzeuge des Kartenbaus samt drei Prüfungen.
+- `City.AREA` muss quadratisch sein, das verlangt die Kollision des Geländes.
+- Erzeugte Dateien nie von Hand ändern, `VERSION` in `lod2_import.gd` erhöhen, wenn sich der Import ändert.
+- Vorher entscheiden, wo die Kacheln liegen: `assets/stadt` hat heute 37 MB, für ganz Augsburg grob 1 GB (Schätzung). Git LFS oder beim Nutzer erzeugen.
+
+---
+
+## Out of Scope
+
+- Story 014 und 015: neue Gebiete
+
+---
+
+## Files
+
+- `scripts/city.gd`, `scripts/terrain.gd`, `scripts/lod2_import.gd`
+- `scripts/hud.gd`, `scripts/crowd.gd`, `scripts/quays.gd`, `scripts/rails.gd`, `scripts/signal_lamps.gd`
+- `shaders/boden.gdshader`, `shaders/markierung.gdshader`, `shaders/rasen.gdshader`
+- `werkzeuge/gebiet_bauen.gd` und die übrigen Werkzeuge des Kartenbaus
+- `werkzeuge/pruefung_nachladen.gd` (neu)
+- `werkzeuge/selbsttest.gd` (Eintrag in `THEMES`)
+
+---
+
+## QA Test Cases
+
+*N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria above*
+
+---
+
+## Test Evidence
+
+**Story Type**: Integration
+**Required evidence**:
+- `werkzeuge/pruefung_nachladen.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
+- Vergleichsbilder vorher und nachher in `production/qa/evidence/story-013-karte-nachladen/`
+
+**Status**: [ ] Not yet created
+
+---
+
+## Dependencies
+
+- Depends on: None
+- Unlocks: `production/epics/datschiburg/story-014-jakobervorstadt.md`

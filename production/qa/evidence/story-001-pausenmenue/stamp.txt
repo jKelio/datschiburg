@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: scripts/pause_menu.gd 4756cf21ca6901ef69e12450c0b1f581a1d91dee
+Reviewed-Content-Hash: scripts/main.gd 71009227d9c03b18625959974a2091790d9bc056
+Reviewed-Content-Hash: scripts/sound.gd 94edfa06bdb04896c3761cb55858028bf92c7e5a
+Reviewed-Content-Hash: scripts/hud.gd ae6b9e73ba3b8ea549ee8c7b5fcc966bd5cb390c
+Reviewed-Content-Hash: werkzeuge/selbsttest.gd 3e5ffdf6f1f581019531a21e2e094c1ff18a4aef
+Reviewed-Content-Hash: werkzeuge/pruefung_menue.gd bc1dc4598f668fe739fb7cf2192eef0fa9c13aa4
