@@ -17,6 +17,7 @@ var traffic := Traffic.new()
 var railway := Railway.new()
 var sound := Sound.new()
 var pause_menu := PauseMenu.new()
+var taxi := Taxi.new()
 
 func _ready() -> void:
 	_environment()
@@ -31,7 +32,7 @@ func _ready() -> void:
 	camera_rig.target = player
 	camera_rig.global_position = player.position + Vector3.UP * 1.6
 	camera_rig.yaw = -PI / 2 + 0.14
-	_spawn_car(Vector2(-27, 21), -78.0, "kompakt", Color("e8a020"), "A UX 955")
+	_spawn_car(Vector2(-27, 21), -78.0, "taxi", Color(Car.MODELS.taxi.colors[0]), "A UX 955")
 	_park_cars()
 	var near: Array[Node3D] = [player]
 	near.append_array(cars)
@@ -60,6 +61,8 @@ func _ready() -> void:
 	flock.setup(city, 26)
 	flock.disturbers = [player, cars[0]]
 	add_child(hud)
+	add_child(taxi)
+	taxi.setup(self)
 	add_child(sound)
 	pause_menu.sound = sound
 	add_child(pause_menu)
@@ -156,11 +159,15 @@ func _process(_delta: float) -> void:
 		hint = "[E] Einsteigen"
 	elif car != null and car.linear_velocity.length() < 1.0:
 		hint = "[E] Aussteigen"
+	if taxi.can_ask():
+		hint += ("    " if hint else "") + "[F] Nach dem Weg fragen"
 	hud.update(car if car else player, camera_rig.yaw, absf(car.forward_speed()) * 3.6 if car else -1.0, hint)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interagieren"):
 		toggle_car()
+	elif event.is_action_pressed("fragen"):
+		taxi.ask()
 	elif event.is_action_pressed("aufrichten"):
 		_rescue()
 	elif event is InputEventMouseButton and event.pressed:

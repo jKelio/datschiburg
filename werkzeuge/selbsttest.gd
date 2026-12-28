@@ -40,7 +40,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue"]
+const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue", "taxi"]
 
 var main: Node
 var folder := "user://test"
@@ -142,6 +142,7 @@ func shot(id: String) -> void:
 
 func _run() -> void:
 	var player: Player = main.player
+	main.taxi.process_mode = Node.PROCESS_MODE_DISABLED  # sonst stiege in den anderen Prüfungen jemand zu, pruefung_taxi.gd stellt es an
 	await ticks(20)
 	if "--nur-verkehr" in OS.get_cmdline_user_args() or "--nur-strasse" in OS.get_cmdline_user_args():
 		await _check_street()

@@ -40,6 +40,8 @@ var _yield := Vector2.ZERO  # jemand drängelt: so geht es zur Seite
 var _yielding := 0.0
 var _exit := Vector2.ZERO   # in dieser Richtung geht es gerade aus dem Gleis
 var _held := false          # wartet am Bordstein auf Grün
+var _showing := 0.0         # so lange zeigt er noch jemandem den Weg
+var _there := Vector2.ZERO  # dorthin
 var _stuck := 0.0           # so lange kommt man dem Ziel schon nicht mehr näher
 var _aim := Vector2.ZERO    # für dieses Ziel gilt _nearest
 var _nearest := INF
@@ -220,6 +222,16 @@ func _is_crossing() -> bool:
 func wait(time: float) -> void:
 	_rest(time)
 
+## Stehen bleiben, sich zum Ziel drehen und hinzeigen. Begleiter warten so lange, und wer ohnehin länger steht, etwa an
+## der Haltestelle, bleibt danach stehen
+func point(way: Vector2, time: float) -> void:
+	_there = way.normalized()
+	_showing = time
+	_rest(maxf(_pause, time))
+	if leader:
+		leader.wait(maxf(leader._pause, time))
+	look_up()
+
 ## Auf ein Ziel zugehen
 func head_for(at: Vector2) -> void:
 	_pause = 0.0
@@ -260,6 +272,9 @@ func _decide() -> void:
 	_rolling = Crowd.rolling(here)
 	_fountain = Crowd.fountain(here, 4.0)
 	if _dodge() or _make_way() or _leave_track() or _back_out():
+		return
+	if _showing > 0.0:
+		_want = Vector2.ZERO
 		return
 	var speed := _speed
 	if leader:
@@ -469,6 +484,7 @@ func _move(delta: float) -> void:
 	_pause = maxf(0.0, _pause - delta)
 	_yielding = maxf(0.0, _yielding - delta)
 	_panic = maxf(0.0, _panic - delta)
+	_showing = maxf(0.0, _showing - delta)
 	pace = pace.move_toward(_want, (30.0 if _panic > 0.0 else 6.0) * delta)
 	var next := here + pace * delta
 	var give := 1.0 if pace.length_squared() > 0.01 else 0.5  # wer geht, weicht dem aus, der steht
@@ -530,6 +546,8 @@ func _look(delta: float) -> void:
 	var fast := pace.length()
 	if fast > 0.3 and _yielding <= 0.0:
 		_ahead = pace / fast
+	elif _showing > 0.0:
+		_ahead = _there.rotated(-Figure.POINT_OUT)  # der Arm zeigt rechts an der Blickrichtung vorbei
 	elif _panic <= 0.0:
 		var at := leader._circle if leader and leader._pause > 0.0 else _watch
 		if at.distance_squared_to(here) > 0.01:
@@ -539,6 +557,8 @@ func _look(delta: float) -> void:
 		figure.play("Jog_Fwd", fast / Figure.PACE.Jog_Fwd / figure.scale.x)
 	elif fast > 0.2:
 		figure.play(_gait, fast / Figure.PACE[_gait] / figure.scale.x)
+	elif _showing > 0.0:
+		figure.play("Point", 1.0, 0.25)
 	elif _talking():
 		figure.play("Idle_Talking", 1.0, 0.3)
 	else:

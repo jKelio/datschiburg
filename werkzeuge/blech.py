@@ -300,14 +300,14 @@ def hinzu(m, P, N, farbe, uv=None, uv2=(0., 0.)):
     m.i += range(b, b + len(P))
 
 
-def viereck(m, a, b, c, d, n, farbe):
+def viereck(m, a, b, c, d, n, farbe, uv2=(0., 0.)):
     """Ebene Fläche, n zeigt grob nach außen"""
     a, b, c, d = (np.array(p, float) for p in (a, b, c, d))
     q = np.cross(c - a, d - b)
     if np.linalg.norm(q) < 1e-9:
         return
     q = q / np.linalg.norm(q) * (1 if q @ np.array(n, float) >= 0 else -1)
-    hinzu(m, [[a, b, c], [a, c, d]], [[q] * 3] * 2, farbe)
+    hinzu(m, [[a, b, c], [a, c, d]], [[q] * 3] * 2, farbe, uv2=uv2)
 
 
 def ohne_flache(q, i, teil):
@@ -346,11 +346,15 @@ def ohne_flache(q, i, teil):
     return np.array([T[n] for n in da]), i[da]
 
 
-def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK)):
+def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK), tuer=None):
     """Legt teile auf den Bereich einer Schale oder eines Deckels, spätere über frühere, und zerlegt alles lückenlos in Dreiecke.
-    Wo Teile verschieden hoch liegen, entsteht eine Kante."""
+    Wo Teile verschieden hoch liegen, entsteht eine Kante. tuer = (Vieleck auf der Abwicklung, Scharnier): Was darin liegt,
+    bekommt das Scharnier (x, z wie im Spiel) als UV2 und geht im Spiel auf. Ihr Rand trennt das Netz, kein Dreieck reicht
+    über ihn."""
     for t in teile:
         t.form = shapely.simplify(t.form, .0015)
+    if tuer:
+        linien = [*linien, tuer[0].boundary]
     zug = [shapely.intersection(l, bereich) for l in [*linien, *(shapely.boundary(t.form) for t in teile)]]
     zug = [g for z in zug for g in shapely.get_parts(z) if g.geom_type in ('LineString', 'LinearRing')]
     netz = shapely.union_all([bereich.exterior, *zug], grid_size=.0004)
@@ -358,6 +362,7 @@ def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK)):
     ort = shapely.get_coordinates(shapely.point_on_surface(felder))
     innen = shapely.contains_xy(bereich, ort[:, 0], ort[:, 1])
     felder, ort = [f for f, i in zip(felder, innen) if i], ort[innen]
+    auf = shapely.contains_xy(tuer[0], ort[:, 0], ort[:, 1]) if tuer else np.zeros(len(felder), bool)  # gehört zur Tür
     wer = np.full(len(felder), -1)
     for i, t in enumerate(teile):
         shapely.prepare(t.form)
@@ -367,7 +372,7 @@ def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK)):
 
     # Flächen
     ecken, i = shapely.get_parts(shapely.constrained_delaunay_triangles(np.array(felder, object)), return_index=True)
-    q, i = ohne_flache(shapely.get_coordinates(ecken).reshape(-1, 4, 2)[:, :3], i, wer[i])
+    q, i = ohne_flache(shapely.get_coordinates(ecken).reshape(-1, 4, 2)[:, :3], i, (wer * 2 + auf)[i])
     mitte = q.mean(1, keepdims=True)
     weg = mitte - q
     nah = q + weg / np.maximum(np.linalg.norm(weg, axis=2, keepdims=True), 1e-6) * np.minimum(.0015, np.linalg.norm(weg, axis=2, keepdims=True) / 2)
@@ -376,7 +381,9 @@ def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK)):
     for w in np.unique(wer):
         if da[w]:
             stoff, farbe = (teile[w].stoff, teile[w].farbe) if w >= 0 else grund
-            hinzu(netze[stoff], P[wer[i] == w], N[wer[i] == w], farbe)
+            for a in (False, True):
+                m = (wer[i] == w) & (auf[i] == a)
+                hinzu(netze[stoff], P[m], N[m], farbe, uv2=tuer[1] if a and tuer else (0., 0.))
 
     # Kanten zwischen verschieden hohen Teilen und Auskleidung der Löcher
     kanten, links = defaultdict(list), {}
@@ -406,11 +413,11 @@ def belege(netze, karte, bereich, teile, linien, grund=('Lack', LACK)):
                 stoff, farbe = 'Stein', tiefer.rand or tiefer.farbe
             else:
                 stoff, farbe = ('Stein', oben.rand) if oben.rand else (oben.stoff, oben.farbe)
-            viereck(netze[stoff], A, B, D, C, hin, farbe)
+            viereck(netze[stoff], A, B, D, C, hin, farbe, tuer[1] if auf[o] else (0., 0.))
         else:
             t = teile[wer[u]]
             C, D = A * (0, 1, 1) + (t.tief, 0, 0), B * (0, 1, 1) + (t.tief, 0, 0)
-            viereck(netze['Stein'], A, B, D, C, hin * (0, 1, 1), t.rand)
+            viereck(netze['Stein'], A, B, D, C, hin * (0, 1, 1), t.rand, tuer[1] if auf[o] else (0., 0.))
     return [(teile[w], [f for f, x in zip(felder, wer) if x == w]) for w in np.unique(wer) if w >= 0 and not da[w]]
 
 

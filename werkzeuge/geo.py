@@ -96,9 +96,10 @@ def uhr(m,R,u,z,r,n,blatt='#23262B',ziffer='#E2A52C'):
     for a,l,b in((math.radians(60),.5,.06),(math.radians(-35),.72,.045)):
         x,y=math.cos(a),math.sin(a); m.flaeche([R.p(u+r*(i*x-j*y),n+.1,z+r*(i*y+j*x)) for i,j in((-.1,-b),(l,-b),(l,b),(-.1,b))],ziffer)
 
-def schreibe_glb(pfad,netze,raster=200,hoehe=0.):
+def schreibe_glb(pfad,netze,raster=200,hoehe=0.,marken=False):
     """netze = {knotenname: {materialname: Netz}}; Ecken, die auf 1/raster m und in allem anderen gleich sind, werden eine.
-    hoehe = Höhe über dem Rathausplatz, falls sie feststeht. Sonst stellt city.gd das Modell auf das Gelände."""
+    hoehe = Höhe über dem Rathausplatz, falls sie feststeht. Sonst stellt city.gd das Modell auf das Gelände.
+    marken = in UV2 stehen Kennzeichen zwischen 0 und 1, auch ohne UV (Türen, siehe autos.py)."""
     bin_=bytearray(); views=[];acc=[];meshes=[];nodes=[];mats=[];mi={}
     def add(arr,ct,typ,ziel,norm=False,mm=False):
         while len(bin_)%4: bin_.append(0)
@@ -120,6 +121,10 @@ def schreibe_glb(pfad,netze,raster=200,hoehe=0.):
             _,erst,inv=np.unique(k,axis=0,return_index=True,return_inverse=True); ix=inv.reshape(-1)[np.array(n.i)].astype(np.uint32)
             at={'POSITION':add(v[erst],5126,'VEC3',34962,mm=True),'NORMAL':add(no[erst],5126,'VEC3',34962),'COLOR_0':add(c[erst],5121,'VEC4',34962,norm=True)}
             if np.abs(u).max()>0: at['TEXCOORD_0']=add(u[erst],5126,'VEC2',34962); at['TEXCOORD_1']=add(w[erst],5126,'VEC2',34962)
+            elif marken and np.abs(w).max()>0:
+                assert w.min()>=0 and w.max()<=1,'Kennzeichen in UV2 außerhalb von 0 bis 1'
+                # halb so groß, und UV zeigt auf dasselbe, weil glTF keine Lücke erlaubt
+                at['TEXCOORD_0']=at['TEXCOORD_1']=add(np.round(w[erst]*65535).astype(np.uint16),5123,'VEC2',34962,True)
             if n.x: at['TEXCOORD_2']=add(x[erst][:,:2].copy(),5126,'VEC2',34962); at['TEXCOORD_3']=add(x[erst][:,2:].copy(),5126,'VEC2',34962)
             prim.append({'attributes':at,'indices':add(ix,5125,'SCALAR',34963),'material':mi[mat]})
         if prim: meshes.append({'name':name,'primitives':prim}); nodes.append({'name':name,'mesh':len(meshes)-1,**({'translation':[0,hoehe,0]} if hoehe else {})})

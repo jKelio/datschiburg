@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
-## Minikarte, Ortsnamen, Tacho und Hinweise.
+## Minikarte, Ortsnamen, Tacho und Hinweise, dazu Auftrag, Geld und was die Leute sagen.
 
+const SPEECH := 4.0  # so lange bleibt Gesagtes stehen (s)
 # Muss sichtbar bleiben, das verlangen die Lizenzen
 const CREDITS := "Karte © OpenStreetMap-Mitwirkende  ·  Gelände und Gebäude: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert"
 
@@ -16,6 +17,10 @@ var _hint := Label.new()
 var _shown := ""
 var _note := ""
 var _note_ends := 0
+var _order := Label.new()   # der Auftrag, bis er erledigt ist
+var _money := Label.new()
+var _speech := Label.new()
+var _speech_left := 0.0
 
 func _ready() -> void:
 	var mat := ShaderMaterial.new()
@@ -51,7 +56,8 @@ void fragment() {
 	credit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 6)
 	credit.offset_left = 34
 	add_child(credit)
-	for item in [[_place, 38, Control.PRESET_BOTTOM_RIGHT, 30], [_speed, 30, Control.PRESET_BOTTOM_RIGHT, 84], [_hint, 26, Control.PRESET_CENTER_BOTTOM, 60]]:
+	for item in [[_place, 38, Control.PRESET_BOTTOM_RIGHT, 30], [_speed, 30, Control.PRESET_BOTTOM_RIGHT, 84], [_hint, 26, Control.PRESET_CENTER_BOTTOM, 60],
+			[_speech, 30, Control.PRESET_CENTER_BOTTOM, 112], [_order, 30, Control.PRESET_CENTER_TOP, 24], [_money, 30, Control.PRESET_TOP_RIGHT, 30]]:
 		var l: Label = item[0]
 		var font := FontVariation.new()
 		font.base_font = ThemeDB.fallback_font
@@ -61,11 +67,13 @@ void fragment() {
 		l.add_theme_color_override("font_outline_color", Color("221c26"))
 		l.add_theme_constant_override("outline_size", 10)
 		l.set_anchors_and_offsets_preset(item[2], Control.PRESET_MODE_MINSIZE, item[3] if l != _speed else 30)
-		l.grow_horizontal = Control.GROW_DIRECTION_BOTH if l == _hint else Control.GROW_DIRECTION_BEGIN
-		l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		var centered: bool = item[2] == Control.PRESET_CENTER_BOTTOM or item[2] == Control.PRESET_CENTER_TOP
+		var top: bool = item[2] == Control.PRESET_CENTER_TOP or item[2] == Control.PRESET_TOP_RIGHT
+		l.grow_horizontal = Control.GROW_DIRECTION_BOTH if centered else Control.GROW_DIRECTION_BEGIN
+		l.grow_vertical = Control.GROW_DIRECTION_END if top else Control.GROW_DIRECTION_BEGIN
 		if l == _speed:
 			l.offset_bottom = -84
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if l == _hint else HORIZONTAL_ALIGNMENT_RIGHT
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(l)
 
 ## places = [[Name, [Ost, Nord, Ost, Nord ...]], ...]
@@ -98,6 +106,21 @@ func note(text: String) -> void:
 	_note_ends = Time.get_ticks_msec() + 1500
 	_hint.text = text  # bei angehaltenem Baum läuft update() nicht
 
+## Was jemand sagt, über dem Hinweis. Zählt mit delta, bei angehaltenem Spiel bleibt es also stehen
+func say(text: String) -> void:
+	_speech.text = text
+	_speech_left = SPEECH
+
+## Der Auftrag, leer heißt keiner
+func show_order(destination: String) -> void:
+	_order.text = "Auftrag: " + destination if destination else ""
+
+func show_money(cents: int) -> void:
+	_money.text = euro(cents)
+
+static func euro(cents: int) -> String:
+	return "%d,%02d €" % [cents / 100, cents % 100]
+
 func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 	var mat: ShaderMaterial = _map.material
 	mat.set_shader_parameter("ort", Vector2(who.global_position.x, who.global_position.z))
@@ -114,3 +137,5 @@ func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 			create_tween().tween_property(_place, "modulate:a", 1.0, 0.6)
 	_speed.text = "" if kmh < 0.0 else "%d km/h" % roundi(kmh)
 	_hint.text = _note if Time.get_ticks_msec() < _note_ends else hint
+	_speech_left -= get_process_delta_time()
+	_speech.visible = _speech_left > 0.0

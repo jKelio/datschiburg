@@ -3,7 +3,14 @@
 shader_type spatial;
 render_mode blend_premul_alpha;
 #include "material.gdshaderinc"
+#include "tuer.gdshaderinc"
 uniform float weit = 70.0; // ab hier ist das Glas ganz dunkel, dahinter fehlt dann der Innenraum
+
+void vertex() {
+	mat4 lage = tuerlage(VERTEX, UV2);
+	VERTEX = (lage * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = mat3(lage) * NORMAL;
+}
 
 void fragment() {
 	float dicht = mix(COLOR.a, 1.0, smoothstep(weit * 0.5, weit, length(VERTEX)));

@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "material.gdshaderinc"
+#include "tuer.gdshaderinc"
 uniform vec3 lack : source_color = vec3(1.0);
 uniform float metallic = 0.0; // 1 = Metalliclack, schräg gesehen dunkler
 uniform vec3 innenseite = vec3(0.030, 0.030, 0.032); // Türverkleidung, in der Bahn die Wände
@@ -10,9 +11,9 @@ uniform float raumlicht = 0.0;  // Licht der Lampen im Wagen
 uniform bool innenraum = false; // das ganze Netz steht drinnen
 // Blinker links, Blinker rechts, Bremslicht (0 bis 1, dazu 2, wenn das Tagfahrlicht brennt) und der Versatz im Blinktakt, negativ bei
 // Wagen, deren Blinker hinter dunkelrotem Glas sitzt
-instance uniform vec4 leuchten = vec4(0.0);
-varying vec3 ort; // im Modell
-varying vec3 hin; // Normale im Modell
+instance uniform vec4 leuchten : instance_index(0) = vec4(0.0);
+varying vec3 ort; // im Modell, bei geschlossenen Türen
+varying vec3 hin; // Normale im Modell, ebenso
 varying flat int art;
 varying flat float spiegel; // -1, wo Godots Physik ein Rad gespiegelt aufstellt. Dort sind Vorder- und Rückseite vertauscht.
 
@@ -26,6 +27,9 @@ void vertex() {
 	hin = NORMAL;
 	art = int(COLOR.a * 255.0 + 0.5);
 	spiegel = sign(determinant(mat3(MODEL_MATRIX)));
+	mat4 lage = tuerlage(VERTEX, UV2);
+	VERTEX = (lage * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = mat3(lage) * NORMAL;
 }
 
 void fragment() {

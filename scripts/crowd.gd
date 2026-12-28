@@ -83,7 +83,7 @@ func setup(data: Dictionary) -> void:
 	for station in Platforms.list:
 		var count: int = TRAVELLERS[station.name]
 		for i in count:
-			_join(Traveller.make(station, Platforms.along(station, Platforms.MIDDLE) + lerpf(-TRAVEL_REACH, TRAVEL_REACH, (i + 0.5) / count)))
+			add(Traveller.make(station, Platforms.along(station, Platforms.MIDDLE) + lerpf(-TRAVEL_REACH, TRAVEL_REACH, (i + 0.5) / count)))
 	var left := WALKERS
 	while left > 0:
 		var size := mini(PARTIES[party % PARTIES.size()], left)
@@ -100,18 +100,29 @@ func _raster(file: String, format: Image.Format) -> PackedByteArray:
 ## Einer führt, die anderen gehen mit
 func _party(size: int, make: Callable) -> void:
 	var first: Passerby = make.call()
-	_join(first)
+	add(first)
 	for i in size - 1:
 		var mate := Passerby.new()
 		mate.leader = first
 		first.mates.append(mate)
-		_join(mate)
+		add(mate)
 
-func _join(who: Passerby) -> void:
-	who.rng.seed = 100 + people.size()
+## Jemand kommt dazu, beim Start oder später als Fahrgast eines Taxis. Aus luck wird sein Aussehen, ohne Angabe ist es in
+## jeder Partie dasselbe
+func add(who: Passerby, luck := -1) -> void:
+	who.rng.seed = luck if luck >= 0 else 100 + people.size()
 	who.number = people.size()
 	people.append(who)
 	add_child(who)
+
+## Er ist weg, etwa ins Taxi gestiegen. Freigeben muss ihn, wer ihn nicht mehr braucht
+func remove(who: Passerby) -> void:
+	people.erase(who)
+	for cell: Array in _cells.values():
+		cell.erase(who)
+	for other in people:
+		other._others.erase(who)  # sonst weicht ihm noch jemand aus
+	remove_child(who)
 
 func _physics_process(delta: float) -> void:
 	_space = get_world_3d().direct_space_state

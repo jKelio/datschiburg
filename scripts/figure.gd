@@ -36,10 +36,11 @@ const BOUNCE := 0.6  # so viel vom Auf und Ab bleibt bei den kürzeren Schritten
 ## vorn und mit der achten sinken die Hände aufs Lenkrad, im Stand rückt mit der siebten das Becken zurück über die Füße.
 const UPRIGHT := {Idle = [6.0, 12.0, -3.0, 0.8, 10.0, 0.0, 2.7], Idle_Talking = [6.0, 11.0, -2.0, 0.8, 4.0, 0.0, 2.7], Walk = [5.0, 7.0, 2.0, 0.0, 9.0], Walk_Formal = [4.0, 5.0, 3.0, 0.0, 6.0],
 	Jog_Fwd = [6.0, 9.0, 3.0, 0.0, 4.0], Sprint = [5.0, 8.0, 5.0, 0.0, 0.0], Jump = [0.0, 0.0, 0.0, 0.0, 0.0], Driving = [3.0, 3.0, -5.0, 0.0, 0.0, 55.0, 0.0, 6.0],
-	Sitting_Idle = [0.0, 0.0, 0.0, 0.0, 0.0]}
+	Sitting_Idle = [0.0, 0.0, 0.0, 0.0, 0.0], Sitting_Enter = [0.0, 0.0, 0.0, 0.0, 0.0], Sitting_Exit = [0.0, 0.0, 0.0, 0.0, 0.0]}
 const LEGS := ["thigh", "calf", "foot", "ball"]
 const REACH := AABB(Vector3(-1.0, -0.3, -1.0), Vector3(2.0, 2.6, 2.0))  # so weit reicht jede Bewegung. Ohne feste Hülle rechnet Godot sie je Netz und Bild aus allen Knochen aus
 const HIPS := 0.917  # Höhe des Beckens in figur.glb, danach richtet sich die Länge der Schritte
+const POINT_OUT := 0.35  # so weit zeigt beim Weisen der Arm rechts an der Blickrichtung vorbei, Bogenmaß
 
 var animation := AnimationPlayer.new()
 var manual := false  # Bewegung nur auf Zuruf über advance(), spart bei vielen Passanten viel Rechenzeit
@@ -47,6 +48,7 @@ var _late := 0.0
 var _shadows := true
 var _skeleton: Skeleton3D
 var _current := ""
+var _unbent := {}  # Knochen -> Drehung vor bend(), die Bewegung überschreibt nicht jeden
 
 static var _moves: AnimationLibrary
 static var _hands := {}  # Haltung der Finger, für alle gleich und unbewegt
@@ -60,6 +62,7 @@ func setup(look: Dictionary) -> void:
 		var source: Node = MOVES.instantiate()
 		_moves = (source.get_node("AnimationPlayer") as AnimationPlayer).get_animation_library("")
 		_straighten(_moves, source.get_node("Armature/Skeleton3D"))
+		_add_pointing(_moves, source.get_node("Armature/Skeleton3D"))
 		source.free()
 	var who: String = look.get("body", "spieler")
 	if not _bodies.has(who):
@@ -137,6 +140,8 @@ static func _straighten(library: AnimationLibrary, skeleton: Skeleton3D) -> void
 			library.remove_animation(id)
 			continue
 		var clip := library.get_animation(id)
+		if id == "Sitting_Enter" or id == "Sitting_Exit":
+			clip.loop_mode = Animation.LOOP_NONE  # sonst stünde er im letzten Takt wieder auf
 		var fix: Array = UPRIGHT[id]
 		if PACE.get(id, 0.0) > 2.0:
 			_shorten(clip, skeleton, PACE[id] / STRIDE[id])
@@ -172,6 +177,34 @@ static func _straighten(library: AnimationLibrary, skeleton: Skeleton3D) -> void
 					turn = Quaternion(parent * Vector3.BACK, deg_to_rad(fix[4] if bone.ends_with("_r") else -fix[4])) * turn
 				for k in clip.track_get_key_count(i):
 					clip.track_set_key_value(i, k, turn * clip.track_get_key_value(i, k))
+
+## Zum Zeigen hat figur.glb nichts Passendes, bei „Interact“ bleibt die Hand an der Hüfte. „Point“ ist darum die Haltung im
+## Stehen mit dem rechten Arm gestreckt nach vorn und etwas nach oben.
+static func _add_pointing(library: AnimationLibrary, skeleton: Skeleton3D) -> void:
+	var clip: Animation = library.get_animation("Idle").duplicate()
+	var track := {}  # Knochen -> seine Drehspur
+	for i in clip.get_track_count():
+		if clip.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+			track[String(clip.track_get_path(i).get_concatenated_subnames())] = i
+	var local := func(bone: int) -> Basis:  # Lage zum Elternknochen zu Beginn der Bewegung
+		var id := skeleton.get_bone_name(bone)
+		return Basis(clip.track_get_key_value(track[id], 0) as Quaternion) if id in track else skeleton.get_bone_rest(bone).basis.orthonormalized()
+	var parent := Basis()  # Lage des Elternknochens im Skelett
+	var up := skeleton.find_bone("clavicle_r")
+	while up >= 0:
+		parent = local.call(up) * parent
+		up = skeleton.get_bone_parent(up)
+	var aim := Vector3(-sin(POINT_OUT), 0.25, cos(POINT_OUT)).normalized()  # das Modell blickt nach +Z, rechts ist -X
+	var arm := ["upperarm_r", "lowerarm_r", "hand_r", "middle_01_r"]
+	for i in 3:
+		var bone := skeleton.find_bone(arm[i])
+		var now: Basis = parent * local.call(bone)
+		var along := skeleton.get_bone_rest(skeleton.find_bone(arm[i + 1])).origin.normalized()
+		var turned := Basis(Quaternion((now * along).normalized(), aim)) * now
+		for k in clip.track_get_key_count(track[arm[i]]):
+			clip.track_set_key_value(track[arm[i]], k, (parent.inverse() * turned).get_rotation_quaternion())
+		parent = turned
+	library.add_animation("Point", clip)
 
 ## Schritte beim Rennen verkürzen: Die Ballen laufen dieselbe Bahn, nur um reach gestaucht, Hüfte, Knie und Knöchel
 ## werden danach neu berechnet. Langsamer abzuspielen sähe aus wie Zeitlupe.
@@ -235,9 +268,26 @@ func advance(delta: float, now: bool) -> void:
 		_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	_late += delta
 	if now:
+		for bone: int in _unbent:
+			_skeleton.set_bone_pose_rotation(bone, _unbent[bone])
+		_unbent.clear()
 		animation.advance(_late)
 		_skeleton.advance(_late)
 		_late = 0.0
+
+## Körpergröße im Verhältnis zum Skelett aus figur.glb: Mit diesem Tempo dauert eine Bewegung so lange wie aufgenommen
+func build() -> float:
+	return _skeleton.motion_scale
+
+## Nach advance(), wirkt bis zum nächsten: den Oberkörper vorbeugen und die Knie heben, Arme und Unterschenkel behalten
+## dabei ihre Richtung (Bogenmaß). So passt man beim Einsteigen ins Auto durch die Tür, und die Hände bleiben oben.
+func bend(lean: float, knees: float) -> void:
+	for part: Array in [["spine_01", lean / 3.0], ["spine_02", lean / 3.0], ["spine_03", lean / 3.0], ["upperarm_l", -lean], ["upperarm_r", -lean],
+			["thigh_l", -knees], ["thigh_r", -knees], ["calf_l", knees], ["calf_r", knees]]:
+		var bone := _skeleton.find_bone(part[0])
+		_unbent[bone] = _skeleton.get_bone_pose_rotation(bone)
+		var parent := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(bone)).basis.orthonormalized()
+		_skeleton.set_bone_pose_rotation(bone, Quaternion(parent.inverse() * Vector3.RIGHT, part[1]) * _unbent[bone])
 
 ## In der Ferne sieht man den Schatten kaum, er kostet aber so viel wie die Figur selbst
 func cast_shadows(on: bool) -> void:

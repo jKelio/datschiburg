@@ -29,10 +29,11 @@ Das Spiel zeichnet mit Forward+ und belegt bei 1600 × 900 rund 1,5 GB Grafikspe
 | Rennen | Umschalt | linken Stick drücken |
 | Springen, Handbremse | Leertaste | A |
 | Ein- und Aussteigen | E | Y |
+| Nach dem Weg fragen | F | X |
 | Hupen | H | linken Stick drücken (im Auto) |
 | Auto aufrichten, sonst zurück auf die nächste Straße | R | Zurück |
 | Ton aus und an | M | |
-| Maus freigeben | Esc | Start |
+| Pausenmenü | Esc | Start |
 | Bild speichern | F12 | |
 
 ## Was echt ist und was geschätzt

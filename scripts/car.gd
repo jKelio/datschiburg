@@ -10,6 +10,9 @@ extends VehicleBody3D
 ##   cabin   Fensterkante, dann Vorderkante, Hinterkante und Breite des Aufbaus darüber
 ##   plates  Kennzeichen vorn und hinten: Abstand von der Wagenmitte nach vorn, Höhe
 ##   seat    Füße der Figur am Steuer. Wo der Sitz ist, sagt autos.py beim Bauen
+##   back    nur beim Taxi: Füße des Fahrgasts hinten rechts
+##   door    nur beim Taxi: hintere Türen, Scharnier seitlich und längs (z), dann ihre Hinterkante (z). Dort trennt
+##           autos.py das Blech ab, der Selbsttest vergleicht beide
 ##   open    ohne Dach
 ##   smoked  nur wo hinten das gelbe Glas fehlt: Der Blinker sitzt hinter dem dunkelroten
 ## Fahrwerte:
@@ -70,11 +73,13 @@ const MODELS := {
 	taxi = {scene = preload("res://assets/fahrzeuge/limousine.glb"), size = Vector3(1.85, 1.43, 4.76),
 		axles = [1.53, -1.31], track = 0.7775, wheel = 0.33, cabin = [0.99, 0.66, -1.40, 1.48], plates = [Vector2(2.382, 0.505), Vector2(-2.363, 0.74)],
 		mass = 1620.0, pull = 11.4, top = 150.0, stop = 9.0, turn = [0.65, 0.08], grip = [2.35, 2.35], drive = "hinten", spring = 36.0, sway = 0.25,
-		seat = Vector3(-0.37, -0.10, -0.28),
+		seat = Vector3(-0.37, -0.10, -0.28), back = Vector3(0.37, -0.10, 0.60), door = Vector3(0.90, 0.10, 1.11),
 		share = 0, colors = ["dcc7a6"], smoked = true},  # Hellelfenbein. Taxis warten an festen Plätzen, siehe main.gd
 }
 const REST := 0.16  # Länge der ausgefederten Aufhängung
 const FAR := 70.0  # so weit sieht man durch die Scheiben
+const SEATED := 0.96  # so groß sitzen alle im Wagen, sonst ragt der Größte durchs Dach
+const DOOR_ANGLE := deg_to_rad(68.0)  # so weit geht eine hintere Tür auf
 static var GRAVITY: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 var model := "kompakt"
@@ -87,6 +92,7 @@ var size: Vector3:  # Breite ohne Spiegel, Höhe, Länge
 	get: return MODELS[model].size
 var blinker := 0          # links -1, rechts 1
 var braking := false      # Bremslicht
+var doors := Vector2.ZERO  # wie weit die hinteren Türen rechts und links offen sind, 0 bis 1
 var _wheels: Array[VehicleWheel3D] = []
 var _body: MeshInstance3D
 var _lights := Vector4.ZERO  # was davon gerade leuchtet, siehe fahrzeug.gdshader
@@ -186,12 +192,23 @@ static func glass() -> ShaderMaterial:
 		_panes.set_shader_parameter("weit", FAR)
 	return _panes
 
+## Hintere Tür des Taxis, side 1 ist rechts, amount 0 zu bis 1 offen. Offen zeigt das volle Netz, denn die Detailstufen
+## verschweißen Ecken, und die Tür ragt aus der Hülle, nach der Godot Unsichtbares weglässt
+func open_door(side: float, amount: float) -> void:
+	if side > 0.0:
+		doors.x = amount
+	else:
+		doors.y = amount
+	_body.set_instance_shader_parameter("tueren", doors * DOOR_ANGLE)
+	_body.lod_bias = 1.0 if doors == Vector2.ZERO else 100.0
+	_body.extra_cull_margin = 0.0 if doors == Vector2.ZERO else 1.2
+
 ## Ein unbewegter Mensch am Steuer, siehe Figure.still
 func seat_driver(who: Mesh) -> void:
 	var driver := MeshInstance3D.new()
 	driver.mesh = who
 	driver.position = spec.seat
-	driver.scale = Vector3.ONE * 0.96
+	driver.scale = Vector3.ONE * SEATED
 	driver.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	driver.visibility_range_end = FAR * 0.7
 	add_child(driver)
