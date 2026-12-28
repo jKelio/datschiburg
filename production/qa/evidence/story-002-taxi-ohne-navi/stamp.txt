@@ -1,0 +1,17 @@
+Reviewed-Content-Hash: scripts/taxi.gd 0cccf971da030a94e68f28a1414635a02c3a9b97
+Reviewed-Content-Hash: scripts/main.gd 9fb739d5348cd3e361c8582c2eaf2a204113247c
+Reviewed-Content-Hash: scripts/hud.gd dc5ec5455b7aaae713231b90fce310532760ff38
+Reviewed-Content-Hash: scripts/car.gd 7e4da823b5c0dba97fda73632d68199e5571d8a3
+Reviewed-Content-Hash: scripts/passerby.gd abc1a97f86774289b90adb75d54055176236b0ba
+Reviewed-Content-Hash: scripts/crowd.gd ef35a59decbd76df46f2d3c01dc401c3dbd8e1eb
+Reviewed-Content-Hash: scripts/figure.gd d6ce59bfe4ff522d419df65563672256a3140eb2
+Reviewed-Content-Hash: shaders/tuer.gdshaderinc a3c9a0a7d9d6de15c7a148b70d6d6948e7376a2b
+Reviewed-Content-Hash: shaders/fahrzeug.gdshader cadf15631a8c025e2f68c3eade5a5ff82c409a86
+Reviewed-Content-Hash: shaders/scheibe.gdshader d742b3aa369888e04b6407d659a1eb52d125d5dc
+Reviewed-Content-Hash: project.godot e6ffb89654966153aec3c8ff3719aa3788fa398d
+Reviewed-Content-Hash: assets/fahrzeuge/limousine.glb 5643b66365943c9aa7efc49dc2979902ba8d3467
+Reviewed-Content-Hash: werkzeuge/autos.py b9ee716d5201c2b166455801bc145f6f19f7b322
+Reviewed-Content-Hash: werkzeuge/blech.py f240c5ca231a336a1dc131775a4b461eea851922
+Reviewed-Content-Hash: werkzeuge/geo.py 12e5c8ecb276d3f4fa644773128eb98188b1af35
+Reviewed-Content-Hash: werkzeuge/pruefung_taxi.gd 02f9145d97a91b4261b64bcb49c354a589e50b23
+Reviewed-Content-Hash: werkzeuge/selbsttest.gd d8c82fcf7fe85ae8479f18ab93b14568df629b64

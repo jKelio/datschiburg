@@ -1,12 +1,12 @@
 # Story 002: Taxi ohne Navi
 
 > **Epic**: Datschiburg
-> **Status**: Ready
+> **Status**: Complete
 > **Layer**: Core
 > **Type**: Integration
 > **Estimate**: L
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: [set by /dev-story when implementation begins]
+> **Last Updated**: 2026-12-28
 
 ## Context
 
@@ -71,13 +71,20 @@
 - `scripts/main.gd`
 - `scripts/hud.gd`
 - `scripts/car.gd`
-- `scripts/passerby.gd`, `scripts/crowd.gd`
+- `scripts/passerby.gd`
+- `scripts/crowd.gd`
 - `scripts/figure.gd`
-- `project.godot` (Taste zum Fragen)
+- `shaders/tuer.gdshaderinc` (neu, dreht die hinteren Türen)
+- `shaders/fahrzeug.gdshader`
+- `shaders/scheibe.gdshader`
+- `project.godot` (Aktion `fragen`: Taste F, Gamepad X)
+- `README.md` (Tabelle unter „Steuerung“)
+- `assets/fahrzeuge/limousine.glb` (erzeugt mit `autos.py`, die hinteren Türen sind abgetrennt)
+- `werkzeuge/autos.py`
+- `werkzeuge/blech.py`
+- `werkzeuge/geo.py`
 - `werkzeuge/pruefung_taxi.gd` (neu)
-- `werkzeuge/selbsttest.gd` (Eintrag in `THEMES`)
-
----
+- `werkzeuge/selbsttest.gd` (Eintrag in `THEMES`, in den anderen Prüfungen ist das Taxi abgeschaltet)
 
 ## QA Test Cases
 
@@ -100,3 +107,25 @@
 
 - Depends on: None
 - Unlocks: `production/epics/datschiburg/story-003-erste-missionen.md`, `production/epics/datschiburg/story-004-fuehrerschein-punkte.md`, `production/epics/datschiburg/story-010-weitere-berufe.md`
+
+---
+
+## Completion Notes
+**Completed**: 2026-12-28
+**Criteria**: 10/10 passing
+**Deviations**: Advisory: halb offen zeigt die Tür eine kleine Spitze an der hinteren Fensterecke, ganz nah ist eine feine Naht zu sehen; nicht geprüft sind Beenden mit Fahrgast an Bord, Wechsel zwischen mehreren Taxis und ein Fahrgast, der die Tür nicht erreicht
+**Test Evidence**: `production/qa/evidence/story-002-taxi-ohne-navi/`, dazu `werkzeuge/pruefung_taxi.gd`
+**Reviewed by**: self, no independent review (Solo-Modus); die Engine-Prüfung der Fachagenten lief in `/dev-story`
+
+## Calls beyond the design
+- Der Fahrgast kommt nach 2 s Halten, auch an roten Ampeln, und gibt nach 15 s auf oder wenn das Taxi über 1 m rollt (`scripts/taxi.gd`, `HAIL`, `PATIENCE`, `ROLLS`) · kept 2026-12-27
+- Sätze „Zum …, bitte.“ und „Danke!“, Aussteigen nach 1 s am Ziel; die Fahrt lässt sich nicht abbrechen, im verlassenen Taxi wartet der Fahrgast unbegrenzt (`scripts/taxi.gd`, `HOLD`) · kept 2026-12-27
+- Fragen nur mit Auftrag, bis 3,5 m, mit F oder Gamepad X; Antwort „<Ziel>? Da lang.“ mit Zeigegeste von 4 s (`scripts/taxi.gd`, `scripts/figure.gd`) · kept 2026-12-27
+- Auftrag oben in der Mitte, Geld oben rechts auch ohne Fahrt, Gesagtes bleibt 4 s (`scripts/hud.gd`) · kept 2026-12-27
+- Einsteigen knapp 6 s, Aussteigen knapp 5 s; die Tür geht von selbst auf, ohne Hand am Griff und ohne Geräusch, innen schlicht dunkel (`scripts/taxi.gd`, `scripts/car.gd`, `shaders/tuer.gdshaderinc`) · kept 2026-12-28
+- Das Ziel wird erst bei geschlossener Tür genannt, bezahlt wird erst, wenn die Tür nach dem Aussteigen wieder zu ist; wer anfährt, schließt sie sofort (`scripts/taxi.gd`) · kept 2026-12-28
+- Leute an der Tür dürfen bis zu 3 s vorbei, danach gehen sie um die offene Tür herum (`scripts/taxi.gd`, `PASSING`, `GUARD`) · kept 2026-12-28
+- Ausgestiegen wird möglichst rechts, dafür rutscht der Fahrgast hinüber; sind beide Türen versperrt, heißt es „Hier komme ich nicht raus.“ (`scripts/taxi.gd`, `_arrive`) · kept 2026-12-28
+- Ziele: zehn Bauten ohne Augustus- und Merkurbrunnen, drei Fahrten nur dorthin, dann auch Straßen und Plätze ohne vier ausgenommene, mindestens 200 m weit, bei Straßen zählen 12 m (`scripts/taxi.gd`, `BUILDINGS`, `NOT_TARGETS`) · kept 2026-12-28
+- Preis 4,50 € plus 2,60 € je km Luftlinie (`scripts/taxi.gd`, `BASE`, `PER_KM`) · kept 2026-12-28
+- Nicht eigens gefragt: Mit den Zielen ist auch das Aussehen der Fahrgäste in jeder Partie anders (folgt aus „Jede Partie anders“)
