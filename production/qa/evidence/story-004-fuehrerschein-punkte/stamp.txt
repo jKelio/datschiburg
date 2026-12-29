@@ -1,0 +1,14 @@
+Reviewed-Content-Hash: README.md 183d6519623b5529bfe47e436d96cbb21c9357fd
+Reviewed-Content-Hash: scripts/licence.gd 6cf2345e365bf5f40e60bdb0d35a7459b128530a
+Reviewed-Content-Hash: scripts/taxi.gd 8f6450760c131bdda4c1331ff0ae2c3a6edb9cd6
+Reviewed-Content-Hash: scripts/missions.gd 8fcd8916db3d0a79fa967517f467a36f44d9d6fe
+Reviewed-Content-Hash: scripts/car.gd 855e85c0f4e7dc0b95f7d8769ad86e7f782d877a
+Reviewed-Content-Hash: scripts/terrain.gd 00389c3c3ab5e1ae5d7597f0b9829f290331dc7a
+Reviewed-Content-Hash: scripts/hud.gd 76244c222365f3b55cceb40d367a33ffbd7ea53c
+Reviewed-Content-Hash: scripts/main.gd df3ee0807e60d20f449d1c7c11a161ea6d7fb264
+Reviewed-Content-Hash: scripts/passerby.gd f9989bc9899c9623bf9dbef586bd14cf8c0e9841
+Reviewed-Content-Hash: scripts/tram.gd 58ee6d0e8c365fd96323773fce22e980e2d00b36
+Reviewed-Content-Hash: werkzeuge/pruefung_punkte.gd b4c1ab83c499f1a2db87ecbc0be6008ea0c6100b
+Reviewed-Content-Hash: werkzeuge/pruefung_taxi.gd f9ce35d976102ca2fc2de882b64d75fa8c55985e
+Reviewed-Content-Hash: werkzeuge/pruefung_missionen.gd c88729a656fc5da9c7a4dbdbef2255a3b8f74638
+Reviewed-Content-Hash: werkzeuge/selbsttest.gd 301306745efd266a9cb96f676da56f5e44e019ce

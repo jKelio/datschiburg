@@ -35,7 +35,7 @@ Antworten auf die Rückfragen vom 2026-12-27 (angeklickte Auswahl):
 „und die stadt würde ich noch um die restlichen fehlenden stadtteile erweitern, gerne original getreu nach modellieren“
 
 Rückfragen von `/create-stories` zum Führerschein (angeklickte Auswahl):
-- Entzug: „3 Minuten“
+- Entzug: „3 Minuten“, nach dem ersten Spielen ergänzt: „Die 3 Minuten dachte ich kann man gegen 3 Euro skippen?“
 - Punkte verfallen durch: „Sauberes Fahren“
 - Streife: „Später nur vor Streife“
 
@@ -86,7 +86,7 @@ Heute: keine.
 ## Goal & fail state
 - Ziel: Rezept, Zwetschgen und das riesige Blech bis zum Friedensfest auf den Rathausplatz bringen. Danach geht das freie Spiel weiter. Die sieben Tage vergehen mit den Missionen, nicht nach der Uhr. *(guessed)*
 - Mission: Sie misslingt, wenn der Fahrgast aussteigt, die Ladung hin ist, die Zeit abläuft oder man k. o. geht. Man kann sie sofort wiederholen. *(guessed)*
-- Punkte: Rote Ampeln und Unfälle geben Punkte auf dem Führerschein, auch im freien Spiel. Bei acht ist er 3 Minuten lang weg, man geht zu Fuß, danach stehen die Punkte auf null. Nach 5 Minuten am Steuer ohne Verstoß verfällt ein Punkt. Bis es Streifen gibt, zählt jeder Verstoß, danach nur, was eine Streife sieht.
+- Punkte: Rote Ampeln und Unfälle geben Punkte auf dem Führerschein, auch im freien Spiel. Bei acht ist er 3 Minuten lang weg, man geht zu Fuß oder kauft ihn für 3 € sofort zurück, danach stehen die Punkte auf null. Nach 5 Minuten am Steuer ohne Verstoß verfällt ein Punkt. Bis es Streifen gibt, zählt jeder Verstoß, danach nur, was eine Streife sieht.
 - Fahrgäste: Bei grober Fahrweise gibt es weniger Trinkgeld, im schlimmsten Fall steigt der Fahrgast aus, und die Fahrt ist verloren.
 - Auto: Unfälle hinterlassen Beulen und schwächen den Motor, die Reparatur kostet Geld.
 - Polizei: Nach Verstößen und Schlägereien verfolgt einen die Streife und hält einen an. Wer schießt, auf den schießt sie zurück.
@@ -105,7 +105,7 @@ Etappe 1, klein, aber ganz:
 - [x] Pausenmenü: Esc hält das Spiel an, mit Fortsetzen, Ton und Beenden
 - [x] Taxi als erster Beruf: Ein Fahrgast steigt ein, nennt ein Ziel beim Namen und zahlt bei der Ankunft. Das Ziel ist nirgends markiert, Passanten zeigen auf Nachfrage die Richtung
 - [x] Die ersten drei Missionen aus „Story“, mit Gesprächen während der Fahrt. Eine misslungene Mission lässt sich sofort wiederholen
-- [ ] Punkte auf dem Führerschein für rote Ampeln und Unfälle, ab acht geht es zu Fuß weiter. Fahrgäste geben bei grober Fahrweise weniger Trinkgeld oder steigen aus, ein Stück Datschi besänftigt sie
+- [x] Punkte auf dem Führerschein für rote Ampeln und Unfälle, ab acht geht es zu Fuß weiter. Fahrgäste geben bei grober Fahrweise weniger Trinkgeld oder steigen aus, ein Stück Datschi besänftigt sie
 - [ ] Spielstand: Missionen, Geld und Punkte bleiben nach dem Beenden erhalten *(guessed)*
 
 Etappe 2, Verfolgung und Kampf:
