@@ -25,7 +25,7 @@ Wie „Build order“ im Spielplan, also nach Story-Nummer. Etappe 4 hängt nich
 |---|-------|------|--------|-----|
 | 001 | Pausenmenü | UI | Complete | N/A |
 | 002 | Taxi ohne Navi | Integration | Complete | N/A |
-| 003 | Die ersten drei Missionen | Integration | Ready | N/A |
+| 003 | Die ersten drei Missionen | Integration | Complete | N/A |
 | 004 | Führerschein-Punkte und Fahrgäste | Logic | Ready | N/A |
 | 005 | Spielstand | Integration | Ready | N/A |
 | 006 | Verfolger und Polizeistreife | Integration | Ready | N/A |

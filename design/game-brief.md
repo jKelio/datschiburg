@@ -104,7 +104,7 @@ Schon da:
 Etappe 1, klein, aber ganz:
 - [x] Pausenmenü: Esc hält das Spiel an, mit Fortsetzen, Ton und Beenden
 - [x] Taxi als erster Beruf: Ein Fahrgast steigt ein, nennt ein Ziel beim Namen und zahlt bei der Ankunft. Das Ziel ist nirgends markiert, Passanten zeigen auf Nachfrage die Richtung
-- [ ] Die ersten drei Missionen aus „Story“, mit Gesprächen während der Fahrt. Eine misslungene Mission lässt sich sofort wiederholen
+- [x] Die ersten drei Missionen aus „Story“, mit Gesprächen während der Fahrt. Eine misslungene Mission lässt sich sofort wiederholen
 - [ ] Punkte auf dem Führerschein für rote Ampeln und Unfälle, ab acht geht es zu Fuß weiter. Fahrgäste geben bei grober Fahrweise weniger Trinkgeld oder steigen aus, ein Stück Datschi besänftigt sie
 - [ ] Spielstand: Missionen, Geld und Punkte bleiben nach dem Beenden erhalten *(guessed)*
 
