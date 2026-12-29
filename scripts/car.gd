@@ -104,6 +104,7 @@ signal jolted(blow: float, was: float)
 const CALM := 0.8          # darunter ist ein Stoß vorbei
 var jolt := 0.0            # so viel Tempoänderung hat sich in den letzten Takten gesammelt
 var blow := 0.0            # größter Wert des laufenden Stoßes, 0 zwischen zwei Stößen
+var seized := false        # der Führerschein ist weg: Der Wagen bremst bis zum Stand, Gas hilft nicht mehr
 var _before := Vector3.ZERO
 var _wheels: Array[VehicleWheel3D] = []
 var _body: MeshInstance3D
@@ -298,7 +299,10 @@ func _physics_process(delta: float) -> void:
 	engine_force = 0.0
 	var power: float = mass * spec.pull / (4.0 if spec.drive == "alle" else 2.0)  # je angetriebenem Rad
 	braking = gas > 0.0 and v < -0.8 or gas < 0.0 and v > 0.8
-	if braking:
+	if seized:
+		braking = true
+		_slow_down(spec.stop * 0.6)  # sichtbar, nicht auf einen Schlag
+	elif braking:
 		_slow_down(spec.stop)
 	elif gas > 0.0:
 		engine_force = -power * gas * (1.0 - clampf(v * 3.6 / spec.top, 0.0, 1.0))

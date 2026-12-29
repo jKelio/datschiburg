@@ -34,6 +34,7 @@ func run(node: Node) -> void:
 	await _check_arrival()
 	await _check_street()
 	await _check_drive_off()
+	await _check_tram_behind()
 	await _check_left_side()
 	await _check_passing()
 	await _check_left_behind()
@@ -490,9 +491,9 @@ func _check_arrival() -> void:
 	var rider := taxi.rider
 	var gone := rider in Crowd.people and rider.visible and rider.figure.get_parent() == rider and rider.position.distance_to(cab.global_position) < 8.0
 	await _frames(3)
-	check("Im Umkreis von 30 m steigt er aus und zahlt", taxi.state == Taxi.State.FREE and unpaid and gone and taxi.money == price and price > 0, target.name)
+	check("Im Umkreis von 30 m steigt er aus und zahlt", taxi.state == Taxi.State.FREE and unpaid and gone and taxi.money == price + Taxi.tip_for(price) and price > 0, target.name)
 	check("Das Geld steht auf dem Bildschirm, der Auftrag ist weg",
-		main.hud._money.is_visible_in_tree() and main.hud._money.text == Hud.euro(price) and main.hud._order.text == "" and "zahlt" in main.hud._speech.text, main.hud._speech.text)
+		main.hud._money.is_visible_in_tree() and main.hud._money.text == Hud.euro(price + Taxi.tip_for(price)) and main.hud._order.text == "" and "zahlt" in main.hud._speech.text, main.hud._speech.text)
 	check("Der Preis folgt der Luftlinie, Umwege bringen nichts", price == Taxi.price_for(pickup.distance_to(spot)),
 		"%s für %.0f m Luftlinie" % [Hud.euro(price), pickup.distance_to(spot)])
 
@@ -523,7 +524,7 @@ func _check_street() -> void:
 		p.queue_free()
 	await _wait(func(): return taxi.state == Taxi.State.FREE, 15.0)
 	main.traffic.limit = Traffic.MOST
-	check("Auf der genannten Straße steigt er aus und zahlt", taxi.state == Taxi.State.FREE and taxi.money == money + price and taxi.rides == 2, Hud.euro(taxi.money))
+	check("Auf der genannten Straße steigt er aus und zahlt", taxi.state == Taxi.State.FREE and taxi.money == money + price + Taxi.tip_for(price) and taxi.rides == 2, Hud.euro(taxi.money))
 
 ## Was beim Aussteigen auf dieser Seite gilt, side 1 ist rechts
 func _check_alighting(when: String, seen: Dictionary, side: float) -> void:
@@ -559,8 +560,49 @@ func _check_drive_off() -> void:
 	await test.ticks(3)
 	var rider := taxi.rider
 	check("Fährt man beim Aussteigen an, ist die Tür sofort zu, und er steht draußen und zahlt", was == Taxi.State.ALIGHTING and taxi.state == Taxi.State.FREE
-		and cab.doors == Vector2.ZERO and taxi.money == money + price and rider in Crowd.people and rider.figure.get_parent() == rider)
+		and cab.doors == Vector2.ZERO and taxi.money == money + price + Taxi.tip_for(price) and rider in Crowd.people and rider.figure.get_parent() == rider)
 	cab.linear_velocity = Vector3.ZERO
+
+## Wer auf dem Gleis hält, hat bald eine Bahn hinter sich. Weiter kommt sie nicht, also kann man neben dem Taxi einsteigen
+func _check_tram_behind() -> void:
+	const TRACK := Vector2(-5, -137)
+	taxi.closed = true  # erst soll die Bahn dastehen
+	cab.global_transform = main._parked(Vector2(-27, 21), -78.0, cab.size.z)  # von der Straße, solange TRACK noch nicht frei ist
+	await _stop_at(await _spot(TRACK, 4.0))
+	var tram := await _tram_behind()
+	var ends := tram != null and tram.way_out(Crowd.flat(cab.global_position)) == Vector2.ZERO
+	taxi.closed = false
+	await _wait(func(): return taxi.state == Taxi.State.RIDING, 45.0)
+	var sits := taxi.state == Taxi.State.RIDING
+	_arrive_here()
+	await _wait(func(): return taxi.state == Taxi.State.FREE, 15.0)
+	check("Auch wenn hinter dem Taxi eine Bahn wartet, steigt jemand ein und wieder aus", ends and sits and taxi.state == Taxi.State.FREE and _waits_behind(tram),
+		"Bahn %.1f m dahinter, ihr Weg endet %s, %s" % [_gap(tram), "vor ihm" if ends else "nicht vor ihm", "eingestiegen" if sits else "nicht eingestiegen"])
+
+## Die nächste Bahn auf diesem Gleis kommt mit vollem Tempo heran und hält hinter dem Taxi
+func _tram_behind() -> Tram:
+	var at := Crowd.flat(cab.global_position)
+	var best: Tram
+	var least := INF
+	for t: Tram in main.trams:
+		var s := t.curve.get_closest_offset(Vector3(at.x, 0.0, at.y))
+		var behind := fposmod(s - t.offset, t.curve.get_baked_length())
+		if Crowd.flat(t._rail(s)).distance_to(at) < 3.0 and behind < least:
+			least = behind
+			best = t
+	if best:
+		best.offset = fposmod(best.offset + least - 55.0, best.curve.get_baked_length())
+		best._speed = Tram.CRUISE
+		best._wait = 0.0
+		await _wait(func(): return _waits_behind(best), 30.0)
+	return best
+
+## Weiter als 19 m hinter der Mitte des Taxis sähe sie es noch gar nicht
+func _waits_behind(tram: Tram) -> bool:
+	return tram != null and tram.motion().length() < 0.1 and _gap(tram) < 20.0
+
+func _gap(tram: Tram) -> float:
+	return Crowd.flat(tram.position_of_head()).distance_to(Crowd.flat(cab.global_position)) if tram else INF
 
 ## Ein Ziel dort, wo das Taxi gerade steht: Er steigt aus, sobald es hält
 func _arrive_here() -> void:
@@ -689,6 +731,19 @@ func _place(near: Vector2, fits: Callable, reach := 100.0) -> Array:
 		if main._fits("taxi", [e[0].x, -e[0].y, _degrees(e[1])]) and not _tram_comes(e[0]):
 			return e
 	return []
+
+## Die nächste Stelle dort, an der Platz ist. Ist gerade eine Straßenbahn im Weg, wartet die Prüfung, bis sie vorbei ist
+func _spot(at: Vector2, reach: float) -> Array:
+	var found := []
+	var look := func() -> bool:
+		found.assign(_place(at, func(p: Vector2): return p.distance_to(at) < reach, maxf(reach, 60.0)))
+		return not found.is_empty()
+	test._fast(8)
+	await _wait(look, 90.0)
+	test._fast(1)
+	if found.is_empty():
+		print("      keine Fahrspur mit Platz im Umkreis von %.0f m um %s" % [reach, at])
+	return found
 
 ## Steht hier eine Straßenbahn, oder kommt gleich eine? Vor einem Auto, das plötzlich dasteht, kann sie nicht mehr bremsen
 ## und schiebt es weg

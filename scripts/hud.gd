@@ -27,6 +27,9 @@ var _queue: Array = []      # was im laufenden Gespräch noch gesagt wird
 var _in_talk := false       # die Zeile, die gerade dasteht, gehört dazu
 var _days := Label.new()    # so viele Tage bleiben bis zum Friedensfest
 var _mission := Label.new() # die laufende Mission, bei der dritten mit Zeit und Ladung
+var _licence := Label.new() # Punkte auf dem Führerschein, ohne ihn die Restzeit
+var _report := Label.new()  # was gerade dazugekommen ist
+var _report_left := 0.0
 
 func _ready() -> void:
 	var mat := ShaderMaterial.new()
@@ -64,7 +67,8 @@ void fragment() {
 	add_child(credit)
 	for item in [[_place, 38, Control.PRESET_BOTTOM_RIGHT, 30], [_speed, 30, Control.PRESET_BOTTOM_RIGHT, 84], [_hint, 26, Control.PRESET_CENTER_BOTTOM, 60],
 			[_speech, 30, Control.PRESET_CENTER_BOTTOM, 112], [_order, 30, Control.PRESET_CENTER_TOP, 24], [_money, 30, Control.PRESET_TOP_RIGHT, 30],
-			[_mission, 26, Control.PRESET_CENTER_TOP, 68], [_days, 26, Control.PRESET_TOP_LEFT, 30]]:
+			[_mission, 26, Control.PRESET_CENTER_TOP, 68], [_days, 26, Control.PRESET_TOP_LEFT, 30],
+			[_licence, 26, Control.PRESET_TOP_RIGHT, 30], [_report, 26, Control.PRESET_TOP_RIGHT, 30]]:
 		var l: Label = item[0]
 		var font := FontVariation.new()
 		font.base_font = ThemeDB.fallback_font
@@ -83,6 +87,9 @@ void fragment() {
 			l.offset_bottom = -84
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else (HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT)
 		add_child(l)
+	for l: Label in [_licence, _report]:  # beide unter dem Geld
+		l.offset_top = 74.0 if l == _licence else 112.0
+		l.offset_bottom = l.offset_top
 
 ## places = [[Name, [Ost, Nord, Ost, Nord ...]], ...]
 func load_places(places: Array) -> void:
@@ -140,7 +147,21 @@ func _show_line(text: String) -> void:
 	_speech.visible = true
 	_speech_left = SPEECH + maxf(0.0, text.length() - SHORT) / READ
 
+## Was mit dem Führerschein gerade geschehen ist, unter dem Punktestand
+func report(text: String) -> void:
+	_report.text = text
+	_report_left = SPEECH + maxf(0.0, text.length() - SHORT) / READ
+
+## Der Punktestand steht da, sobald man Punkte hat oder am Steuer sitzt, ohne Führerschein die Restzeit
+func show_licence(points: int, banned: float, driving: bool) -> void:
+	if banned > 0.0:
+		_licence.text = "Führerschein weg: noch %d:%02d" % [ceili(banned) / 60, ceili(banned) % 60]
+	else:
+		_licence.text = "Punkte: %d von %d" % [points, Licence.LIMIT] if points > 0 or driving else ""
+
 func _physics_process(delta: float) -> void:
+	_report_left -= delta
+	_report.visible = _report_left > 0.0
 	_speech_left -= delta
 	if _speech_left > 0.0:
 		return

@@ -17,6 +17,7 @@ static var _decks := {}  # Feld von 16 m -> Stege: [Anfang, Ende, halbe Breite]
 static var bridge := {}  # Brücke über die Bahn aus gleise.json: from, dir, cuts = [Meter ab from, rechter Rand, linker Rand, Höhe]
 static var _bridge_box := Rect2()
 static var material: ShaderMaterial
+static var body: StaticBody3D  # der Boden für die Physik, samt der unsichtbaren Grenze am Kartenrand
 
 static func load_data() -> void:
 	if not _near.is_empty():
@@ -175,7 +176,7 @@ static func build(city: City) -> void:
 	water.material_override.shader = load("res://shaders/wasser.gdshader")
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	city.add_child(water)
-	var body := StaticBody3D.new()
+	body = StaticBody3D.new()
 	var ground := CollisionShape3D.new()
 	var shape := HeightMapShape3D.new()  # quadratisch, sonst macht Jolt ein Netz aus Millionen Dreiecken daraus
 	shape.map_width = _width

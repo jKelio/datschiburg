@@ -26,6 +26,7 @@ var rng := RandomNumberGenerator.new()
 var number := 0
 var away := false           # vorübergehend ausgeblendet, für den Selbsttest
 var knows_way := true       # den kann man nach dem Weg fragen, Leute aus einer Mission nicht
+var bold := false           # geht auch vor einer Bahn vorbei, die steht. Wartet sie hinter dem Taxi, käme er sonst nie hin
 var turns := INF             # schneller dreht er sich nicht (rad/s)
 var led := false            # eine Mission führt ihn gerade Schritt für Schritt, dann entscheidet er nicht selbst
 var here := Vector2.ZERO    # x, z
@@ -398,7 +399,7 @@ static func _meeting(to: Vector2, v: Vector2, room: float) -> float:
 ## Welche Bahn oder welches Auto kommt hier gleich vorbei?
 func _coming_at(at: Vector2) -> Node3D:
 	for t: Node3D in _rolling:
-		if t.way_out(at) != Vector2.ZERO:
+		if t.way_out(at) != Vector2.ZERO and not (bold and t is Tram and t.motion().length() < 0.5):  # sie lässt ihn durch
 			return t
 	return null
 

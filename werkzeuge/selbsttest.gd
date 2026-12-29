@@ -40,7 +40,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue", "taxi", "missionen"]
+const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue", "taxi", "missionen", "punkte"]
 
 var main: Node
 var folder := "user://test"
@@ -144,6 +144,7 @@ func _run() -> void:
 	var player: Player = main.player
 	main.taxi.process_mode = Node.PROCESS_MODE_DISABLED  # sonst stiege in den anderen Prüfungen jemand zu, pruefung_taxi.gd stellt es an
 	main.missions.process_mode = Node.PROCESS_MODE_DISABLED  # ebenso die Missionen, pruefung_missionen.gd stellt sie an
+	main.licence.process_mode = Node.PROCESS_MODE_DISABLED  # ebenso die Strafen, pruefung_punkte.gd stellt sie an
 	await ticks(20)
 	if "--nur-verkehr" in OS.get_cmdline_user_args() or "--nur-strasse" in OS.get_cmdline_user_args():
 		await _check_street()
@@ -905,6 +906,7 @@ func _cars_collide() -> void:
 	var back := d.path(-16.0)
 	var ahead := (d.here - back).normalized()
 	var c: Car = main.cars[0]
+	var parked := c.global_transform
 	c.wake()
 	c.global_transform = Transform3D(Basis(Vector3.UP, atan2(-ahead.x, -ahead.y)), Terrain.on(back.x, back.y, 0.2))
 	c.linear_velocity = Vector3.ZERO
@@ -936,6 +938,7 @@ func _cars_collide() -> void:
 	await ticks(5)
 	if main.car:
 		main.toggle_car()
+	c.global_transform = parked  # auf der Karlstraße stünde es der Prüfung der Hupe im Weg
 	_show_people(hidden)
 
 # ---------------------------------------------------------------- Autos

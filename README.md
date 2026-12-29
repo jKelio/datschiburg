@@ -6,7 +6,7 @@ Unterwegs triffst du auf rund 270 Leute, allein oder in Gruppen, auf Plätzen, a
 
 Auf den Straßen fahren je nach Gegend bis zu 44 Autos um dich herum. Sie halten sich an Fahrspuren, Einbahnstraßen und Ampeln, blinken vor dem Abbiegen, gewähren Vorfahrt und bremsen für Passanten, Straßenbahnen und dich. Wer sie mit dem eigenen Auto rammt, schiebt sie weg, danach fahren sie weiter. Einsteigen kann man nur in geparkte Autos.
 
-Am Rathausplatz steht ein Taxi. Wer damit anhält, bekommt Fahrgäste, die ihr Ziel nur beim Namen nennen. Ein Navi gibt es nicht, dafür zeigen einem Passanten die Richtung. So beginnt auch eine Geschichte um Zwetschgendatschi und Friedensfest, ihre ersten drei Missionen sind spielbar.
+Am Rathausplatz steht ein Taxi. Wer damit anhält, bekommt Fahrgäste, die ihr Ziel nur beim Namen nennen. Ein Navi gibt es nicht, dafür zeigen einem Passanten die Richtung. Wer bei Rot fährt oder etwas rammt, bekommt weniger Trinkgeld und Punkte auf dem Führerschein, bei acht geht es drei Minuten lang nur zu Fuß weiter, oder man kauft den Führerschein für 3 € zurück. Im Taxi beginnt auch eine Geschichte um Zwetschgendatschi und Friedensfest, ihre ersten drei Missionen sind spielbar.
 
 Am Hauptbahnhof fahren Züge nach Fahrplan ein und aus. Sie warten an Signalen, bis ihr Weg frei ist, halten am Bahnsteig und öffnen die Türen, 66 Reisende steigen ein und aus. Güterzüge fahren durch. Wer auf dem Gleis steht, wird angepfiffen, und der Zug bremst. Mitfahren kann man nicht.
 
@@ -30,7 +30,7 @@ Das Spiel zeichnet mit Forward+ und belegt bei 1600 × 900 rund 1,5 GB Grafikspe
 | Kamera | Maus | rechter Stick |
 | Rennen | Umschalt | linken Stick drücken |
 | Springen, Handbremse | Leertaste | A |
-| Ein- und Aussteigen, Zwetschgenkiste einladen | E | Y |
+| Ein- und Aussteigen, Zwetschgenkiste einladen, Datschi kaufen, Führerschein zurückkaufen | E | Y |
 | Nach dem Weg fragen | F | X |
 | Misslungene Mission wiederholen | N | B |
 | Hupen | H | linken Stick drücken (im Auto) |

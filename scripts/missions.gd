@@ -53,6 +53,9 @@ const CARRY := Vector2(1.05, 0.40)  # so hoch und so weit vor der Körpermitte t
 const PATIENCE := 12.0              # so lange versucht jemand, an seinen Platz zu kommen (s)
 const CALL := 30                    # nur alle so viele Takte nach dem Zug rufen, solange das Gleis belegt ist
 const TRAIN_AHEAD := 1100.0         # so weit vor dem Bahnhof setzt der gerufene Zug ein, dort sieht ihn niemand
+const PRICE := 300                  # so viel kostet ein Stück Datschi außerhalb der Missionen (Cent)
+const EATS := 4.0                   # so lange isst ein Fahrgast daran (s)
+const LAP := Vector3(0, 0.67, 0.06) # dort liegt es auf seinem Schoß, bei der Größe aus figur.glb (m)
 
 # Die Kiste durch die Autotür. Stellen neben der Tür als (Abstand vom Blech, Meter hinter ihrer Hinterkante), Blicke in
 # Vierteldrehungen: 0 nach vorn, 1 zum Wagen, 2 nach hinten
@@ -214,6 +217,9 @@ var _released := false        # er muss auf niemanden mehr warten
 var _stopped := 0.0           # so lange steht der Wagen an der Bäckerei, oder jemand ist schon unterwegs (s)
 var _put_down := false        # die Kiste steht vor dem Laden
 var _restart := false
+var snack: Node3D             # das gekaufte Stück Datschi, das man bei sich hat
+var _snack_from := Transform3D()  # von dort kommt es
+var _snack_way := 1.0         # 0 bis 1, wie weit es unterwegs ist
 
 func setup(game: Node) -> void:
 	main = game
@@ -268,6 +274,7 @@ func _person(look: Dictionary, at := Vector2.INF, ahead := Vector2.DOWN) -> Pass
 
 func _join(who: Passerby, look: Dictionary) -> void:
 	who.knows_way = false
+	who.bold = true
 	who.turns = TURNS
 	main.crowd.add(who, 1955)
 	who.figure.free()
@@ -363,7 +370,7 @@ func _physics_process(delta: float) -> void:
 					main.hud.show_order("Hauptbahnhof")
 			var here: Vector3 = main.car.global_position if main.car else main.player.global_position
 			var stands: bool = main.car == null or main.car.linear_velocity.length() < Taxi.STILL  # Vorbeifahren zählt nicht
-			if stands and taxi.state == Taxi.State.FREE and Taxi.reached(_building("Hauptbahnhof"), Crowd.flat(here)):
+			if stands and taxi.state == Taxi.State.FREE and not main.licence.is_revoked() and Taxi.reached(_building("Hauptbahnhof"), Crowd.flat(here)):
 				_start_third()
 		Step.TRAIN:
 			_unload(delta)
@@ -387,8 +394,10 @@ func _title() -> String:
 	match step:
 		Step.EXAM_WAIT:
 			return "Mission 1: Taxischein" if taxi.scripted else ""
-		Step.EXAM, Step.BAKER_WAIT:
+		Step.EXAM:
 			return "Mission 1: Taxischein"
+		Step.BAKER_WAIT:  # geschafft, sobald die Prüferin draußen ist
+			return "Mission 1: Taxischein" if taxi.state == Taxi.State.ALIGHTING else ""
 		Step.TO_MARKET, Step.ASK, Step.TO_BAKERY, Step.FETCH, Step.BRING:
 			return "Mission 2: Die Marktfrau weiß was"
 		Step.STATION_WAIT:
@@ -706,6 +715,7 @@ func _again() -> void:
 	if step != Step.FAILED:
 		return
 	taxi.drop()
+	main.licence.defer()
 	var cab: Car = taxi.cab if taxi.cab else main.cars[0]
 	if main.car:
 		main.car.linear_velocity = Vector3.ZERO
@@ -1006,13 +1016,14 @@ func _carry(delta: float) -> void:
 		var u := smoothstep(0.0, 1.0, _way)
 		item.global_transform = Transform3D(_from.basis.slerp(at.basis, u), _from.origin.lerp(at.origin, u) + Vector3.UP * sin(PI * _way) * _rise)
 	var player: Player = main.player
-	if _holder == player.figure and _worker != player:
+	var snack_held := _move_snack(delta)
+	if _holder == player.figure and _worker != player or snack_held:
 		if _bulk == null:
 			_bulk = CollisionShape3D.new()
 			_bulk.shape = SphereShape3D.new()
 			_bulk.shape.radius = 0.26
 			player.add_child(_bulk)
-		_bulk.position = Vector3(0, CARRY.x, -0.34 * _way)
+		_bulk.position = Vector3(0, CARRY.x, -0.34 * (_snack_way if snack_held else _way))
 		if _way < 1.0 and _giver != null and main.car == null:  # man dreht sich zu dem, der es einem gibt
 			var to: Vector3 = _giver.global_position - player.global_position
 			player.rotation.y = lerp_angle(player.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-10.0 * delta))
@@ -1022,18 +1033,75 @@ func _carry(delta: float) -> void:
 	for figure: Variant in _arms.keys():
 		if not is_instance_valid(figure):
 			_arms.erase(figure)
-	if _holder != null and not _arms.has(_holder):
-		var arms := Arms.new()
-		arms.influence = 0.0
-		_holder.find_children("*", "Skeleton3D", true, false)[0].add_child(arms)
-		_arms[_holder] = arms
+	var seller: Figure = baker.figure if snack != null and _snack_way < 0.5 else null  # sie reicht gerade ein Stück
+	var buyer: Figure = player.figure if snack_held else null
+	for who: Figure in [_holder, seller, buyer]:
+		if who != null and not _arms.has(who):
+			var arms := Arms.new()
+			arms.influence = 0.0
+			who.find_children("*", "Skeleton3D", true, false)[0].add_child(arms)
+			_arms[who] = arms
 	for figure: Figure in _arms:
 		var arms: Arms = _arms[figure]
-		var holds: bool = (figure == _holder and _way > 0.4 or figure == _giver and _way < _lets_go) and not (figure == main.player.figure and main.car != null)
+		var holds: bool = item != null and (figure == _holder and _way > 0.4 or figure == _giver and _way < _lets_go) and not (figure == main.player.figure and main.car != null)
 		if holds:
 			arms.item = item
+		elif figure == seller or figure == buyer and _snack_way > 0.4:
+			arms.item = snack
+			holds = true
 		arms.influence = move_toward(arms.influence, float(holds), delta / GRAB)
 		arms.active = arms.influence > 0.0
+
+# ---------------------------------------------------------------- Datschi kaufen
+
+## Kann die Bäckerin einem gerade ein Stück verkaufen? Erst seit sie nach Mission 2 vor ihrem Laden steht, nicht während
+## einer Mission und nur, wenn man noch keines hat
+func sells() -> bool:
+	return step in [Step.STATION_WAIT, Step.FAILED, Step.DONE] and snack == null and _plan.is_empty() and (step != Step.DONE or _put_down) \
+		and baker != null and _at(baker) and baker.here.distance_to(bakery_spot) < 1.5
+
+func buy() -> void:
+	if taxi.money < PRICE:
+		main.hud.say("„Ein Stück kostet %s. Kommen Sie wieder, wenn Sie’s beisammen haben.“" % Hud.euro(PRICE))
+		return
+	taxi.money -= PRICE
+	main.hud.show_money(taxi.money)
+	snack = _datschi()
+	main.add_child(snack)
+	snack.global_transform = _hands(baker).orthonormalized()
+	_snack_from = snack.global_transform
+	_snack_way = 0.0
+	main.hud.say("„Da, frisch vom Blech. Damit wird jeder wieder friedlich.“")
+
+## Das gekaufte Stück wandert einem Fahrgast auf den Schoß, und er isst es auf. Wahr, wenn man eines dabeihatte
+func soothe(figure: Figure) -> bool:
+	if snack == null or not snack.visible:
+		return false
+	var piece := snack
+	snack = null
+	piece.reparent(figure)  # ist er weg, ist es das Stück auch
+	var from := piece.transform.orthonormalized()
+	var lap := Transform3D(Basis(), LAP * figure.build())
+	var way := piece.create_tween()
+	way.tween_method(func(u: float):
+		piece.transform = from.interpolate_with(lap, smoothstep(0.0, 1.0, u)).translated(Vector3.UP * sin(PI * u) * 0.25), 0.0, 1.0, HANDOVER)
+	way.tween_property(piece, "scale", Vector3.ONE * 0.05, EATS)
+	way.tween_callback(piece.queue_free)
+	return true
+
+## Das gekaufte Stück: in den Händen oder auf dem Beifahrersitz. Braucht eine Mission gerade dieselbe Stelle, ist es so
+## lange weggepackt. Wahr, wenn die Spielfigur es in den Händen hält
+func _move_snack(delta: float) -> bool:
+	if snack == null:
+		return false
+	var busy: bool = _holder == main.player.figure or _worker == main.player or step == Step.LOAD  # die Hände sind voll
+	var taken: bool = main.car != null and main.car == cargo and not main.car.spec.has("back") and step in [Step.DRIVE, Step.ARRIVED, Step.FAILED]
+	snack.visible = not (taken if main.car != null else busy)
+	_snack_way = minf(1.0, _snack_way + delta / HANDOVER)
+	var to := _carried().orthonormalized()
+	var u := smoothstep(0.0, 1.0, _snack_way)
+	snack.global_transform = Transform3D(_snack_from.basis.slerp(to.basis, u), _snack_from.origin.lerp(to.origin, u) + Vector3.UP * sin(PI * _snack_way) * 0.25)
+	return snack.visible and main.car == null
 
 ## Vor dem Bauch von jemandem, der eine figure hat
 func _hands(who: Node3D) -> Transform3D:

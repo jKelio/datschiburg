@@ -23,6 +23,9 @@ const AT_LEAST := 200.0  # näher liegt kein Ziel (m)
 const FIRST_RIDES := 3   # so viele Fahrten führen nur zu Bauten
 const BASE := 4.5        # Grundpreis in Euro
 const PER_KM := 2.6      # Euro je Kilometer Luftlinie
+const TIP := 0.2         # so viel vom Fahrpreis gibt es als Trinkgeld obendrauf, wenn man ordentlich fährt
+const FAULTS := 3        # jeder grobe Fehler kostet ein Drittel davon, ab so vielen gibt es keins
+const CRASHES := 3       # beim so vielten Unfall einer Fahrt will der Fahrgast raus
 const ASK_ROOM := 3.5    # so nah muss man zum Fragen sein, zu Fuß oder vom Blech des Taxis aus (m)
 const SHOW := 4.0        # so lange zeigt der Gefragte (s)
 
@@ -76,6 +79,10 @@ var story: Node             # hat seated(), arrived() -> bool und left_taxi()
 var booked: Passerby        # diese Person steigt als Nächste ein, statt eines gewürfelten Fahrgasts
 var closed := false         # während einer Mission kommt kein gewöhnlicher Fahrgast
 var scripted := false       # der jetzige Fahrgast ist gebucht
+var faults := 0             # grobe Fehler dieser Fahrt
+var crashes := 0            # Unfälle dieser Fahrt
+var soothed := false        # er hat schon ein Stück Datschi bekommen, beim nächsten Unfall steigt er aus
+var quitting := false       # er steigt beim nächsten Halt aus und zahlt nicht
 var leaving := false        # story hat gesagt, dass er aussteigt
 var quest := {}             # dorthin führt eine Mission gerade ohne Fahrgast, auch danach kann man fragen
 var loaded := false         # neben dem Fahrgast steht eine Kiste, er kann nicht auf die andere Seite rutschen
@@ -96,6 +103,7 @@ var _guard := StaticBody3D.new()  # unsichtbare Wand um die offene Tür, nur fü
 
 ## Braucht die Fahrspuren, also erst nach Traffic.setup aufrufen
 func setup(game: Node) -> void:
+	game.licence.offence.connect(_on_offence)
 	main = game
 	rng.randomize()  # jede Partie andere Fahrgäste und Ziele, pruefung_taxi.gd setzt den Start selbst
 	_load_places(main.city.data.orte)
@@ -203,6 +211,11 @@ func _physics_process(delta: float) -> void:
 				else:
 					_step_out()
 		State.RIDING:
+			if quitting:
+				_time = _time + delta if cab.linear_velocity.length() < STILL else 0.0
+				if _time >= HOLD:
+					_arrive()
+				return
 			_time = _time + delta if not target.is_empty() and cab.linear_velocity.length() < STILL and reached(target, Crowd.flat(cab.global_position)) else 0.0
 			if _time >= HOLD and (_time > HOLD + PASSING or not _someone_at(1.0)):
 				if scripted and not leaving:
@@ -393,7 +406,8 @@ func _arrive() -> void:
 		_go(State.ALIGHTING)
 		return
 	_time = 0.0  # gleich noch einmal versuchen
-	main.hud.say("„Hier komme ich nicht raus.“")
+	if main.car == cab:  # ohne Führerschein ist man vielleicht minutenlang fort
+		main.hud.say("„Hier komme ich nicht raus.“")
 
 ## Er sitzt: Tür zu, und jetzt erst sagt er, wohin er will
 func _seated() -> void:
@@ -406,6 +420,10 @@ func _seated() -> void:
 	figure.play("Sitting_Idle", 1.0, 0.0)
 	figure.advance(0.0, true)
 	figure.animation.seek(0.0, true)
+	faults = 0
+	crashes = 0
+	soothed = false
+	quitting = false
 	if scripted:
 		booked = null
 		_go(State.RIDING)
@@ -439,12 +457,53 @@ func _step_out() -> void:
 		story.left_taxi()
 		return
 	_gone.append(rider)
-	money += price
+	main.hud.show_order("")
+	_go(State.FREE)
+	if quitting:  # die Fahrt ist verloren
+		quitting = false
+		main.hud.say("Der Fahrgast ist ausgestiegen, ohne zu zahlen.")
+		return
+	var tip := tip_for(price, faults)
+	money += price + tip
 	rides += 1
 	main.hud.show_money(money)
+	if faults == 0:
+		main.hud.say("„Danke!“  Der Fahrgast zahlt %s plus %s Trinkgeld." % [Hud.euro(price), Hud.euro(tip)])
+	elif tip > 0:
+		main.hud.say("„Sanfter wär schön.“  %s plus %s Trinkgeld statt %s." % [Hud.euro(price), Hud.euro(tip), Hud.euro(tip_for(price))])
+	else:
+		main.hud.say("„So eine Fahrweise!“  %s, aber kein Trinkgeld." % Hud.euro(price))
+
+# ---------------------------------------------------------------- Grobes Fahren
+
+## Trinkgeld in Cent nach so vielen groben Fehlern, auf zehn Cent gerundet
+static func tip_for(fare: int, bad := 0) -> int:
+	return roundi(fare * TIP * maxi(0, FAULTS - bad) / FAULTS / 10.0) * 10
+
+## Ein gewöhnlicher Fahrgast merkt es: Es kostet Trinkgeld, beim dritten Unfall will er raus, ein Stück Datschi an Bord
+## besänftigt ihn einmal
+func _on_offence(kind: String) -> void:
+	if state != State.RIDING or scripted or quitting or main.car != cab:
+		return
+	faults += 1
+	if kind != "unfall":
+		return
+	crashes += 1
+	if crashes < CRASHES:
+		return
+	if not soothed and main.missions.soothe(rider.figure):
+		soothed = true
+		main.hud.say("„Datschi? Na gut, ich bleib sitzen. Aber ab jetzt anständig!“")
+	else:
+		quit_ride("„Mir reicht’s, lassen Sie mich raus!“")
+
+## Er will raus, sobald das Taxi steht: Die Fahrt ist verloren. Wen eine Mission gebucht hat, der bleibt
+func quit_ride(line: String) -> void:
+	if state != State.RIDING or scripted or quitting:
+		return
+	quitting = true
 	main.hud.show_order("")
-	main.hud.say("„Danke!“  Der Fahrgast zahlt %s." % Hud.euro(price))
-	_go(State.FREE)
+	main.hud.say(line)
 
 # ---------------------------------------------------------------- Schritte des Ein- und Aussteigens
 # Alle Stellen zählen vom Taxi aus. Gerechnet wird nur in _physics_process, im Pausenmenü steht darum alles still.

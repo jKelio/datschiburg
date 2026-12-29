@@ -24,6 +24,7 @@ var obstacles: Array[Node3D] = []
 var fleet: Array[Tram] = []  # alle Bahnen, auch diese
 var offset := 0.0
 var lane := PackedVector2Array()  # Gleis vor dem Wagen (x, z), auf dem gleich diese Bahn kommt
+var _open := 0        # so viele Punkte davon erreicht sie: Vor einem Wagen, der im Gleis steht, ist Schluss
 var _speed := 0.0
 var _wait := 0.0
 var _stops: Array[float] = []
@@ -228,17 +229,22 @@ func _look_ahead() -> bool:
 		for i in int(6.0 + _speed * 1.75):
 			var p := _rail(offset + 2.5 + i * 2.0)
 			lane.append(Vector2(p.x, p.z))
-		for i in 6:
-			if i < lane.size() - 1 and not Crowd.near(lane[i + 1], 1.6).is_empty():
-				return false
+	_open = lane.size()
 	var way: Array[Vector3] = []
 	for d in [6.5, 9.5, 12.5, 15.5]:
 		way.append(_rail(offset + d))
+	var blocked := false
 	for o in obstacles:
 		if is_instance_valid(o) and o.is_visible_in_tree() and o.global_position.distance_squared_to(way[1]) < 400.0:
-			for p in way:
-				if (o.distance_to(p) < 1.3 if o is Car else o.global_position.distance_to(p) < 1.9):
-					return false
+			if way.any(func(p: Vector3): return o.distance_to(p) < 1.3 if o is Car else o.global_position.distance_to(p) < 1.9):
+				blocked = true
+				if o is Car:  # neben ihm kommt sie nicht vorbei, dort kann man ein- und aussteigen
+					_open = mini(_open, _until(o))
+	if blocked:
+		return false
+	for i in 6:
+		if i < lane.size() - 1 and not Crowd.near(lane[i + 1], 1.6).is_empty():
+			return false
 	for t in fleet:
 		if t != self and way.slice(0, 3).any(func(p: Vector3): return t.touches(p, 0.5)):
 			_held += 0.17
@@ -246,9 +252,16 @@ func _look_ahead() -> bool:
 	_held = 0.0 if _held < _patience or _held > _patience + 6.0 else _held + 0.17
 	return true
 
+## So viele Punkte von lane liegen vor diesem Wagen
+func _until(car: Car) -> int:
+	for i in lane.size():
+		if car.distance_to(Vector3(lane[i].x, car.global_position.y, lane[i].y)) < 1.3:
+			return i
+	return lane.size()
+
 ## Richtung hinaus, falls die Stelle im Gleis vor dieser Bahn liegt, sonst null
 func way_out(at: Vector2) -> Vector2:
-	for i in lane.size():
+	for i in _open:
 		var d := at - lane[i]
 		if d.length_squared() < 3.8:
 			var along := lane[mini(i + 1, lane.size() - 1)] - lane[maxi(i - 1, 0)]

@@ -19,6 +19,7 @@ var sound := Sound.new()
 var pause_menu := PauseMenu.new()
 var taxi := Taxi.new()
 var missions := Missions.new()
+var licence := Licence.new()
 
 func _ready() -> void:
 	_environment()
@@ -66,6 +67,8 @@ func _ready() -> void:
 	taxi.setup(self)
 	add_child(missions)
 	missions.setup(self)
+	licence.main = self
+	add_child(licence)
 	add_child(sound)
 	pause_menu.sound = sound
 	add_child(pause_menu)
@@ -162,8 +165,10 @@ func _process(_delta: float) -> void:
 	var hint := ""
 	if missions.step == Missions.Step.LOAD:
 		hint = missions.stow_hint(near)
+	elif missions.sells():
+		hint = "[E] Datschi kaufen, %s" % Hud.euro(Missions.PRICE)
 	elif car == null and near != null:
-		hint = "[E] Einsteigen"
+		hint = licence.hint() if licence.is_revoked() else "[E] Einsteigen"
 	elif car != null and car.linear_velocity.length() < 1.0 and not car.held:
 		hint = "[E] Aussteigen"
 	if taxi.can_ask():
@@ -176,6 +181,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interagieren"):
 		if missions.step == Missions.Step.LOAD:  # mit der Kiste in den Händen steigt man nicht ein, man lädt sie ein
 			missions.stow(_nearest_car())
+		elif missions.sells():
+			missions.buy()
+		elif licence.banned > 0.0 and _nearest_car() != null:
+			licence.buy_back()
 		else:
 			toggle_car()
 	elif event.is_action_pressed("fragen"):
@@ -203,7 +212,7 @@ func _nearest_car() -> Car:
 
 func toggle_car() -> void:
 	if car == null:
-		car = _nearest_car()
+		car = null if licence.is_revoked() else _nearest_car()
 		if car == null:
 			return
 		player.set_active(false)

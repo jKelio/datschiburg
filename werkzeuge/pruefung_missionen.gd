@@ -123,7 +123,6 @@ func _is_open(from: Vector3, to: Vector3) -> bool:
 ## Jemand stellt sich dazu, und man fragt ihn mit F. Wahr, wenn er zu diesem Ort zeigt und danach das unterbrochene
 ## Gespräch weitergeht
 func _ask(place: String) -> bool:
-	var talk: String = main.hud._speech.text if main.hud._in_talk else ""
 	var from: Vector3 = main.car.global_position if main.car else main.player.global_position
 	var who: Passerby = null
 	for k in 16:
@@ -132,11 +131,17 @@ func _ask(place: String) -> bool:
 			who = drive._stand_at(p)
 			break
 	await test.ticks(20)
+	# Gefragt wird mitten in einem Gespräch. Was fast schon gelesen ist, kommt danach nicht wieder, deshalb erst die nächste
+	# Zeile abwarten
+	await drive._wait(func(): return main.hud._speech_left > 1.5 or not main.hud._speech.visible, 5.0)
+	if not (main.hud._in_talk and main.hud._speech.visible):
+		main.hud.talk(["„Und trödeln Sie nicht!“"])
+	var talk: String = main.hud._speech.text
 	await drive._key(KEY_F)
 	var said: String = main.hud._speech.text
 	var shows: bool = Crowd.near(Crowd.flat(from), 8.0).any(func(p: Passerby): return p._showing > 0.0)
 	await drive._wait(func(): return main.hud._speech.text != said or not main.hud._speech.visible, 6.0)
-	var goes_on: bool = talk == "" or main.hud._speech.visible and main.hud._speech.text == talk
+	var goes_on: bool = main.hud._speech.visible and main.hud._speech.text == talk
 	print("      gefragt: %s, danach: %s" % [said, main.hud._speech.text if main.hud._speech.visible else "nichts"])
 	if who:
 		main.crowd.remove(who)
@@ -259,20 +264,12 @@ func _follow(count: int) -> float:
 
 ## Das Taxi auf eine Spur im Umkreis von reach um at stellen und dort halten
 func _drive_to(at: Vector2, reach: float) -> void:
-	await drive._stop_at(await _spot(at, reach))
-
-## Die nächste Stelle dort, an der Platz ist. Ist gerade eine Straßenbahn im Weg, wartet die Prüfung, bis sie vorbei ist
-func _spot(at: Vector2, reach: float) -> Array:
-	var found := []
-	var look := func() -> bool:
-		found.assign(drive._place(at, func(p: Vector2): return p.distance_to(at) < reach, maxf(reach, 60.0)))
-		return not found.is_empty()
-	test._fast(8)
-	await drive._wait(look, 90.0)
-	test._fast(1)
-	if found.is_empty():
-		print("      keine Fahrspur mit Platz im Umkreis von %.0f m um %s" % [reach, at])
-	return found
+	# erst von der Straße: Stünde das Taxi noch auf dem Gleis, hielte die Bahn dahinter und käme nie vorbei
+	cab.global_transform = main._parked(Vector2(-19, 20), 0.0, cab.size.z)
+	cab.linear_velocity = Vector3.ZERO
+	cab.angular_velocity = Vector3.ZERO
+	cab.forget_jolt()
+	await drive._stop_at(await drive._spot(at, reach))
 
 ## Hat die Mission gerade so viel gezahlt, steht das neue Geld da, und wird der Betrag genannt?
 func _paid(before: int, cents: int) -> bool:
@@ -465,7 +462,7 @@ func _market_arrival() -> bool:
 	check("Auch in einer Mission kann man nach dem Weg fragen, danach geht das Gespräch weiter", await _ask("Stadtmarkt"))
 	await test.ticks(600)
 	check("Sie wartet beim Taxi und steigt nicht wieder ein, solange man sitzt",
-		main.car == cab and taxi.state == Taxi.State.FREE and story.baker.position.distance_to(where) < 1.0 and cab.distance_to(story.baker.global_position) < 1.0
+		main.car == cab and taxi.state == Taxi.State.FREE and story.baker.position.distance_to(where) < 2.0 and cab.distance_to(story.baker.global_position) < 2.0  # sie macht Leuten Platz
 			and main.hud._order.text == "Auftrag: Marktfrau fragen" and "Ich warte hier" in told and "Schupfnudeln" in told,
 		"%.2f m gegangen, %.1f m neben dem Wagen, %s" % [story.baker.position.distance_to(where), cab.distance_to(story.baker.global_position), main.hud._order.text])
 	Input.action_release("springen")
@@ -512,6 +509,12 @@ func _park_at(fits: Callable) -> void:
 # ---------------------------------------------------------------- Mission 3: Zwetschgen am Gleis
 
 func _plums() -> void:
+	# Ist der planmäßige Zug schon näher als ein gerufener, stünde er vor einem am Bahnsteig: erst den abwarten
+	await _get_out()  # sonst stiege derweil ein Fahrgast ein
+	test._fast(8)
+	await drive._wait(func(): return Railway.trains.all(func(t: Train): return t.route.name != "N1" or t.served or t.stop - t.front > Missions.TRAIN_AHEAD - 100.0), 600.0)
+	test._fast(1)
+	await _get_in()
 	var station: Dictionary = taxi.places.filter(func(p: Dictionary): return p.name == "Hauptbahnhof")[0]
 	await drive._stop_at(drive._place(Vector2(-800, 320), func(p: Vector2): return Taxi.reached(station, p), 80.0))
 	await drive._wait(func(): return story.step == Missions.Step.TRAIN, 10.0)
@@ -519,6 +522,9 @@ func _plums() -> void:
 	if story.step != Missions.Step.TRAIN:
 		return
 	await test.ticks(240)
+	test._fast(8)
+	await drive._wait(func(): return story.train != null, 120.0)  # so lange ein anderer Zug vor ihm ist, kommt er noch nicht
+	test._fast(1)
 	check("Während der Mission kommt kein gewöhnlicher Fahrgast", taxi.state == Taxi.State.FREE and story.train != null and story.train.route.name == "N1" and story.train in Railway.trains)
 	await _get_out()
 	check("Auch zum Bahnsteig zeigen einem die Leute den Weg", await _ask("Bahnsteig 1"))
@@ -731,8 +737,16 @@ func _check_delivery() -> void:
 	await test.ticks(30)
 	check("Vor der Bäckerei steht die Uhr, fährt man wieder weg, läuft sie weiter", waits and story.step == Missions.Step.DRIVE and story.left < stood and story.done == 2, "%.1f s, dann %.1f s" % [stood, story.left])
 	var money := taxi.money
-	await _drive_to(Missions.BAKERY, Missions.BAKERY_REACH - 2.0)
+	story.process_mode = Node.PROCESS_MODE_DISABLED  # erst soll die Bahn dastehen, und zwar ohne ein anderes Auto dazwischen
+	main.traffic.limit = 0
+	for d in Traffic.cars:
+		d.leave()
+	await _drive_to(Vector2(240.7, -79.7), 3.0)
+	var tram: Tram = await drive._tram_behind()
+	main.traffic.limit = Traffic.MOST
+	story.process_mode = Node.PROCESS_MODE_INHERIT
 	await drive._wait(func(): return story.step == Missions.Step.ARRIVED and not story._plan.is_empty(), 45.0)
+	check("Die Bäckerin kommt auch vor einer Bahn vorbei, die hinter dem Taxi wartet", not story._plan.is_empty() and drive._waits_behind(tram), "Bahn %.1f m dahinter" % drive._gap(tram))
 	var stands := cab.global_position
 	Input.action_press("vor")
 	await test.ticks(20)
@@ -757,53 +771,94 @@ func _check_delivery() -> void:
 func _check_every_model() -> void:
 	await _get_out()
 	cab.global_transform = main._parked(Vector2(-19, 20), 0.0, cab.size.z)
+	main.traffic.limit = 0  # ein Auto, das plötzlich dasteht, kennt der Verkehr erst nach einer Sekunde und führe hinein
+	for d in Traffic.cars:
+		d.leave()
 	await test.ticks(3)
 	var failed := []
 	for id: String in Car.MODELS:
 		story.baker.stand(story.bakery_spot, Vector2.DOWN)
 		await _beside(story.baker)  # von der Straße, sonst hielte die Bahn vor ihnen
-		var spot := await _spot(Missions.BAKERY, Missions.BAKERY_REACH - 2.0)
-		if spot.is_empty():
-			failed.append(id + ": kein Platz")
-			continue
 		var car := Car.new()
 		car.model = id
 		car.color = Color(Car.MODELS[id].colors[0])
+		car.position.y = -300.0
+		car.freeze = true
 		main.add_child(car)
 		main.cars.append(car)
-		for turn: float in [0.0, 180.0]:  # vorn geht nur die rechte Tür auf, dort muss Platz sein
+		if await _by_bakery(car):
+			failed.append_array(await _load_and_unload(car))
+		else:
+			failed.append(id + ": kein Platz")
+		await _get_out()
+		main.cars.erase(car)
+		_put_away(car)
+	main.traffic.limit = Traffic.MOST
+	check("Bei jedem Modell passt die Kiste durch die Tür, hinein und heraus", failed.is_empty(), "; ".join(failed) if failed else "%d Modelle" % Car.MODELS.size())
+
+## Diesen Wagen so vor die Bäckerei stellen, dass seine rechte Tür aufgeht, vorn hat er nur dort eine. Steht gerade eine
+## Bahn daneben, fährt sie erst weiter. Klappt es, ruhen danach die Bahnen
+func _by_bakery(car: Car) -> bool:
+	for i in 8:
+		var spot: Array = await drive._spot(Missions.BAKERY, Missions.BAKERY_REACH - 2.0)
+		if spot.is_empty():
+			return false
+		_halt_trams(true)
+		car.visible = true
+		car.wake()
+		for turn: float in [0.0, 180.0]:
 			car.global_transform = main._parked(spot[0], drive._degrees(spot[1]) + turn, car.size.z)
 			await test.ticks(60)
 			if story._has_room(car, 1.0, main.player):
-				break
-		story.step = Missions.Step.LOAD  # noch einmal von vorn, das sieht NEXT nicht vor
-		story.done = 2
-		story._give(story._carried, main.player.figure)
-		await drive._wait(func(): return story._way >= 1.0, 3.0)
-		if not car.spec.has("back"):
-			await _to_door(car, -1.0)
-			if "Beifahrertür" not in story.stow_hint(car):
-				failed.append("%s: beim Fahrer steht „%s“" % [id, story.stow_hint(car)])
-		await _to_door(car, 1.0)
-		await drive._wait(func(): return story.stow_hint(car) == Missions.LOADS, 20.0)
-		story.stow(car)
-		var seen := await _loading(main.player, car)
-		var inside: Vector3 = car.to_local(story.item.global_position)
-		if not _is_smooth(seen) or story.step != Missions.Step.DRIVE or absf(inside.x) > car.size.x / 2.0 - 0.3 or inside.z < car.spec.door.y or inside.z > car.spec.door.z:
-			failed.append("%s einladen: %s, Kiste bei %s" % [id, _smoothness(seen), inside.snappedf(0.01)])
-		story.baker.stand(Missions._by_door(car, 1.0, Missions.BEHIND + Vector2(0.1, 0.3)), -Crowd.flat(car.global_basis.z))
-		main.player.position = car.to_global(Vector3(-car.size.x / 2.0 - 0.7, 0.3, 0))
-		story._go(Missions.Step.ARRIVED)
-		await drive._wait(func(): return not story._plan.is_empty(), 20.0)
-		var stands := car.global_position
-		await drive._key(KEY_E)  # steigt man ein, während sie auslädt, bleibt der Wagen trotzdem stehen
-		seen = await _loading(story.baker, car)
-		var rolled := car.global_position.distance_to(stands)
-		if not _is_smooth(seen) or story.step != Missions.Step.DONE or car.doors != Vector2.ZERO or main.car != car or rolled > 0.02:
-			failed.append("%s ausladen: %s, %.2f m gerollt%s" % [id, _smoothness(seen), rolled, "" if main.car == car else ", nicht eingestiegen"])
-		await _get_out()
-		main.cars.erase(car)
-		car.visible = false
-		car.freeze = true
-		car.position.y -= 300.0
-	check("Bei jedem Modell passt die Kiste durch die Tür, hinein und heraus", failed.is_empty(), "; ".join(failed) if failed else "%d Modelle" % Car.MODELS.size())
+				return true
+		_put_away(car)
+		test._fast(8)
+		await test.ticks(600)
+		test._fast(1)
+	return false
+
+## Unter die Erde, die Bahnen fahren wieder
+func _put_away(car: Car) -> void:
+	car.visible = false
+	car.freeze = true
+	car.position.y = -300.0
+	_halt_trams(false)
+
+## So lange ein Prüfwagen dasteht, fährt keine Bahn und beansprucht kein Gleis: Geprüft werden die Türen
+func _halt_trams(halt: bool) -> void:
+	for t: Tram in main.trams:
+		t.process_mode = Node.PROCESS_MODE_DISABLED if halt else Node.PROCESS_MODE_INHERIT
+		t._open = 0
+
+## Die Kiste in diesen Wagen und wieder heraus. Zurück kommt, was dabei nicht stimmt
+func _load_and_unload(car: Car) -> Array:
+	var failed := []
+	story.step = Missions.Step.LOAD  # noch einmal von vorn, das sieht NEXT nicht vor
+	story.done = 2
+	story._give(story._carried, main.player.figure)
+	await drive._wait(func(): return story._way >= 1.0, 3.0)
+	if not car.spec.has("back"):
+		await _to_door(car, -1.0)
+		if "Beifahrertür" not in story.stow_hint(car):
+			failed.append("%s: beim Fahrer steht „%s“" % [car.model, story.stow_hint(car)])
+	await _to_door(car, 1.0)
+	await drive._wait(func(): return story.stow_hint(car) == Missions.LOADS, 20.0)
+	var hint: String = story.stow_hint(car)
+	story.stow(car)
+	var seen := await _loading(main.player, car)
+	if story.step != Missions.Step.DRIVE:
+		return failed + ["%s einladen: geht nicht, da steht „%s“" % [car.model, hint]]
+	var inside: Vector3 = car.to_local(story.item.global_position)
+	if not _is_smooth(seen) or absf(inside.x) > car.size.x / 2.0 - 0.3 or inside.z < car.spec.door.y or inside.z > car.spec.door.z:
+		failed.append("%s einladen: %s, Kiste bei %s" % [car.model, _smoothness(seen), inside.snappedf(0.01)])
+	story.baker.stand(Missions._by_door(car, 1.0, Missions.BEHIND + Vector2(0.1, 0.3)), -Crowd.flat(car.global_basis.z))
+	main.player.position = car.to_global(Vector3(-car.size.x / 2.0 - 0.7, 0.3, 0))
+	story._go(Missions.Step.ARRIVED)
+	await drive._wait(func(): return not story._plan.is_empty(), 20.0)
+	var stands := car.global_position
+	await drive._key(KEY_E)  # steigt man ein, während sie auslädt, bleibt der Wagen trotzdem stehen
+	seen = await _loading(story.baker, car)
+	var rolled := car.global_position.distance_to(stands)
+	if not _is_smooth(seen) or story.step != Missions.Step.DONE or car.doors != Vector2.ZERO or main.car != car or rolled > 0.02:
+		failed.append("%s ausladen: %s, %.2f m gerollt%s" % [car.model, _smoothness(seen), rolled, "" if main.car == car else ", nicht eingestiegen"])
+	return failed

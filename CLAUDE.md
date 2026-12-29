@@ -54,6 +54,7 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 ## Aufbau
 
 - `scripts/main.gd` steuert den Ablauf, `city.gd` baut die Welt, `daylight.gd` setzt Sonne, Himmel und Luft, `car.gd` / `player.gd` / `camera_rig.gd` die Steuerung, `tram.gd`, `crowd.gd` und `pigeons.gd` das Leben in der Stadt, `hud.gd` Minikarte und Ortsnamen.
+- Spiel: `taxi.gd` (Fahrgäste, Ziele ohne Markierung, Preis und Trinkgeld, Fragen nach dem Weg), `missions.gd` (die Geschichte: Missionen, Dialoge, Datschi und Zwetschgenkiste), `licence.gd` (Punkte für Rot und Unfälle, Entzug, Rückkauf, Verfall), `pause_menu.gd` (Esc). Ihre Prüfungen: `--nur-taxi`, `--nur-missionen`, `--nur-punkte` und `--nur-menue`. Gespeichert wird noch nichts.
 - Oberflächen: `material.py` packt Fotomaterialien als Schichten in `assets/material/farbe.webp` und `relief.jpg`. Shader holen sie mit `stoff(Meter auf der Fläche, PUTZ)` aus `material.gdshaderinc`. Das Foto bringt nur die Struktur, die Farbe kommt aus den Ecken des Netzes. Angemeldet sind alle Bildsammlungen in `project.godot` unter `[shader_globals]`.
 - Räume hinter den Fenstern: `laeden.py` richtet in Blender 16 Läden mit Auslagen und acht Zimmer ein, `material.py` fügt die Bilder zusammen, `fassade.gdshader` rechnet den Blick hinein.
 - `terrain.gd` liefert Bodennetz, Kollision und die Höhe an jeder Stelle: `Terrain.height` für den Boden, `Terrain.walk` für Passanten, die auch über Stege und Treppen gehen. Alles, was auf dem Boden steht, holt sich seine Höhe dort.
@@ -116,6 +117,7 @@ Eine Änderung ist fertig, wenn `--test` „alles in Ordnung“ meldet und du di
 - **Treppen:** Die Spielfigur steigt keine Stufen. Sichtbare Stufen gehören in einen Knoten mit der Endung `_figuren`, darunter liegt eine schiefe Ebene, die oben bündig anschließt. Vorbild ist `stuetzmauer()` in `perlach.py`. Passanten gehen nach `Terrain.walk`, ihre Treppen und Portalstufen stehen in `City.STEPS`. Der Selbsttest vergleicht die Tabelle mit den Modellen.
 - **Neues Auto:** Funktion in `autos.py` und Eintrag in `Car.MODELS`, `seat` ist der Platz des Fahrers. `door` sind Scharnier und Hinterkante der Tür, die im Spiel aufgeht: `hintertuer()` (dann auch `back` eintragen) oder `vordertuer()` trennt sie vom Blech ab, ohne sie lässt sich in Mission 3 die Kiste nicht einladen. `track / sway` muss mindestens 1,24 × `grip` sein, sonst kippt es. Der Selbsttest vergleicht Tabelle und Netz.
 - **Verkehrsautos haben kein brauchbares `linear_velocity`,** solange sie auf der Spur fahren. Tempo immer über `Car.motion()` holen. `main.cars` enthält nur geparkte Autos, `Traffic.cars` die fahrenden.
+- **Unfälle nur aus Berührungen erkennen** (`Licence._see_crash`), nie aus Tempoänderungen: Eine scharfe Kurve sieht darin aus wie ein Aufprall, so gab es Punkte, ohne dass etwas getroffen war. Wer wen berührt und wie schnell beide vor dem Stoß waren, sagt `PhysicsServer3D.body_get_direct_state` (braucht `max_contacts_reported`). Der Boden (`Terrain.body`) zählt nie. `Car.jolted` ist nur für die Ladung in Mission 3 da. Messfahrten müssen auch lenken, nicht nur geradeaus fahren.
 - **Zufall im Verkehr hat einen festen Start** (`rng.seed` in `Traffic.setup`). Wer mehrere Läufe vergleichen will, muss ihn nach dem Start ändern, `seed()` allein reicht nicht.
 - **`Terrain.on` und `Terrain.height` erwarten Ost und Süd,** nicht Nord.
 - **Leute und Autos plötzlich hinstellen:** Vorher `Crowd.is_in_way` fragen, sonst taucht jemand in einem Auto oder einer Bahn auf. `Passerby._put` und `Traffic._appear` rufen danach `look_up()` auf, denn Ungesehene entscheiden sonst nur alle 0,7 s.
@@ -161,7 +163,7 @@ Version 1.3.0 liegt in `.claude/`, `project.yaml`, `design/`, `docs/` und `produ
 
 ## Stand und offene Punkte
 
-Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, am Hauptbahnhof Züge auf zwölf Fahrwegen mit Signalen, Türen, Anzeigen und 66 Reisenden, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, 40 Ampelanlagen, Blinker, Fahrbahnmarkierungen, Oberleitung, 500 Bänke und andere Straßenmöbel, Tauben, Geräusche, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README.
+Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen auf den Linien 1, 2, 3, 4 und 6, am Hauptbahnhof Züge auf zwölf Fahrwegen mit Signalen, Türen, Anzeigen und 66 Reisenden, rund 270 Passanten, die Platz einnehmen und ausweichen, 115 geparkte Autos zum Einsteigen, bis zu 44 fahrende Autos in der Umgebung, 40 Ampelanlagen, Blinker, Fahrbahnmarkierungen, Oberleitung, 500 Bänke und andere Straßenmöbel, Tauben, Geräusche, Minikarte, Ortsnamen. Gelände, Häuser, Straßen, Kanäle und Stege der Innenstadt sind echt, siehe Tabelle in der README. Dazu das Spiel selbst: Taxifahren ohne Navi mit Fragen an Passanten, die ersten drei Missionen, Führerschein-Punkte und ein Pausenmenü.
 
 1. **Fassaden:** 592 Häuser und die Fuggerei sind nach Fotos beschrieben (Feld `bild`), die übrigen geschätzt. Weitere in `daten/fassaden.json` nachtragen.
 2. **Verkehr:** In fahrende Autos kann man nicht einsteigen. Am Königsplatz dauert Rot wegen der vielen Bahnen bis zu 100 s. An der Halderstraße (−710, −402) und einigen Böschungen ist das Gelände auf der Fahrbahn uneben, dort fährt niemand.
@@ -169,6 +171,6 @@ Geht: laufen, rennen, springen, ein- und aussteigen, fahren, 18 Straßenbahnen a
 4. **Straßenraum:** Weitere Möbel wie Pflanzkübel brauchen erst einen Eintrag in `daten/osm/strassenraum.txt` und einen neuen Abruf. Am Königsplatz stehen in Wirklichkeit moderne Lichtstelen statt der alten Laternen.
 5. **Figuren:** Mimik, Lidschlag und bewegte Finger fehlen.
 6. **Look:** Spiegelungen zeigen nur den Himmel und was gerade im Bild ist. Schatten auf dem Pflaster sind recht blau, Dachrinnen flache Streifen.
-7. **Danach:** Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
+7. **Danach:** Spielstand, Polizei, Schaden am Auto, die weiteren Missionen, Tag und Nacht, weitere Stadtteile mit Nachladen.
 
 Gemessen auf einer RTX 4090 bei 1600 × 900: 3,0 bis 5,7 ms je Bild, je nach Ansicht, 1,5 GB Grafikspeicher, 19 s vom Start bis zum Spiel. Der Verkehr kostet davon 0,4 bis 1,4 ms, am Bahnhof kosten Züge und Reisende 1 bis 1,5 ms. Ungeprüft: schwächere Grafikkarten, Gamepad, exportierte Version.
