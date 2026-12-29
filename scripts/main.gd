@@ -18,6 +18,7 @@ var railway := Railway.new()
 var sound := Sound.new()
 var pause_menu := PauseMenu.new()
 var taxi := Taxi.new()
+var missions := Missions.new()
 
 func _ready() -> void:
 	_environment()
@@ -63,6 +64,8 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(taxi)
 	taxi.setup(self)
+	add_child(missions)
+	missions.setup(self)
 	add_child(sound)
 	pause_menu.sound = sound
 	add_child(pause_menu)
@@ -118,8 +121,8 @@ func _park(model: String, place: Array, rng: RandomNumberGenerator) -> void:
 	_spawn_car(Vector2(place[0], -place[1]), place[2], model, Color(colors[rng.randi_range(0, colors.size() - 1)]), "A %s %d" % [["FC", "RT", "LE", "PU", "MZ", "SV"][i % 6], 63 + i * 37])
 
 ## Steht das Modell auf diesem Platz gerade und frei? Ringsum bleibt etwas Luft zu Autos, Bäumen, Laternen und Mauern.
-## Einige amtliche Häuser ragen über die Straße, dort stünde es im Haus.
-func _fits(model: String, place: Array) -> bool:
+## Einige amtliche Häuser ragen über die Straße, dort stünde es im Haus. but ist das Auto selbst, wenn es schon dort steht.
+func _fits(model: String, place: Array, but: Car = null) -> bool:
 	var space := get_world_3d().direct_space_state
 	var at := _parked(Vector2(place[0], -place[1]), place[2], Car.MODELS[model].size.z)
 	for axle: float in Car.MODELS[model].axles:
@@ -132,6 +135,8 @@ func _fits(model: String, place: Array) -> bool:
 		query.shape = BoxShape3D.new()
 		query.shape.size = box.size + Vector3(0.6, 0, 0.6)
 		query.transform = at * Transform3D(Basis(), box.get_center())
+		if but:
+			query.exclude = [but.get_rid()]
 		if not space.intersect_shape(query, 1).is_empty():
 			return false
 	return space.intersect_ray(PhysicsRayQueryParameters3D.create(at.origin + Vector3.UP * 60.0, at.origin + Vector3.UP * 2.5, 1)).is_empty()
@@ -155,19 +160,28 @@ func _process(_delta: float) -> void:
 				c.wake()
 	var near := _nearest_car()
 	var hint := ""
-	if car == null and near != null:
+	if missions.step == Missions.Step.LOAD:
+		hint = missions.stow_hint(near)
+	elif car == null and near != null:
 		hint = "[E] Einsteigen"
-	elif car != null and car.linear_velocity.length() < 1.0:
+	elif car != null and car.linear_velocity.length() < 1.0 and not car.held:
 		hint = "[E] Aussteigen"
 	if taxi.can_ask():
 		hint += ("    " if hint else "") + "[F] Nach dem Weg fragen"
+	if missions.step == Missions.Step.FAILED:
+		hint += ("    " if hint else "") + "[N] Neu am Hauptbahnhof"
 	hud.update(car if car else player, camera_rig.yaw, absf(car.forward_speed()) * 3.6 if car else -1.0, hint)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interagieren"):
-		toggle_car()
+		if missions.step == Missions.Step.LOAD:  # mit der Kiste in den Händen steigt man nicht ein, man lädt sie ein
+			missions.stow(_nearest_car())
+		else:
+			toggle_car()
 	elif event.is_action_pressed("fragen"):
 		taxi.ask()
+	elif event.is_action_pressed("neustart"):
+		missions.restart()
 	elif event.is_action_pressed("aufrichten"):
 		_rescue()
 	elif event is InputEventMouseButton and event.pressed:
@@ -203,7 +217,7 @@ func toggle_car() -> void:
 		player.figure.reparent(car, false)
 		player.figure.position = car.spec.seat
 		player.figure.play("Driving")
-	elif car.linear_velocity.length() < 5.0:
+	elif car.linear_velocity.length() < 5.0 and not car.held:
 		player.global_position = _exit_spot()
 		player.rotation.y = car.global_rotation.y
 		player.set_active(true)
@@ -221,11 +235,35 @@ func toggle_car() -> void:
 ## Festgefahren oder in einen Bach gefallen? Dann zurück auf die nächste Straße.
 ## Ein umgekipptes Auto richtet sich mit derselben Taste erst einmal nur auf, das steht in car.gd.
 func _rescue() -> void:
+	if car.held if car else not player.is_physics_processing():  # nicht, solange jemand die Kiste ein- oder auslädt
+		return
 	if car == null:
 		player.global_position = hud.street_near(player.global_position) + Vector3.UP * 0.1
 		player.velocity = Vector3.ZERO
-	elif car.global_basis.y.y > 0.9 and car.linear_velocity.length() < 1.0:
-		car.global_position = hud.street_near(car.global_position)
+	elif not car.is_tipped() and car.linear_velocity.length() < 1.0:
+		put_on_road(car, Crowd.flat(car.global_position))
+
+## Ein Auto auf die nächste freie Stelle einer Fahrspur stellen, in Fahrtrichtung. Nur dort passt es sicher hin: Die nächste
+## Stelle mit Straßennamen liegt oft in einem Park, in einer engen Gasse oder im Wasser. Auch der Verkehr muss Platz lassen.
+func put_on_road(which: Car, near: Vector2) -> void:
+	var inside := City.AREA.grow(-10.0)  # die Spuren führen über den Rand hinaus, dort ist kein Boden mehr
+	for reach: float in [40.0, 120.0, 400.0]:  # von der äußersten Ecke sind es 300 m
+		var spots := []  # [Abstand, Punkt, der nächste Punkt der Spur]
+		for lane in Traffic.lanes:
+			for i in lane.points.size() - 1 if lane.knot < 0 else 0:  # nicht mitten auf eine Kreuzung
+				var far := near.distance_to(lane.points[i])
+				if far < reach and inside.has_point(lane.points[i]):
+					spots.append([far, lane.points[i], lane.points[i + 1]])
+		spots.sort_custom(func(a: Array, b: Array): return a[0] < b[0])
+		for spot: Array in spots:
+			var degrees := -90.0 - rad_to_deg((spot[2] - spot[1]).angle())
+			var side: Vector2 = (spot[2] - spot[1]).orthogonal().normalized() * 1.2
+			if _fits(which.model, [spot[1].x, -spot[1].y, degrees], which) and Traffic.near(spot[1], 12.0).is_empty() \
+					and not [-side, Vector2.ZERO, side].any(func(off: Vector2): return Crowd.is_in_way(spot[1] + off)):
+				which.global_transform = _parked(spot[1], degrees, which.size.z)
+				which.force_update_transform()  # eine Taste kommt zwischen zwei Takten an, sonst setzte die Physik es zurück
+				camera_rig.yaw = which.global_rotation.y
+				return
 
 ## Freie Stelle neben dem Auto suchen: links, rechts, hinten, vorn, notfalls oben drauf
 func _exit_spot(mask := 0xffffffff) -> Vector3:

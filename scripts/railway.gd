@@ -169,20 +169,35 @@ func _run(delta: float) -> void:
 	if _lights:
 		_show_signals()
 
-## Nächster Zug nach Plan, sobald am Anfang der Strecke Platz ist
-func _send(i: int) -> void:
+## Der Zug dieser Fahrplanzeile, der als Nächster am Bahnsteig hält. Ist keiner unterwegs, kommt der nächste sofort, und
+## zwar ahead Meter vor dem Bahnhof statt am Ende der Strecke: Dort sieht ihn niemand, und man wartet nicht minutenlang.
+## null, solange die Strecke dort belegt ist.
+func call_train(i: int, ahead: float) -> Train:
+	for t in trains:
+		if t.route.name == PLAN[i][0] and t.stop < INF and not t.served:
+			return t
+	var route: Route = routes.filter(func(r: Route) -> bool: return r.name == PLAN[i][0])[0]
+	return _send(i, route.halt - ahead)
+
+## Nächster Zug nach Plan, sobald am Anfang der Strecke (oder bei from) Platz ist
+func _send(i: int, from := 0.0) -> Train:
 	var service: Array = PLAN[i]
 	var kinds: Array = service[1]
 	var kind: String = kinds[_turn[i] % kinds.size()]
 	var t := Train.new()
 	var route: Route = routes.filter(func(r: Route) -> bool: return r.name == service[0])[0]
-	t.setup(kind, route, Train.length_of(Train.KINDS[kind].wagons) + 2.0)
+	t.setup(kind, route, maxf(from, Train.length_of(Train.KINDS[kind].wagons) + 2.0))
 	t.line = service[4]
 	t.goal = service[5]
-	if not _is_free(t, t.waits[0]):
+	var next: float = t.front
+	for w in t.waits:
+		if w > t.front:
+			next = w
+			break
+	if not _is_free(t, next):
 		t.free()
-		return
-	t.go = t.waits[0] if t.waits[0] > t.front else t.front
+		return null
+	t.go = next
 	t.watched = _watched
 	if t.stop < INF:
 		t.look_for_platforms()
@@ -191,7 +206,8 @@ func _send(i: int) -> void:
 	trains.append(t)
 	add_child(t)
 	_turn[i] += 1
-	_due[i] = maxf(_due[i] + service[2], time + 60.0)
+	_due[i] = maxf(_due[i] + service[2], time + 60.0) if from == 0.0 else time + service[2]  # nach einem Ruf nicht gleich noch einer
+	return t
 
 ## Spielfigur und Autos, vor denen Züge bremsen
 func watch(list: Array[Node3D]) -> void:

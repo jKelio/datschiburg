@@ -101,6 +101,14 @@ func _look_for_train() -> void:
 			_goal = Crowd.flat(doors[_door][0]) + out * 1.5 + Vector2(-out.y, out.x) * (1.0 if number % 2 == 0 else -1.0)
 		return
 
+## Für Missionen: aus diesem Zug steigen, ohne vorher irgendwo gewartet zu haben. door ist eine Tür aus Train.exits()
+func alight(from: Train, door: Array) -> void:
+	train = from
+	_passed = from
+	_placed = true
+	_wake(true)
+	_pass(door, false)
+
 ## Durch die Tür: hinein oder heraus
 func _pass(door: Array, inward: bool) -> void:
 	state = PASSING

@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Minikarte, Ortsnamen, Tacho und Hinweise, dazu Auftrag, Geld und was die Leute sagen.
 
 const SPEECH := 4.0  # so lange bleibt Gesagtes stehen (s)
+const SHORT := 45     # so viele Zeichen liest man in dieser Zeit
+const READ := 15.0    # so viele weitere je Sekunde
 # Muss sichtbar bleiben, das verlangen die Lizenzen
 const CREDITS := "Karte © OpenStreetMap-Mitwirkende  ·  Gelände und Gebäude: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert"
 
@@ -21,6 +23,10 @@ var _order := Label.new()   # der Auftrag, bis er erledigt ist
 var _money := Label.new()
 var _speech := Label.new()
 var _speech_left := 0.0
+var _queue: Array = []      # was im laufenden Gespräch noch gesagt wird
+var _in_talk := false       # die Zeile, die gerade dasteht, gehört dazu
+var _days := Label.new()    # so viele Tage bleiben bis zum Friedensfest
+var _mission := Label.new() # die laufende Mission, bei der dritten mit Zeit und Ladung
 
 func _ready() -> void:
 	var mat := ShaderMaterial.new()
@@ -57,7 +63,8 @@ void fragment() {
 	credit.offset_left = 34
 	add_child(credit)
 	for item in [[_place, 38, Control.PRESET_BOTTOM_RIGHT, 30], [_speed, 30, Control.PRESET_BOTTOM_RIGHT, 84], [_hint, 26, Control.PRESET_CENTER_BOTTOM, 60],
-			[_speech, 30, Control.PRESET_CENTER_BOTTOM, 112], [_order, 30, Control.PRESET_CENTER_TOP, 24], [_money, 30, Control.PRESET_TOP_RIGHT, 30]]:
+			[_speech, 30, Control.PRESET_CENTER_BOTTOM, 112], [_order, 30, Control.PRESET_CENTER_TOP, 24], [_money, 30, Control.PRESET_TOP_RIGHT, 30],
+			[_mission, 26, Control.PRESET_CENTER_TOP, 68], [_days, 26, Control.PRESET_TOP_LEFT, 30]]:
 		var l: Label = item[0]
 		var font := FontVariation.new()
 		font.base_font = ThemeDB.fallback_font
@@ -68,12 +75,13 @@ void fragment() {
 		l.add_theme_constant_override("outline_size", 10)
 		l.set_anchors_and_offsets_preset(item[2], Control.PRESET_MODE_MINSIZE, item[3] if l != _speed else 30)
 		var centered: bool = item[2] == Control.PRESET_CENTER_BOTTOM or item[2] == Control.PRESET_CENTER_TOP
-		var top: bool = item[2] == Control.PRESET_CENTER_TOP or item[2] == Control.PRESET_TOP_RIGHT
-		l.grow_horizontal = Control.GROW_DIRECTION_BOTH if centered else Control.GROW_DIRECTION_BEGIN
+		var left: bool = item[2] == Control.PRESET_TOP_LEFT
+		var top: bool = item[2] == Control.PRESET_CENTER_TOP or item[2] == Control.PRESET_TOP_RIGHT or left
+		l.grow_horizontal = Control.GROW_DIRECTION_BOTH if centered else (Control.GROW_DIRECTION_END if left else Control.GROW_DIRECTION_BEGIN)
 		l.grow_vertical = Control.GROW_DIRECTION_END if top else Control.GROW_DIRECTION_BEGIN
 		if l == _speed:
 			l.offset_bottom = -84
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_RIGHT
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else (HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT)
 		add_child(l)
 
 ## places = [[Name, [Ost, Nord, Ost, Nord ...]], ...]
@@ -106,10 +114,47 @@ func note(text: String) -> void:
 	_note_ends = Time.get_ticks_msec() + 1500
 	_hint.text = text  # bei angehaltenem Baum läuft update() nicht
 
-## Was jemand sagt, über dem Hinweis. Zählt mit delta, bei angehaltenem Spiel bleibt es also stehen
+## Was jemand sagt, über dem Hinweis. Ein laufendes Gespräch geht danach weiter, die unterbrochene Zeile kommt noch einmal.
+## Zählt mit delta, bei angehaltenem Spiel bleibt alles stehen
 func say(text: String) -> void:
+	if _in_talk and _speech_left > 1.0:
+		_queue.push_front(_speech.text)
+	_in_talk = false
+	_show_line(text)
+
+## Ein Gespräch: eine Zeile nach der anderen, die letzte verschwindet von selbst. Ein früheres ist damit vorbei
+func talk(lines: Array) -> void:
+	_queue = lines.duplicate()
+	_next_line()
+
+## Vom Gespräch steht nur noch die letzte Zeile da, oder es ist schon vorbei
+func is_ending() -> bool:
+	return _queue.is_empty()
+
+func _next_line() -> void:
+	_in_talk = true
+	_show_line(_queue.pop_front())
+
+func _show_line(text: String) -> void:
 	_speech.text = text
-	_speech_left = SPEECH
+	_speech.visible = true
+	_speech_left = SPEECH + maxf(0.0, text.length() - SHORT) / READ
+
+func _physics_process(delta: float) -> void:
+	_speech_left -= delta
+	if _speech_left > 0.0:
+		return
+	if _queue:
+		_next_line()
+	else:
+		_speech.visible = false
+
+func show_days(days: int) -> void:
+	_days.text = "Noch %d Tage bis zum Friedensfest" % days
+
+## Leer heißt keine Mission
+func show_mission(text: String) -> void:
+	_mission.text = text
 
 ## Der Auftrag, leer heißt keiner
 func show_order(destination: String) -> void:
@@ -137,5 +182,3 @@ func update(who: Node3D, view_yaw: float, kmh: float, hint: String) -> void:
 			create_tween().tween_property(_place, "modulate:a", 1.0, 0.6)
 	_speed.text = "" if kmh < 0.0 else "%d km/h" % roundi(kmh)
 	_hint.text = _note if Time.get_ticks_msec() < _note_ends else hint
-	_speech_left -= get_process_delta_time()
-	_speech.visible = _speech_left > 0.0

@@ -36,7 +36,8 @@ class Wagen:
         w.netze, w.mitte, w.innen = {'Lack': Netz(), 'Stein': Netz(), 'Glas': Netz()}, Netz(), Netz()
         w.unten, w.oben, w.deckel, w.dach, w.glaeser, w.schilder, w.extra = [], [], [], [], [], [], {}
         w.k = None
-        w.tuer = None  # nur die Limousine: (Scharnier seitlich, Fuge am Unterbau [(y, z), …], B-Säule und Teiler im Fenster, Fensterband)
+        w.tuer = None  # die Tür, die im Spiel aufgeht, siehe hintertuer und vordertuer
+        w.an_tuer = []  # was frei an der vorderen Tür sitzt: (Netz, erste Ecke, letzte Ecke)
 
     def kabine(w, breite, front, heck, dach, kehle, woelbung, tief=(.34, .26), form=(2.3, 2.8), zeilen=(.25, .5, .75), grund=('Lack', LACK)):
         """dach und kehle hängen von der Stelle im Umlauf ab: 0 = vorn Mitte, 1 = A-Säule, 2 = C-Säule, 3 = hinten Mitte"""
@@ -146,12 +147,14 @@ class Wagen:
     # -------------------------------- Anbauteile
     def spiegel(w, y, z, farbe=None, x=None, halb=(.095, .055, .066)):
         x = x or w.B / 2 - .03
+        vorher = {s: len(n.v) for s, n in w.netze.items()}
         rohr(w.netze['Stein'], [(x - .09, y + .02, z - .05), (x + .06, y, z)], .017, RAHMEN, 6, deckel=False)
         m = x + .03 + halb[0], y, z + .035
         kissen(w.netze['Stein' if farbe else 'Lack'], m, halb, farbe or LACK, .62, 14, 8, dreh=-8)
         for d, f, vor in ((.90, RAHMEN, .001), (.80, SPIEGEL, .004)):
             r = [(m[0] + halb[0] * d * np.sign(c) * abs(c) ** .5, y - halb[1] * 1.01 - vor - c * halb[0] * .13, m[2] + halb[2] * d * np.sign(s) * abs(s) ** .5) for c, s in ((math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 16, endpoint=False))]
             hinzu(w.netze['Glas' if f == SPIEGEL else 'Stein'], [[r[0], r[i], r[i + 1]] for i in range(1, 15)], [[(0, -1, 0)] * 3] * 14, f)
+        w.an_tuer += [(s, y, vorher[s], len(n.v)) for s, n in w.netze.items() if len(n.v) > vorher[s]]
 
     def kennzeichen(w, z, hinten=False, y=None):
         """Schild mit blauem Streifen, die Schrift setzt car.gd davor. Ohne y liegt es dicht auf dem Blech"""
@@ -258,30 +261,72 @@ class Wagen:
         rohr(w.innen, [(0, y, z), (0, y + .045, z + .04)], .008, RAHMEN, 5, deckel=False)
 
     # -------------------------------- Türen, die aufgehen
+    SIMS = .5  # erst ab hier nach außen geht der Sims mit auf, weiter innen liegt er unter der Frontscheibe
+    # Je Modell geht ein Paar auf, die linke entsteht wie alles andere durch Spiegeln. Wo sie sitzt, steht auch in car.gd (door).
+    def hintertuer(w, x, fuge, saeule, teiler, band):
+        """Hintere Tür: x = Scharnier seitlich, fuge = ihre Fuge am Unterbau von vorn unten nach hinten oben [(y, z), …],
+        saeule = B-Säule, teiler = Steg im hinteren Fenster. An der Kabine gilt hinten, was von Fuge und Teiler weiter vorn liegt"""
+        hoch, laengs = zip(*sorted((z, y) for y, z in fuge[2:]))
+        zz = np.linspace(fuge[-2][1], teiler[-1][1], 24)
+        yy = np.maximum(np.interp(zz, hoch, laengs), np.interp(zz, *zip(*[(z, y) for y, z in teiler])))
+        w.tuer = x, [(fuge[0][0], fuge[-1][1]), *fuge], saeule, list(zip(yy, zz)), band, None
+
+    def vordertuer(w, x, fuge, saeule=None, band=None, blech=None):
+        """Vordere Tür: x = Scharnier seitlich, fuge = ihre ganze Fuge von vorn oben über unten nach hinten oben, saeule = Linie
+        dahinter an der Kabine. Vorn endet sie an der Kabine über der Fuge, das Glas davor bleibt als Ausstellfenster stehen.
+        blech = (vorn, hinten): So weit reicht hinter dem Fenster noch Blech der Tür"""
+        if w.k:
+            y = float(np.interp(w.schulter(fuge[0][0]), *zip(*sorted((z, y) for y, z in fuge[:3]))))
+            vorn = [(y, saeule[0][1]), (y, saeule[-1][1])]
+            # Innenverkleidung der A-Säule, denn bei offener Tür sähe man vom Heck aus nur noch die Kante des dünnen Blechs
+            q = np.array([(w.a_saeule(z) + .03, z) for z in np.linspace(w.front[0] - .03, w.front[1] + .01, 6)])
+            for v in (-1, 1):
+                rohr(w.innen, (w.k.punkt(q) - w.k.normale(q) * .03) * (v, 1, 1), .026, INNEN, 6, deckel=False)
+        w.tuer = x, fuge, vorn if w.k else None, saeule, band, blech
+
+    def scharnier(w):
+        """Drehachse der Tür (x, z wie im Spiel): an ihrer vordersten Stelle"""
+        return w.tuer[0], -max(y for y, z in w.tuer[1])
+
+    def kanten(w):
+        """Vorder- und Hinterkante der Tür in der Seitenansicht: je (Höhen, Stellen längs)"""
+        fuge = w.tuer[1]
+        tief = [z for y, z in fuge]
+        a, b = tief.index(min(tief)), len(tief) - 1 - tief[::-1].index(min(tief))
+        return [tuple(zip(*sorted((z, y) for y, z in l))) for l in (fuge[:a + 1], fuge[b:])]
+
     def tuerfelder(w, spalten):
-        """Die hintere rechte Tür auf Unterbau, Kabine und dem Sims dazwischen (er gehört zur Haube), je mit dem
-        Scharnier (x, z wie im Spiel). Die linke entsteht wie alles andere durch Spiegeln."""
-        x, fuge, saeulen, band = w.tuer
-        scharnier = (x, -fuge[0][0])  # an der B-Säule
-        unten = Polygon(w.u.seite([(fuge[0][0], 1.2), *fuge]))
-        k = w.k
-        s = np.linspace(0, k.ende, 80)  # wie beim Fensterband
-        t = np.interp(s, k.S, k.T)
-        guertel = Polygon([*zip(s, k.unten(t) - .1), *zip(s[::-1], (k.unten(t) + .1)[::-1])])  # unter dem Fensterband
-        hoch, laengs = zip(*sorted((z, y) for y, z in fuge[2:]))  # die hintere Fuge: Stelle längs je Höhe
-        zz = np.linspace(fuge[-2][1], saeulen[1][-1][1], 24)  # von Fuge und Teiler gilt hinten, was weiter vorn liegt
-        yy = np.maximum(np.interp(zz, hoch, laengs), np.interp(zz, *zip(*[(z, y) for y, z in saeulen[1]])))
-        vorn, hinten = k.seite(saeulen[0]), k.seite(list(zip(yy, zz)))
-        # oben endet die Tür knapp außerhalb der Zierleiste, darüber bleiben Dach und C-Säule stehen
-        oben = Polygon([*vorn, *hinten[::-1]]) & shapely.union_all([guertel, band.buffer(.016, quad_segs=2)])
+        """Die Tür auf Unterbau, Kabine und dem Sims dazwischen (er gehört zur Haube), je mit dem Scharnier"""
+        _, fuge, vorn, hinten, band, blech = w.tuer
+        k, scharnier = w.k, w.scharnier()
+        unten, oben = Polygon(w.u.seite(fuge)), None
+        for y in (w.va, w.ha):  # wo sie bis in einen Radlauf reicht, bleiben dessen Rand und Auskleidung stehen
+            if unten.intersects(Polygon(w.u.seite(kreis(y, w.r, w.R, 9)))):
+                unten = unten - Polygon(w.u.seite(kreis(y, w.r, w.R + .012, 9)))
+        if k:
+            s = np.linspace(0, k.ende, 80)  # wie beim Fensterband
+            t = np.interp(s, k.S, k.T)
+            guertel = Polygon([*zip(s, k.unten(t) - .1), *zip(s[::-1], (k.unten(t) + .1)[::-1])])  # unter dem Fensterband
+            # oben endet die Tür knapp außerhalb der Zierleiste, darüber bleiben Dach und C-Säule stehen
+            flaechen = [guertel, band.buffer(.016, quad_segs=2)]
+            if blech:
+                a, b = (k.seite([(y, 1.2)])[0][0] for y in blech)
+                hoehe = band.intersection(LineString([(a, 0), (a, 9)])).bounds[3] + .016
+                flaechen.append(shapely.box(a, float(np.min(k.unten(t))), b, hoehe))
+            oben = Polygon([*k.seite(vorn), *k.seite(hinten)[::-1]]) & shapely.union_all(flaechen)
         w.haube.bereich(spalten)  # erst damit liegt der Rand der Haube auf dem Unterbau
-        xs = np.linspace(.5, 1.2, 29)
-        ys = np.full(len(xs), fuge[-1][0])
-        for _ in range(6):  # hinten folgt der Sims der Fuge, die Höhe hängt selbst von der Stelle ab
-            ys = np.interp(w.haube.punkt(np.stack([xs, ys], 1))[:, 2], hoch, laengs)
-        sims = Polygon([(xs[0], fuge[0][0]), (xs[-1], fuge[0][0]), *zip(xs[::-1], ys[::-1])])  # von oben gesehen
-        assert all(f.geom_type == 'Polygon' and f.is_valid for f in (unten, oben, sims)), 'Umriss der Tür überschneidet sich'
-        return [(f, scharnier) for f in (unten, oben, sims)]
+        xs = np.linspace(w.SIMS, 1.2, 29)
+        rand = []
+        for hoch, laengs in w.kanten():
+            ys = np.full(len(xs), laengs[-1])
+            for _ in range(6):  # der Sims folgt der Fuge, die Höhe hängt selbst von der Stelle ab
+                ys = np.interp(w.haube.punkt(np.stack([xs, ys], 1))[:, 2], hoch, laengs)
+            rand.append([*zip(xs, ys)] if np.ptp(ys) > 1e-9 else [(xs[0], ys[0]), (xs[-1], ys[0])])
+        sims = Polygon([*rand[0], *rand[1][::-1]])  # von oben gesehen
+        if not k:  # vor dem Ausschnitt des Cabrios bleibt die Stirnwand stehen
+            sims = sims - shapely.box(0, w.stirn[1], w.stirn[0], 9)
+        assert all(f.geom_type == 'Polygon' and f.is_valid for f in (unten, oben, sims) if f), 'Umriss der Tür überschneidet sich'
+        return [f and (f, scharnier) for f in (unten, oben, sims)]
 
     # -------------------------------- zusammensetzen
     def fertig(w, winkel=9.):
@@ -317,8 +362,8 @@ class Wagen:
             G[[0, -1], 0] = -1
             bereich = bereich - Polygon(G[:, :2]).buffer(-.05)
             if w.tuer:  # an den Türen endet der Sims an der Kabinenwand, das verdeckte Stück stünde beim Öffnen vor
-                fuge = w.tuer[1]
-                bereich = bereich - (Polygon(G[:, :2]).buffer(-.006) & shapely.box(-1.2, fuge[-1][0], 1.2, fuge[0][0]))
+                laengs = [y for y, z in w.tuer[1]]
+                bereich = bereich - (Polygon(G[:, :2]).buffer(-.006) & shapely.box(w.SIMS, laengs[-1], 1.2, max(laengs)))
             b, l = k.netzlinien(ks, w.kzeilen)
             belege(m, k, b, w.oben, l, w.grund, tk)
             belege(m, w.dachdeckel, w.dachdeckel.bereich(ks), w.dach, w.dachdeckel.raster(.30, (.3, .6, .85)), w.grund)
@@ -327,6 +372,9 @@ class Wagen:
         for f in shapely.get_parts(bereich):
             if f.area > 1e-5:
                 belege(m, w.haube, f, w.deckel, w.haube.raster(.24, (.3, .55, .8)), tuer=th)
+        for s, y, a, b in w.an_tuer:  # Spiegel an der vorderen Tür gehen mit auf
+            if w.tuer and y < -w.scharnier()[1]:
+                w.netze[s].w[a:b] = [w.scharnier()] * (b - a)
         for s, n in m.items():
             n.plus(w.netze[s])
             n.plus(spiegelbild(n))
@@ -416,12 +464,16 @@ def kompakt():
     leuchte = rund([(e - .44, .80), (e - .98, .815), (e - 1.08, .90), (e - .92, .985), (e - .46, .95)], .025)
     w.leuchte(leuchte, (shapely.box(0, .865, 9, .90), KLARGLAS), (shapely.box(0, .83, 9, .865), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .60), (e - .52, .60), (e - .56, .80)]), FUGE)]
+    hinten = [(-.19, .32), (-.25, .262), (-.78, .262), (-.89, .36), (-.98, .56), (-1.12, .76), (-1.17, 1.2)]  # Fuge der hinteren Tür
+    saeule, teiler = [(-.19, .9), (-.21, 1.45)], [(-1.13, .9), (-1.08, 1.45)]  # B-Säule und Teiler im hinteren Fenster
     w.linie([(.80, 1.2), (.82, .92), (.84, .78), (.84, .50), (.79, .32), (.72, .262), (-.12, .262), (-.19, .32), (-.19, 1.2)],
-            [(-.19, .32), (-.25, .262), (-.78, .262), (-.89, .36), (-.98, .56), (-1.12, .76), (-1.17, 1.2)])
+            hinten)
     w.griff(-.06, .85)
     w.griff(-1.00, .865)
     w.frontscheibe((.70, 1.00), (.56, 1.335))
-    w.seitenscheiben(w.seitenband([(-1.62, .9), (-1.50, 1.08), (-1.36, 1.30), (-1.30, 1.5)]), ([(-.19, .9), (-.21, 1.45)], .085), ([(-1.13, .9), (-1.08, 1.45)], .05))
+    band = w.seitenband([(-1.62, .9), (-1.50, 1.08), (-1.36, 1.30), (-1.30, 1.5)])
+    w.seitenscheiben(band, (saeule, .085), (teiler, .05))
+    w.hintertuer(.88, hinten, saeule, teiler, band)
     w.heckscheibe((.60, 1.045), (.52, 1.30), wischer=True)
     w.deckel.append(Teil(strich([(-1, 1.955), (.50, 1.93), (.655, 1.78), (.70, 1.3), (.72, .70)]), FUGE))
     w.spiegel(.70, 1.00)
@@ -459,10 +511,14 @@ def kleinwagen():
     w.leuchte(kreisring(b, .845, .078), (kreisring(b, .845, .038), DUNKELROT), rahmen=CHROM, farbe=ROT, saum=.013)
     w.leuchte(kreisring(b, .68, .058), (kreisring(b, .68, .030), KLARGLAS), rahmen=CHROM, farbe=BLINKER, saum=.013)
     w.unten += [Teil(strich([(e, .565), (e - .44, .565), (e - .47, 1.2)]), FUGE)]
-    w.linie([(.70, 1.2), (.72, .92), (.73, .50), (.69, .33), (.61, .27), (-.34, .27), (-.42, .34), (-.45, .6), (-.45, 1.2)])
+    vorn = [(.70, 1.2), (.72, .92), (.73, .50), (.69, .33), (.61, .27), (-.34, .27), (-.42, .34), (-.45, .6), (-.45, 1.2)]  # Fuge der Tür
+    saeule = [(-.45, .9), (-.45, 1.5)]
+    w.linie(vorn)
     w.griff(-.30, .84, farbe=CHROM)
     w.frontscheibe((.63, 1.03), (.52, 1.375))
-    w.seitenscheiben(w.seitenband([(-1.36, .9), (-1.30, 1.10), (-1.17, 1.33), (-1.10, 1.5)], ecke=.05), ([(-.45, .9), (-.45, 1.5)], .075))
+    band = w.seitenband([(-1.36, .9), (-1.30, 1.10), (-1.17, 1.33), (-1.10, 1.5)], ecke=.05)
+    w.seitenscheiben(band, (saeule, .075))
+    w.vordertuer(.79, vorn, saeule, band)
     w.heckscheibe((.54, 1.07), (.47, 1.36), ecke=.07, wischer=True)
     w.deckel.append(Teil(strich([(-1, 1.62), (.36, 1.585), (.545, 1.42), (.60, 1.1), (.62, .6)]), FUGE))
     w.spiegel(.60, 1.01)
@@ -511,7 +567,7 @@ def limousine():
     w.frontscheibe((.72, 1.005), (.58, 1.315))
     band = w.seitenband([(-1.55, .95), (-1.40, 1.06), (-1.12, 1.24), (-.92, 1.33), (-.8, 1.5)], ecke=.02)
     w.seitenscheiben(band, (saeule, .085), (teiler, .035), zier=CHROM)
-    w.tuer = .90, hinten, (saeule, teiler), band  # geht im Spiel auf, das Scharnier steht auch in car.gd (door)
+    w.hintertuer(.90, hinten, saeule, teiler, band)
     w.heckscheibe((.62, 1.065), (.54, 1.29))
     w.deckel += [Teil(strich([(-1, 2.20), (.52, 2.17), (.70, 1.98), (.74, 1.4), (.76, .8)]), FUGE), Teil(strich([(.66, -1.5), (.70, -1.9), (.69, -2.4)]), FUGE)]
     w.spiegel(.80, 1.005)
@@ -564,12 +620,15 @@ def kombi():
     leuchte = rund([(e - .62, .69), (e - .92, .705), (e - .98, .925), (e - .72, .935), (e - .68, .81)], .02)
     w.leuchte(leuchte, (shapely.box(0, .78, 9, .83), KLARGLAS), (shapely.box(0, .735, 9, .78), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .55), (e - .58, .55), (e - .65, .85), (e - .71, 1.2)]), FUGE)]
-    w.linie([(.98, 1.2), (1.0, .92), (1.01, .50), (.96, .33), (.89, .265), (-.05, .265), (-.12, .33), (-.12, 1.2)],
-            [(-.12, .33), (-.18, .265), (-.70, .265), (-.81, .37), (-.90, .56), (-1.03, .76), (-1.09, 1.2)])
+    hinten = [(-.12, .33), (-.18, .265), (-.70, .265), (-.81, .37), (-.90, .56), (-1.03, .76), (-1.09, 1.2)]  # Fuge der hinteren Tür
+    saeule, teiler = [(-.12, .9), (-.15, 1.45)], [(-1.10, .9), (-1.13, 1.45)]  # B-Säule und Teiler im hinteren Fenster
+    w.linie([(.98, 1.2), (1.0, .92), (1.01, .50), (.96, .33), (.89, .265), (-.05, .265), (-.12, .33), (-.12, 1.2)], hinten)
     w.griff(.01, .85)
     w.griff(-.92, .86)
     w.frontscheibe((.71, 1.005), (.575, 1.33))
-    w.seitenscheiben(w.seitenband([(-2.05, .9), (-1.95, 1.10), (-1.80, 1.30), (-1.74, 1.5)], ecke=.025), ([(-.12, .9), (-.15, 1.45)], .085), ([(-1.10, .9), (-1.13, 1.45)], .07), dunkel=-.2)
+    band = w.seitenband([(-2.05, .9), (-1.95, 1.10), (-1.80, 1.30), (-1.74, 1.5)], ecke=.025)
+    w.seitenscheiben(band, (saeule, .085), (teiler, .07), dunkel=-.2)
+    w.hintertuer(.89, hinten, saeule, teiler, band)
     w.heckscheibe((.62, 1.04), (.55, 1.32), wischer=True, glas=GETOENT)
     w.deckel.append(Teil(strich([(-1, 2.15), (.50, 2.12), (.67, 1.95), (.72, 1.4), (.74, .8)]), FUGE))
     w.reling(.02, -1.68, farbe=CHROM)
@@ -612,12 +671,15 @@ def suv():
     leuchte = rund([(e - .66, .80), (e - 1.0, .81), (e - 1.02, 1.0), (e - .66, 1.0)], .025)
     w.leuchte(leuchte, (shapely.box(0, .88, 9, .922), KLARGLAS), (shapely.box(0, .838, 9, .88), BLINKER), farbe=ROT)
     w.unten += [Teil(strich([(e, .60), (e - .60, .60), (e - .64, .84), (e - .64, 1.3)]), FUGE)]
-    w.linie([(.84, 1.3), (.86, 1.0), (.86, .58), (.81, .41), (.74, .35), (-.09, .35), (-.16, .41), (-.16, 1.3)],
-            [(-.16, .41), (-.22, .35), (-.68, .35), (-.79, .45), (-.90, .70), (-1.05, .90), (-1.10, 1.3)])
+    hinten = [(-.16, .41), (-.22, .35), (-.68, .35), (-.79, .45), (-.90, .70), (-1.05, .90), (-1.10, 1.3)]  # Fuge der hinteren Tür
+    saeule, teiler = [(-.16, 1.0), (-.18, 1.65)], [(-1.12, 1.0), (-1.12, 1.65)]  # B-Säule und Teiler im hinteren Fenster
+    w.linie([(.84, 1.3), (.86, 1.0), (.86, .58), (.81, .41), (.74, .35), (-.09, .35), (-.16, .41), (-.16, 1.3)], hinten)
     w.griff(-.03, .955)
     w.griff(-.94, .965)
     w.frontscheibe((.75, 1.105), (.62, 1.53))
-    w.seitenscheiben(w.seitenband([(-1.90, 1.0), (-1.80, 1.22), (-1.64, 1.50), (-1.58, 1.7)], ecke=.03), ([(-.16, 1.0), (-.18, 1.65)], .09), ([(-1.12, 1.0), (-1.12, 1.65)], .075), dunkel=-.2)
+    band = w.seitenband([(-1.90, 1.0), (-1.80, 1.22), (-1.64, 1.50), (-1.58, 1.7)], ecke=.03)
+    w.seitenscheiben(band, (saeule, .09), (teiler, .075), dunkel=-.2)
+    w.hintertuer(.915, hinten, saeule, teiler, band)
     w.heckscheibe((.66, 1.155), (.58, 1.515), wischer=True, glas=GETOENT)
     w.deckel.append(Teil(strich([(-1, 2.09), (.56, 2.07), (.72, 1.90), (.76, 1.3), (.78, .7)]), FUGE))
     w.reling(-.02, -1.62, .05, PLASTIK)
@@ -661,14 +723,17 @@ def kastenwagen():
     ke = k.ende
     kc = k.blick(150)
     w.oben += [Teil(strich([(ke, 0), (ke, 1.95)], .014), FUGE), Teil(strich([(ke + 1, 1.95), (kc, 1.95), (kc, 0)]), FUGE)]
-    w.linie([(1.30, 1.4), (1.30, 1.1), (1.27, .62), (1.20, .36), (.52, .36), (.42, .44), (.42, 1.4)], [(.42, .44), (.36, .32), (-.70, .32), (-.78, .42), (-.78, 1.4)])
+    vorn = [(1.30, 1.4), (1.30, 1.1), (1.27, .62), (1.20, .36), (.52, .36), (.42, .44), (.42, 1.4)]  # Fuge der vorderen Tür
+    w.linie(vorn, [(.42, .44), (.36, .32), (-.70, .32), (-.78, .42), (-.78, 1.4)])
     w.linie([(.42, 1.0), (.42, 1.90)], [(-.78, 1.0), (-.78, 1.90), (.42, 1.90)], k=k)
     w.unten.append(Teil(strich(u.seite([(-.78, 1.095), (-2.25, 1.095)]), .03), PLASTIK, hoch=-.012))  # Laufschiene der Schiebetür
     w.griff(.56, 1.0, farbe=PLASTIK)
     w.griff(.28, 1.0, farbe=PLASTIK)
     w.unten.append(Teil(rund([(e - .17, .92), (e - .06, .92), (e - .06, .97), (e - .17, .97)], .01, 1), PLASTIK, hoch=.02))
     w.frontscheibe((.84, 1.20), (.76, 1.91), saum=.03)
-    w.seitenscheiben(w.seitenband([(.50, 1.0), (.50, 2.0)], unten=.05, oben=.05, saeule=.07), ([(1.36, 1.0), (1.36, 2.0)], .03))
+    band = w.seitenband([(.50, 1.0), (.50, 2.0)], unten=.05, oben=.05, saeule=.07)
+    w.seitenscheiben(band, ([(1.36, 1.0), (1.36, 2.0)], .03))
+    w.vordertuer(.96, vorn, [(.42, 1.0), (.42, 1.9)], band, (.56, .42))
     w.deckel.append(Teil(strich([(-1, 2.33), (.50, 2.29), (.72, 2.08), (.80, 1.7), (.86, 1.3)]), FUGE))
     w.spiegel(1.42, 1.22, PLASTIK, w.B / 2, (.10, .06, .15))
     w.cockpit(.74, .80, None, .48, wand=.24, pult=False)
@@ -703,10 +768,14 @@ def oldtimer():
     c = g(141)
     w.leuchte(Polygon(kreis(c, .62, .045, 6)), rahmen=CHROM, farbe=ROT, saum=.014)
     w.leuchte(Polygon(kreis(c, .745, .030, 5)), rahmen=CHROM, farbe=BLINKER, saum=.012)
-    w.linie([(.74, 1.3), (.78, .90), (.79, .52), (.73, .34), (.66, .27), (-.34, .27), (-.42, .34), (-.45, .60), (-.44, 1.3)])
+    vorn = [(.74, 1.3), (.78, .90), (.79, .52), (.73, .34), (.66, .27), (-.34, .27), (-.42, .34), (-.45, .60), (-.44, 1.3)]  # Fuge der Tür
+    saeule = [(-.44, .9), (-.42, 1.45)]
+    w.linie(vorn)
     w.griff(-.28, .80, .15, CHROM)
     w.frontscheibe((.52, 1.055), (.42, 1.30), rahmen=CHROM)
-    w.seitenscheiben(w.seitenband([(-1.10, .9), (-1.0, 1.08), (-.82, 1.25), (-.70, 1.4)], unten=.045, oben=-.03, ecke=.07), ([(-.44, .9), (-.42, 1.45)], .055), rahmen=CHROM)
+    band = w.seitenband([(-1.10, .9), (-1.0, 1.08), (-.82, 1.25), (-.70, 1.4)], unten=.045, oben=-.03, ecke=.07)
+    w.seitenscheiben(band, (saeule, .055), rahmen=CHROM)
+    w.vordertuer(.80, vorn, saeule, band)
     w.heckscheibe((.40, 1.07), (.33, 1.29), rahmen=CHROM, ecke=.09)
     w.deckel += [Teil(strich([(-1, 1.86), (.26, 1.82), (.44, 1.55), (.52, 1.1), (.54, .6)]), FUGE), Teil(strich([(.46, -1.2), (.44, -1.6), (.30, -1.86), (-1, -1.92)]), FUGE), Teil(shapely.box(-1, .95, .011, 1.80), CHROM, hoch=.012)]
     m = w.netze['Stein']
@@ -754,7 +823,10 @@ def cabrio():
     c = g(143)
     for d, kern in ((0, BLINKER), (.15, KLARGLAS)):
         w.leuchte(Polygon(kreis(c + d, .73, .058, 7)), (Polygon(kreis(c + d, .73, .030, 5)), kern), farbe=ROT)
-    w.linie([(.60, 1.2), (.64, .76), (.65, .46), (.60, .30), (.52, .235), (-.50, .235), (-.58, .32), (-.62, .60), (-.60, 1.2)])
+    vorn = [(.60, 1.2), (.64, .76), (.65, .46), (.60, .30), (.52, .235), (-.50, .235), (-.58, .32), (-.62, .60), (-.60, 1.2)]  # Fuge der Tür
+    w.linie(vorn)
+    w.vordertuer(.855, vorn)
+    w.stirn = .655, .28  # bis hierher reicht nach außen und hinten die Stirnwand unter der Scheibe
     w.griff(-.44, .735)
     w.deckel += [Teil(strich([(-1, 1.76), (.40, 1.73), (.58, 1.55), (.63, 1.1), (.64, .75)]), FUGE), Teil(strich([(.56, -1.0), (.60, -1.35), (.55, -1.80), (-1, -1.84)]), FUGE)]
     m = w.netze['Stein']
@@ -769,8 +841,10 @@ def cabrio():
             A, B_ = w.haube.punkt(np.array([p, q]))
             innen = np.array((.25, -.2, 0)) - (A + B_) / 2
             t = lambda c, h: np.array((c[0] * (1 - .05 * h), c[1], c[2] - .10 * h))
-            viereck(netze['Stein'], A, B_, t(B_, 1), t(A, 1), innen * (1, 1, 0) + (0, 0, .3), PLASTIK)
-            viereck(netze['Stein'], t(A, 1), t(B_, 1), t(B_, 1) * (1, 1, 0) + (0, 0, .30), t(A, 1) * (1, 1, 0) + (0, 0, .30), innen * (1, 1, 0), STOFF)
+            mx, my = (A + B_)[:2] / 2
+            an = w.scharnier() if mx > .6 and vorn[-1][0] < my < vorn[0][0] else (0., 0.)  # die Seitenwand geht mit der Tür auf
+            viereck(netze['Stein'], A, B_, t(B_, 1), t(A, 1), innen * (1, 1, 0) + (0, 0, .3), PLASTIK, an)
+            viereck(netze['Stein'], t(A, 1), t(B_, 1), t(B_, 1) * (1, 1, 0) + (0, 0, .30), t(A, 1) * (1, 1, 0) + (0, 0, .30), innen * (1, 1, 0), STOFF, an)
         viereck(netze['Stein'], (0, .5, .30), (.7, .5, .30), (.7, -.9, .30), (0, -.9, .30), (0, 0, 1), INNEN)
         return bereich - loch
     w.ausschnitt = ausschnitt

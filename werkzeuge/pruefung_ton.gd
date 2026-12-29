@@ -173,7 +173,8 @@ func _check_car() -> void:
 		shape.position = box[1]
 		ground.add_child(shape)
 	main.add_child(ground)
-	var car: Car = main.cars[0]
+	# Kein Taxi: Bei dessen Drehzahl löschen sich die Grundtöne zweier Aufnahmen manchmal aus, dann misst _pitch die Oktave
+	var car: Car = main.cars.filter(func(c: Car): return c.model == "kompakt")[0]
 	var parked := car.global_transform
 	car.global_transform = Transform3D(Basis(), Vector3(0, 300.05, 100))
 	main.player.global_position = car.to_global(Vector3(-1.7, 0.1, 0))

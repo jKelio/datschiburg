@@ -25,7 +25,6 @@ func run(node: Node) -> void:
 	_read_lanes()
 	_check_start()
 	_check_chance()
-	_check_doors()
 	await _check_door_picture()
 	_check_places()
 	_check_order_of_places()
@@ -78,30 +77,6 @@ func _check_chance() -> void:
 		games.append(range(8).map(func(_n: int): return other.choose(from).name))
 		other.free()
 	check("Jede Partie bekommt andere Ziele", games[0] != games[1], "%s und %s" % [games[0][0], games[1][0]])
-
-## Die hinteren Türen sind in der Karosserie abgetrennt, mit Fenster, und tragen das Scharnier aus Car.MODELS in UV2
-func _check_doors() -> void:
-	var door: Vector3 = cab.spec.door
-	var mesh: Mesh = (cab.get_node("Karosserie") as MeshInstance3D).mesh
-	var low := Vector3.INF
-	var high := -Vector3.INF
-	var sides := {}
-	var hinged := true
-	for i in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(i)
-		if arrays[Mesh.ARRAY_TEX_UV2] == null:
-			continue
-		for n in arrays[Mesh.ARRAY_VERTEX].size():
-			var mark: Vector2 = arrays[Mesh.ARRAY_TEX_UV2][n]
-			if mark.x < 0.5:
-				continue
-			var v: Vector3 = arrays[Mesh.ARRAY_VERTEX][n]
-			sides[signf(v.x)] = true
-			hinged = hinged and mark.distance_to(Vector2(door.x, door.y)) < 0.001
-			low = low.min(Vector3(absf(v.x), v.y, v.z))
-			high = high.max(Vector3(absf(v.x), v.y, v.z))
-	check("Beide hinteren Türen sind abgetrennt, mit Fenster", sides.size() == 2 and hinged and low.z > door.y - 0.01 and high.z < door.z and high.z > door.z - 0.03 and low.y < 0.3 and high.y > 1.25,
-		"längs %.2f bis %.2f, Höhe %.2f bis %.2f" % [low.z, high.z, low.y, high.y])
 
 ## Die Türen gehen auch im Bild auf, nicht nur in Car.doors: dieselbe Ansicht zweimal geschlossen, offen, wieder zu
 func _check_door_picture() -> void:
@@ -471,7 +446,7 @@ func _someone(beside: Car) -> Passerby:
 	var at := Vector2.ZERO
 	for side: float in [-1.0, 1.0]:
 		at = Crowd.flat(beside.to_global(Vector3(side * (beside.size.x / 2.0 + 1.4), 0, -0.3)))
-		if taxi._can_stand(at, beside):
+		if taxi.can_stand(at, beside):
 			break
 	return _stand_at(at)
 
@@ -711,9 +686,19 @@ func _place(near: Vector2, fits: Callable, reach := 100.0) -> Array:
 			found.append_array(_lanes.get(Vector2i(x, y), []).filter(func(e: Array): return fits.call(e[0])))
 	found.sort_custom(func(a: Array, b: Array): return near.distance_squared_to(a[0]) < near.distance_squared_to(b[0]))
 	for e: Array in found:
-		if main._fits("taxi", [e[0].x, -e[0].y, _degrees(e[1])]):
+		if main._fits("taxi", [e[0].x, -e[0].y, _degrees(e[1])]) and not _tram_comes(e[0]):
 			return e
 	return []
+
+## Steht hier eine Straßenbahn, oder kommt gleich eine? Vor einem Auto, das plötzlich dasteht, kann sie nicht mehr bremsen
+## und schiebt es weg
+func _tram_comes(at: Vector2) -> bool:
+	for t in Crowd.trams:
+		if Crowd.flat(t._rail(t.offset)).distance_to(at) < 60.0:
+			for d in range(-28, 28, 2):
+				if Crowd.flat(t._rail(t.offset + d)).distance_to(at) < 3.5:
+					return true
+	return false
 
 func _degrees(way: Vector2) -> float:
 	return -90.0 - rad_to_deg(way.angle())

@@ -1,4 +1,4 @@
-// Hintere Türen des Taxis. autos.py gibt ihren Ecken in UV2 das Scharnier mit: x = Abstand von der Wagenmitte zur Seite,
+// Türen, die im Spiel aufgehen (Car.open_door). autos.py gibt ihren Ecken in UV2 das Scharnier mit: x = Abstand von der Wagenmitte zur Seite,
 // y = Stelle längs (z). Alles andere hat dort null. Welche Seite es ist, sagt VERTEX.x. Die beiden Auto-Shader liegen auf
 // demselben Netz, darum hat der Winkel eine feste Nummer.
 instance uniform vec2 tueren : instance_index(1) = vec2(0.0); // rechts und links, Bogenmaß, 0 = zu

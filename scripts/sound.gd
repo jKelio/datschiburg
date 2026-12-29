@@ -335,14 +335,18 @@ func _choose_people() -> void:
 	var near := Crowd.near(_ear, 9.0).filter(func(p: Passerby): return p.pace.length_squared() > 0.05)
 	near.sort_custom(func(a: Passerby, b: Passerby): return a.here.distance_squared_to(_ear) < b.here.distance_squared_to(_ear))
 	near = near.slice(0, 4)
-	for p: Passerby in _treads.keys():
-		if p not in near:
+	for p: Variant in _treads.keys():
+		if not is_instance_valid(p) or p not in near:  # wer weg ist, kann schon freigegeben sein
 			_treads.erase(p)
 	for p: Passerby in near:
 		_treads.get_or_add(p, randf())
 
 func _steps_around(delta: float) -> void:
-	for p: Passerby in _treads:
+	for key: Variant in _treads.keys():
+		if not is_instance_valid(key):
+			_treads.erase(key)
+			continue
+		var p: Passerby = key
 		var fast := p.pace.length()
 		_treads[p] += fast * delta / p.figure.step("Jog_Fwd" if fast > 2.6 else "Walk")
 		if _treads[p] >= 1.0:

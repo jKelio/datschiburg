@@ -6,8 +6,8 @@ extends Node
 
 enum State { FREE, COMING, BOARDING, RIDING, ALIGHTING }  # leer, ein Fahrgast kommt, steigt ein, sitzt drin, steigt aus
 ## Welcher Zustand auf welchen folgen darf
-const NEXT := {State.FREE: [State.COMING], State.COMING: [State.BOARDING, State.FREE], State.BOARDING: [State.RIDING],
-	State.RIDING: [State.ALIGHTING], State.ALIGHTING: [State.FREE]}
+const NEXT := {State.FREE: [State.COMING], State.COMING: [State.BOARDING, State.FREE], State.BOARDING: [State.RIDING, State.FREE],
+	State.RIDING: [State.ALIGHTING, State.FREE], State.ALIGHTING: [State.FREE]}
 
 const HAIL := 2.0        # so lange steht ein leeres Taxi, bis jemand kommt (s)
 const PATIENCE := 15.0   # so lange versucht der Fahrgast, die Tür zu erreichen (s)
@@ -30,11 +30,12 @@ const SHOW := 4.0        # so lange zeigt der Gefragte (s)
 const IN_DOOR := Vector2(0.28, 0.68)      # in der offenen Tür, ab dem Blech
 const BEHIND_DOOR := Vector2(0.45, 1.55)  # dahinter wartet er, ab dem Blech: Dort schwenkt die Tür an ihm vorbei
 const ON_EDGE := Vector2(0.55, 0.66)      # Becken quer auf der Sitzkante, ab der Wagenmitte. Weiter hinten steckt ein Arm im Radlauf
-const GUARD := AABB(Vector3(0, 0, -0.1), Vector3(1.9, 2.0, 2.1))  # darum gehen Passanten herum, solange die Tür offen ist, ab der Wagenmitte
+const GUARD := AABB(Vector3(0, 0, -0.2), Vector3(1.9, 2.0, 2.1))  # darum gehen Passanten herum, solange die Tür offen ist, ab der Wagenmitte und dem Scharnier
 const DOOR_TIME := 0.5   # so lange geht die Tür auf oder zu (s)
 const TURN := 0.3        # so lange dreht er sich im Stehen (s)
 const SWIVEL := 0.8      # so lange schwenkt er auf dem Sitz die Beine herein oder hinaus (s)
 const SLIDE := 0.8       # so lange rutscht er auf die andere Seite, wenn er dort aussteigt (s)
+const BOOKED_WAY := 30.0 # so weit geht ein gebuchter Fahrgast zum Taxi, sonst stellt er sich unbemerkt näher (m)
 const STROLL := 1.0      # so schnell macht er die letzten Schritte (m/s)
 const HIPS_BACK := 0.33  # so weit sitzt das Becken hinter den Füßen (figur.glb, Sitting_Idle)
 const THIGH := 0.43      # Länge eines Oberschenkels (m)
@@ -70,6 +71,14 @@ var target := {}           # wohin er will
 var price := 0             # in Cent, steht beim Einsteigen fest
 var money := 0             # in Cent
 var rides := 0             # bezahlte Fahrten
+# Für Missionen, siehe missions.gd. Gebuchte Fahrgäste zahlen nicht, ihr Ziel und ihr Aussteigen bestimmt story
+var story: Node             # hat seated(), arrived() -> bool und left_taxi()
+var booked: Passerby        # diese Person steigt als Nächste ein, statt eines gewürfelten Fahrgasts
+var closed := false         # während einer Mission kommt kein gewöhnlicher Fahrgast
+var scripted := false       # der jetzige Fahrgast ist gebucht
+var leaving := false        # story hat gesagt, dass er aussteigt
+var quest := {}             # dorthin führt eine Mission gerade ohne Fahrgast, auch danach kann man fragen
+var loaded := false         # neben dem Fahrgast steht eine Kiste, er kann nicht auf die andere Seite rutschen
 var _side := 1.0           # seine Seite am Taxi: 1 rechts, -1 links
 var _door := Vector2.ZERO  # hier wartet er hinter der Tür, bis sie aufgeht
 var _halt := Vector2.ZERO  # hier stand das Taxi, als er loslief
@@ -143,9 +152,11 @@ static func nearest(place: Dictionary, from: Vector2) -> Vector2:
 			best = p
 	return best
 
-## Ist man an dieser Stelle da?
+## Ist man an dieser Stelle da? reach und area gibt es nur bei Zielen aus Missionen. area sagt, wo man außerdem da ist
 static func reached(place: Dictionary, at: Vector2) -> bool:
-	return at.distance_to(nearest(place, at)) <= (AROUND if place.building else ON_STREET)
+	if place.has("area") and place.area.call(at):
+		return true
+	return at.distance_to(nearest(place, at)) <= place.get("reach", AROUND if place.building else ON_STREET)
 
 ## Dorthin geht die Luftlinie: zur Mitte eines Baus, bei Straßen und Plätzen zum nächsten Punkt
 static func aim(place: Dictionary, from: Vector2) -> Vector2:
@@ -171,16 +182,17 @@ func _physics_process(delta: float) -> void:
 	var car: Car = main.car
 	match state:
 		State.FREE:
-			_time = _time + delta if car != null and car.model == "taxi" and car.linear_velocity.length() < STILL else 0.0
+			var waiting := car != null and car.model == "taxi" and car.linear_velocity.length() < STILL
+			_time = _time + delta if waiting and (booked != null or not closed) else 0.0
 			if _time >= HAIL:
 				_hail(car)
 		State.COMING:
 			_time += delta
-			if car != cab or _drives_off() or _time > PATIENCE:
+			if car != cab or _drives_off() or _time > PATIENCE * (2.0 if scripted else 1.0):
 				_leave_behind()
 			elif rider.here.distance_to(_door) < 0.7:
 				_held += delta
-				if _door_fits(cab, _side, rider) and (_held > PASSING or not _someone_at(_side)):
+				if door_fits(cab, _side, rider) and (_held > PASSING or not _someone_at(_side)):
 					_board()
 				else:
 					rider.wait(1.0)  # die Tür hat gerade keinen Platz
@@ -191,9 +203,14 @@ func _physics_process(delta: float) -> void:
 				else:
 					_step_out()
 		State.RIDING:
-			_time = _time + delta if cab.linear_velocity.length() < STILL and reached(target, Crowd.flat(cab.global_position)) else 0.0
+			_time = _time + delta if not target.is_empty() and cab.linear_velocity.length() < STILL and reached(target, Crowd.flat(cab.global_position)) else 0.0
 			if _time >= HOLD and (_time > HOLD + PASSING or not _someone_at(1.0)):
-				_arrive()
+				if scripted and not leaving:
+					leaving = story.arrived()
+				if leaving or not scripted:
+					_arrive()
+				else:
+					_time = 0.0
 
 ## Fährt das Taxi an oder ist es weggerollt, seit es hielt?
 func _drives_off() -> bool:
@@ -204,13 +221,21 @@ func _go(next: State) -> void:
 	state = next
 	_time = 0.0
 
-## Einen Fahrgast dorthin stellen, von wo er geradewegs zur Hintertür kommt
+## Einen Fahrgast dorthin stellen, von wo er geradewegs zur Hintertür kommt. Ein gebuchter, den man schon sieht, geht von
+## seinem Platz aus los. Umgestellt wird er nur, wenn niemand hinschaut.
 func _hail(car: Car) -> void:
 	_time = 0.0
 	_held = 0.0
-	var way := _way_to(car)
+	var way := _way_to(car, booked)
 	if way.is_empty():
 		return  # hier kommt niemand heran
+	var door := _wait_at(car, way[0])
+	var walks := false  # er geht von dort los, wo er steht
+	if booked and booked.visible:
+		var far := booked.here.distance_to(door)
+		walks = far < BOOKED_WAY and Crowd.clear(booked.position, door - booked.here, far) > far - 0.5
+		if not walks and car.get_viewport().get_camera_3d().is_position_in_frustum(booked.position + Vector3.UP):
+			return
 	for old: Passerby in _gone.filter(func(p: Passerby): return not p.visible):
 		_gone.erase(old)
 		main.crowd.remove(old)
@@ -218,33 +243,46 @@ func _hail(car: Car) -> void:
 	cab = car
 	_halt = Crowd.flat(car.global_position)
 	_side = way[0]
-	_door = _wait_at(car, _side)
-	rider = Passerby.new()
-	rider.center = way[1]
-	rider.radius = 8.0
-	main.crowd.add(rider, rng.randi())
-	rider.stand(way[1], (_door - way[1]).normalized())
+	_door = door
+	scripted = booked != null
+	leaving = false
+	if scripted:
+		rider = booked
+		rider.away = false
+	else:
+		rider = Passerby.new()
+		rider.center = way[1]
+		rider.radius = 8.0
+		main.crowd.add(rider, rng.randi())
+	if not walks:
+		rider.stand(way[1], (_door - way[1]).normalized())
 	rider.head_for(_door)
 	_go(State.COMING)
 
 ## [Seite, Startplatz] oder leer. Erst an der rechten Seite, dort ist der Bordstein, sonst an der linken. Am liebsten kommt
-## er nicht über die Fahrbahn und von dort, wohin die Kamera gerade nicht schaut.
-func _way_to(car: Car) -> Array:
+## er nicht über die Fahrbahn und von dort, wohin die Kamera gerade nicht schaut. Für who, einen gebuchten Fahrgast, sucht
+## es weiter, damit er nicht vor den Augen auftaucht. Steht er schon links vom Wagen, kommt diese Seite zuerst: Herum ginge
+## er nicht.
+func _way_to(car: Car, who: Passerby = null) -> Array:
 	var eye := car.get_viewport().get_camera_3d()
-	for side: float in [1.0, -1.0]:
-		if not _side_free(car, side):
+	var unseen := who != null
+	var sides := [1.0, -1.0]
+	if who and who.visible and car.to_local(who.global_position).x < 0.0:
+		sides.reverse()
+	for side: float in sides:
+		if not _side_free(car, side, who):
 			continue
 		var door := _wait_at(car, side)
 		var out := Crowd.flat(car.global_basis.x).normalized() * side
 		var back := Crowd.flat(car.global_basis.z).normalized()
 		var best := []
-		var least := 4
-		for turn: float in [0.7, 1.2, 0.35, 0.0, -0.4]:
-			for far: float in [5.0, 3.5, 6.5]:
+		var least := 100
+		for turn: float in [0.7, 1.2, 0.35, 0.0, -0.4] + ([1.7, 2.3] if unseen else []):
+			for far: float in [5.0, 3.5, 6.5] + ([9.0, 13.0] if unseen else []):
 				var p := door + (out * cos(turn) + back * sin(turn)) * far
-				if not _can_stand(p, car) or Crowd.clear(Terrain.walk(p.x, p.y), door - p, far) < far - 0.1:
+				if not can_stand(p, car) or Crowd.clear(Terrain.walk(p.x, p.y), door - p, far) < far - 0.1:
 					continue
-				var score := 2 * int(Crowd.on_road(p)) + int(eye != null and eye.is_position_in_frustum(Terrain.walk(p.x, p.y) + Vector3.UP))
+				var score := 2 * int(Crowd.on_road(p)) + (4 if unseen else 1) * int(eye != null and eye.is_position_in_frustum(Terrain.walk(p.x, p.y) + Vector3.UP))
 				if score < least:
 					least = score
 					best = [side, p]
@@ -253,9 +291,9 @@ func _way_to(car: Car) -> Array:
 	return []
 
 ## Kann er auf dieser Seite ein- und aussteigen? In der offenen Tür und dahinter muss man stehen können, und die Tür
-## braucht Platz zum Aufgehen
-func _side_free(car: Car, side: float) -> bool:
-	return _can_stand(_door_at(car, side), car) and _can_stand(_wait_at(car, side), car) and _door_fits(car, side)
+## braucht Platz zum Aufgehen. who steht dabei nicht im Weg.
+func _side_free(car: Car, side: float, who: Passerby = null) -> bool:
+	return can_stand(_door_at(car, side), car, who) and can_stand(_wait_at(car, side), car, who) and door_fits(car, side, who)
 
 ## Stelle in der offenen hinteren Tür, side 1 ist rechts
 func _door_at(car: Car, side: float) -> Vector2:
@@ -266,8 +304,8 @@ func _wait_at(car: Car, side: float) -> Vector2:
 	return Crowd.flat(car.to_global(Vector3(side * (car.size.x / 2.0 + BEHIND_DOOR.x), 0, BEHIND_DOOR.y)))
 
 ## Hat die Tür Platz zum Aufgehen? Geprüft wird mit zwei Kästen über dem, was sie überstreicht, die sich überlappen: Eine
-## Stütze genau in der Mitte eines Kastens meldet Godot sonst nicht. who steht nicht im Weg.
-func _door_fits(car: Car, side: float, who: Passerby = null) -> bool:
+## Stütze genau in der Mitte eines Kastens meldet Godot sonst nicht. who steht nicht im Weg, auch nicht die Spielfigur.
+func door_fits(car: Car, side: float, who: CollisionObject3D = null) -> bool:
 	var door: Vector3 = car.spec.door
 	var long := door.z - door.y
 	var reach := long * sin(Car.DOOR_ANGLE)  # so weit ragt sie hinaus
@@ -275,31 +313,49 @@ func _door_fits(car: Car, side: float, who: Passerby = null) -> bool:
 	query.shape = BoxShape3D.new()
 	query.shape.size = Vector3(reach * 0.6, 1.0, long)
 	query.collision_mask = 1
-	query.exclude = [car.get_rid()]
+	query.exclude = [car.get_rid(), who.get_rid()] if who else [car.get_rid()]
 	for part: float in [0.3, 0.7]:
 		query.transform = car.global_transform * Transform3D(Basis(), Vector3(side * (car.size.x / 2.0 + reach * part), 0.85, door.y + long / 2.0))
 		if not car.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
 			return false
 	var tip := Crowd.flat(car.to_global(Vector3(side * (door.x + reach), 0, door.y + long * cos(Car.DOOR_ANGLE))))
-	return not Crowd.is_in_way(tip) and Crowd.near(tip, 0.4, who).is_empty()
+	return not Crowd.is_in_way(tip) and Crowd.near(tip, 0.4, who as Passerby).is_empty()
 
 ## Geht oder steht gerade jemand anders dort, wo die Tür aufgeht und er ein- oder aussteigt?
 func _someone_at(side: float) -> bool:
 	return not Crowd.near(Crowd.flat(cab.to_global(Vector3(side * 1.4, 0, 0.9))), 1.1, rider).is_empty()
 
-## Kann hier jemand stehen, auf der Höhe des Wagens und ohne Wand dazwischen?
-func _can_stand(p: Vector2, car: Car) -> bool:
+## Kann hier jemand stehen, auf der Höhe des Wagens und ohne Wand dazwischen? who zählt dabei nicht
+func can_stand(p: Vector2, car: Car, who: CollisionObject3D = null) -> bool:
 	var spot := Terrain.walk(p.x, p.y)
-	if absf(spot.y - car.global_position.y) > 1.0 or Crowd.is_wet(p) or not Crowd.is_free(spot) or Crowd.is_in_way(p) or not Crowd.near(p, 0.6).is_empty():
+	if absf(spot.y - car.global_position.y) > 1.0 or Crowd.is_wet(p) or not Crowd.is_free(spot, who) or Crowd.is_in_way(p) or not Crowd.near(p, 0.6, who as Passerby).is_empty():
 		return false
-	var ray := PhysicsRayQueryParameters3D.create(car.to_global(Vector3.UP), spot + Vector3.UP, 1, [car.get_rid()])
+	var ray := PhysicsRayQueryParameters3D.create(car.to_global(Vector3.UP), spot + Vector3.UP, 1, [car.get_rid(), who.get_rid()] if who else [car.get_rid()])
 	return car.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 ## Das Taxi ist weg: Er bleibt ein Passant wie die anderen
 func _leave_behind() -> void:
 	rider.head_for(rider.here)
-	_gone.append(rider)
+	if scripted:  # ein gebuchter bleibt gebucht, wartet hier und kommt beim nächsten Halt
+		rider.center = rider.here
+	else:
+		_gone.append(rider)
+	scripted = false
 	_go(State.FREE)
+
+## Eine Mission beginnt an einem anderen Ort neu: Wer mitfährt, ist nicht mehr dabei, wer erst kommt, bleibt zurück. Das
+## darf nur sein, wenn ohnehin das Bild springt.
+func drop() -> void:
+	if state == State.COMING:
+		_leave_behind()
+	elif state != State.FREE:
+		_finish()
+		rider.figure.queue_free()
+		rider.free()
+		rider = null
+		scripted = false
+		main.hud.show_order("")
+		_go(State.FREE)
 
 ## Er geht hinter die Tür, sie geht auf, er tritt in die Öffnung, setzt sich quer auf die Kante, schwenkt die Beine herein,
 ## Tür zu. Erst dann nennt er sein Ziel. Dabei steckt nur seine Figur im Taxi und fährt mit, der Passant steht so lange
@@ -321,7 +377,7 @@ func _board() -> void:
 ## Aussteigen, am liebsten rechts. Steht dort etwas, rutscht er auf die andere Seite. Sind beide Türen versperrt, sagt er
 ## das und bleibt sitzen, bis eine frei wird.
 func _arrive() -> void:
-	for side: float in [1.0, -1.0]:
+	for side: float in [_side] if loaded else [1.0, -1.0]:
 		if not _side_free(cab, side):
 			continue
 		var slide := [_slide(side)] if side != _side else []
@@ -350,6 +406,11 @@ func _seated() -> void:
 	figure.play("Sitting_Idle", 1.0, 0.0)
 	figure.advance(0.0, true)
 	figure.animation.seek(0.0, true)
+	if scripted:
+		booked = null
+		_go(State.RIDING)
+		story.seated()
+		return
 	var from := Crowd.flat(cab.global_position)
 	target = choose(from)
 	price = price_for(from.distance_to(aim(target, from)))
@@ -372,6 +433,11 @@ func _step_out() -> void:
 	figure.cast_shadows(true)
 	rider.stand(_exit, _away)
 	rider.head_for(_exit + _away * 6.0)
+	if scripted:
+		scripted = false
+		_go(State.FREE)
+		story.left_taxi()
+		return
 	_gone.append(rider)
 	money += price
 	rides += 1
@@ -386,15 +452,22 @@ func _step_out() -> void:
 func _start(plan: Array) -> void:
 	_plan = plan
 	_clock = 0.0
+	shield(cab, _side)
+
+## Passanten gehen um diese Tür herum, solange sie offen ist. unshield hebt das wieder auf
+func shield(car: Car, side: float) -> void:
 	var middle := GUARD.get_center()
-	_guard.global_transform = cab.global_transform * Transform3D(Basis(), Vector3(_side * middle.x, middle.y, middle.z))
+	_guard.global_transform = car.global_transform * Transform3D(Basis(), Vector3(side * middle.x, middle.y, car.spec.door.y + middle.z))
 	_guard.collision_layer = Furniture.SHY
+
+func unshield() -> void:
+	_guard.collision_layer = 0
 
 ## Tür zu und Schluss, auch mittendrin
 func _finish() -> void:
 	_plan.clear()
 	cab.open_door(_side, 0.0)
-	_guard.collision_layer = 0
+	unshield()
 
 ## Den Ablauf um delta weiterführen, wahr sobald er durch ist
 func _play(delta: float) -> bool:
@@ -505,17 +578,22 @@ func _slide(side: float) -> Array:
 
 # ---------------------------------------------------------------- Nach dem Weg fragen
 
-## Wen kann man gerade fragen? Den Nächsten in Reichweite, zu Fuß oder aus dem stehenden Taxi, sonst null
+## Wohin will man gerade? Zum Ziel des Fahrgasts, sonst dorthin, wohin eine Mission führt. Leer heißt nirgendwohin
+func _wanted() -> Dictionary:
+	return target if state == State.RIDING and not target.is_empty() else quest
+
+## Wen kann man gerade fragen? Den Nächsten in Reichweite, zu Fuß oder aus dem stehenden Taxi, sonst null. In einer
+## Mission geht es aus jedem Auto.
 func _whom() -> Passerby:
 	var car: Car = main.car
-	if state != State.RIDING or car != null and (car.model != "taxi" or car.linear_velocity.length() > DRIVES):
+	if _wanted().is_empty() or car != null and (car.model != "taxi" and quest.is_empty() or car.linear_velocity.length() > DRIVES):
 		return null
 	var from: Vector3 = car.global_position if car else main.player.global_position
 	var best: Passerby = null
 	var least := ASK_ROOM
 	for who in Crowd.near(Crowd.flat(from), ASK_ROOM + 3.0):
 		var gap: float = car.distance_to(who.position) if car else from.distance_to(who.position)
-		if gap < least and who.visible and absf(who.position.y - from.y) < 1.5 and (who is not Traveller or (who as Traveller).state == Traveller.WAITING):
+		if gap < least and who.visible and who.knows_way and absf(who.position.y - from.y) < 1.5 and (who is not Traveller or (who as Traveller).state == Traveller.WAITING):
 			least = gap
 			best = who
 	return best
@@ -526,5 +604,6 @@ func can_ask() -> bool:
 func ask() -> void:
 	var who := _whom()
 	if who:
-		who.point(aim(target, who.here) - who.here, SHOW)
-		main.hud.say("„%s? Da lang.“" % target.name)
+		var place := _wanted()
+		who.point(aim(place, who.here) - who.here, SHOW)
+		main.hud.say("„%s? Da lang.“" % place.name)

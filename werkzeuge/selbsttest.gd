@@ -40,7 +40,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue", "taxi"]
+const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue", "taxi", "missionen"]
 
 var main: Node
 var folder := "user://test"
@@ -143,6 +143,7 @@ func shot(id: String) -> void:
 func _run() -> void:
 	var player: Player = main.player
 	main.taxi.process_mode = Node.PROCESS_MODE_DISABLED  # sonst stiege in den anderen Prüfungen jemand zu, pruefung_taxi.gd stellt es an
+	main.missions.process_mode = Node.PROCESS_MODE_DISABLED  # ebenso die Missionen, pruefung_missionen.gd stellt sie an
 	await ticks(20)
 	if "--nur-verkehr" in OS.get_cmdline_user_args() or "--nur-strasse" in OS.get_cmdline_user_args():
 		await _check_street()
@@ -941,10 +942,12 @@ func _cars_collide() -> void:
 
 func _check_cars() -> void:
 	_check_car_table()
+	_check_car_doors()
 	await _check_parking()
 	_fast(6)
 	await _check_driving()
 	await _check_boarding()
+	await _check_back_on_road()
 	_fast(1)
 
 ## Passen die Maße in Car.MODELS zu den Netzen, und liegt der Schwerpunkt tief genug, dass kein Wagen umkippt?
@@ -963,6 +966,38 @@ func _check_car_table() -> void:
 		if m.track / m.sway < 1.24 * maxf(m.grip[0], m.grip[1]):
 			wrong.append("%s kann kippen" % id)
 	check("Automodelle passen zur Tabelle", wrong.is_empty(), ", ".join(wrong) if wrong else "%d Modelle" % Car.MODELS.size())
+
+## An jedem Modell ist auf beiden Seiten eine Tür abgetrennt, mit Fenster, wo es ein Dach gibt. Ihre Ecken tragen das
+## Scharnier aus Car.MODELS in UV2, und sie sitzt vor dem Platz, zu dem sie gehört
+func _check_car_doors() -> void:
+	var wrong: Array[String] = []
+	for id: String in Car.MODELS:
+		var m: Dictionary = Car.MODELS[id]
+		var parts: Node3D = m.scene.instantiate()
+		var mesh: Mesh = parts.get_node("Karosserie").mesh
+		parts.free()
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		var sides := {}
+		var hinged := true
+		for i in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(i)
+			if arrays[Mesh.ARRAY_TEX_UV2] == null:
+				continue
+			for n in arrays[Mesh.ARRAY_VERTEX].size():
+				var mark: Vector2 = arrays[Mesh.ARRAY_TEX_UV2][n]
+				if mark.x > 0.5:
+					var v: Vector3 = arrays[Mesh.ARRAY_VERTEX][n]
+					sides[signf(v.x)] = true
+					hinged = hinged and mark.distance_to(Vector2(m.door.x, m.door.y)) < 0.001
+					low = low.min(v)
+					high = high.max(v)
+		var seat: Vector3 = m.get("back", m.seat)
+		var tall: float = m.cabin[0] if "open" in m else m.size.y - 0.25
+		if sides.size() < 2 or not hinged or absf(low.z - m.door.y) > 0.02 or absf(high.z - m.door.z) > 0.02 or low.y > m.wheel + 0.05 or high.y < tall \
+				or seat.z < low.z or seat.z > high.z:
+			wrong.append("%s längs %.2f bis %.2f, Höhe %.2f bis %.2f, %d Seiten%s" % [id, low.z, high.z, low.y, high.y, sides.size(), "" if hinged else ", anderes Scharnier"])
+	check("An jedem Automodell sind zwei Türen abgetrennt", wrong.is_empty(), "; ".join(wrong) if wrong else "%d Modelle" % Car.MODELS.size())
 
 func _check_parking() -> void:
 	var kinds := {}
@@ -1080,6 +1115,43 @@ func _check_boarding() -> void:
 		if p.y > c.position.y + 1.0 or _walled_in(p):
 			bad.append("%s bei %.0f, %.0f" % [c.model, c.position.x, -c.position.z])
 	check("Neben jedem geparkten Auto ist Platz", bad.is_empty(), ", ".join(bad))
+
+## Taste R im Auto: Von diesen Stellen kam man einmal nicht mehr weg. Danach muss der Wagen in Fahrtrichtung auf einer Fahrspur
+## stehen und losfahren können. Die Taste kommt wie im Spiel zwischen zwei Takten an, deshalb hier kein flush_buffered_events:
+## Nur so fällt auf, wenn die Physik den Wagen gleich wieder zurücksetzt.
+func _check_back_on_road() -> void:
+	var c: Car = main.cars.filter(func(x: Car): return x.model == "kompakt")[0]
+	var home := c.global_transform
+	main.player.position = c.to_global(Vector3(-c.size.x / 2 - 0.8, 0, 0))
+	await ticks(8)
+	main.toggle_car()
+	var bad: Array[String] = []
+	for from: Vector2 in [Vector2(-789, 944), Vector2(402, 699), Vector2(-250, 239), Vector2(-979, 628)]:  # zwei Kanäle, Königsplatz, Kartenrand
+		c.global_transform = Transform3D(Basis(), Terrain.on(from.x, from.y, 0.3))
+		c.force_update_transform()
+		c.linear_velocity = Vector3.ZERO
+		await ticks(90)
+		for down: bool in [true, false]:
+			var event := InputEventKey.new()
+			event.physical_keycode = KEY_R
+			event.pressed = down
+			Input.parse_input_event(event)
+			await get_tree().process_frame
+		await ticks(60)
+		var at := Crowd.flat(c.global_position)
+		var on_lane := not Traffic.lane_near(at, -Crowd.flat(c.global_basis.z).normalized(), 2.5).is_empty()  # kennt nur jeden zweiten Punkt
+		var stands := c.stands() and Quays.depth(at) < 0.0
+		Input.action_press("vor")
+		await ticks(90)
+		Input.action_release("vor")
+		if not on_lane or not stands or at.distance_to(Crowd.flat(c.global_position)) < 3.0:
+			bad.append("von %.0f, %.0f nach %.0f, %.0f, dann %.1f m gefahren" % [from.x, -from.y, at.x, -at.y, at.distance_to(Crowd.flat(c.global_position))])
+	check("Mit R steht ein festgefahrenes Auto wieder auf der Straße", bad.is_empty(), "; ".join(bad))
+	c.linear_velocity = Vector3.ZERO
+	main.toggle_car()
+	c.global_transform = home
+	c.force_update_transform()
+	await ticks(20)
 
 ## Liegt über dieser Stelle ein Dach? Dann steckt sie in einem Haus.
 func _walled_in(place: Vector3) -> bool:

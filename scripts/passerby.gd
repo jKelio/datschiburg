@@ -25,6 +25,9 @@ var waits := false          # steht an der Haltestelle und wartet
 var rng := RandomNumberGenerator.new()
 var number := 0
 var away := false           # vorübergehend ausgeblendet, für den Selbsttest
+var knows_way := true       # den kann man nach dem Weg fragen, Leute aus einer Mission nicht
+var turns := INF             # schneller dreht er sich nicht (rad/s)
+var led := false            # eine Mission führt ihn gerade Schritt für Schritt, dann entscheidet er nicht selbst
 var here := Vector2.ZERO    # x, z
 var pace := Vector2.ZERO    # Geschwindigkeit
 var leader: Passerby
@@ -102,7 +105,7 @@ func tick(delta: float, beat: int) -> void:
 	var gap := position.distance_to(viewer)
 	if (gap < SIGHT and not away) != visible:
 		_wake(not visible)
-	if not visible:
+	if not visible or led:
 		return
 	_owed += delta
 	if (beat + _beat) % _every > 0:
@@ -222,6 +225,11 @@ func _is_crossing() -> bool:
 func wait(time: float) -> void:
 	_rest(time)
 
+## Wer steht, schaut dorthin
+func watch(at: Vector2) -> void:
+	if _pause > 0.0:
+		_watch = at
+
 ## Stehen bleiben, sich zum Ziel drehen und hinzeigen. Begleiter warten so lange, und wer ohnehin länger steht, etwa an
 ## der Haltestelle, bleibt danach stehen
 func point(way: Vector2, time: float) -> void:
@@ -231,6 +239,15 @@ func point(way: Vector2, time: float) -> void:
 	if leader:
 		leader.wait(maxf(leader._pause, time))
 	look_up()
+
+## Wer geführt wird (led), kommt hierhin, mit dieser Drehung
+func lead(at: Vector3, yaw: float) -> void:
+	position = at
+	rotation.y = yaw
+	here = Vector2(at.x, at.z)
+	pace = Vector2.ZERO
+	_ahead = Vector2(-sin(yaw), -cos(yaw))
+	_safe = here
 
 ## Auf ein Ziel zugehen
 func head_for(at: Vector2) -> void:
@@ -552,7 +569,8 @@ func _look(delta: float) -> void:
 		var at := leader._circle if leader and leader._pause > 0.0 else _watch
 		if at.distance_squared_to(here) > 0.01:
 			_ahead = (at - here).normalized()
-	rotation.y = lerp_angle(rotation.y, atan2(-_ahead.x, -_ahead.y), 1.0 - exp(-(12.0 if _panic > 0.0 else 7.0) * delta))
+	var turn := angle_difference(rotation.y, atan2(-_ahead.x, -_ahead.y)) * (1.0 - exp(-(12.0 if _panic > 0.0 else 7.0) * delta))
+	rotation.y += clampf(turn, -turns * delta, turns * delta)
 	if fast > 2.6:
 		figure.play("Jog_Fwd", fast / Figure.PACE.Jog_Fwd / figure.scale.x)
 	elif fast > 0.2:

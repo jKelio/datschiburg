@@ -241,17 +241,27 @@ static func is_in_way(at: Vector2) -> bool:
 	return trams.any(func(t: Tram): return t.touches(spot, 0.4) or t.way_out(at) != Vector2.ZERO)
 
 ## Freie Strecke vom Standpunkt from in eine Richtung, höchstens so weit wie reach. Es zählt alles Feste: Häuser, Zäune,
-## Bäume, Laternen, Tische, Autos und Bahnen.
-static func clear(from: Vector3, way: Vector2, reach: float) -> float:
+## Bäume, Laternen, Tische, Autos und Bahnen, nur but nicht.
+static func clear(from: Vector3, way: Vector2, reach: float, but: CollisionObject3D = null) -> float:
 	way = way.normalized() * reach
 	_probe.transform.origin = from + Vector3.UP * CHEST
 	_probe.motion = Terrain.walk(from.x + way.x, from.z + way.y) - from
-	return _space.cast_motion(_probe)[0] * reach
+	if but:
+		_probe.exclude = [but.get_rid()]
+	var part := _space.cast_motion(_probe)[0]
+	if but:
+		_probe.exclude = []
+	return part * reach
 
-## Steht hier nichts Festes?
-static func is_free(at: Vector3) -> bool:
+## Steht hier nichts Festes? but zählt nicht
+static func is_free(at: Vector3, but: CollisionObject3D = null) -> bool:
 	_probe.transform.origin = at + Vector3.UP * CHEST
-	return _space.intersect_shape(_probe, 1).is_empty()
+	if but:
+		_probe.exclude = [but.get_rid()]
+	var free := _space.intersect_shape(_probe, 1).is_empty()
+	if but:
+		_probe.exclude = []
+	return free
 
 ## Richtung weg von einer Wand oder einem Pfosten, umso länger, je näher sie sind. Null, wenn dort nichts ist.
 static func off_wall(at: Vector3) -> Vector2:
