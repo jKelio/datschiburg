@@ -8,16 +8,17 @@ Sieben Tage vor dem Friedensfest verschwindet das Urrezept des Zwetschgendatschi
 
 ## Scope
 
-Die offenen Features des Spielplans (5 bis 19):
+Die offenen Features des Spielplans (5 bis 32):
 
 1. **Klein, aber ganz:** Pausenmenü, Taxi ohne Navi, drei Missionen, Führerschein-Punkte, Spielstand
-2. **Verfolgung und Kampf:** Verfolger und Polizei, Schaden am Auto, Waffen aus der Backstube, Schusswaffen
-3. **Mehr zu tun:** weitere Berufe, Tag und Nacht, übrige Missionen und Finale
-4. **Ganz Augsburg:** Karte mit Nachladen, restliche Jakobervorstadt, alle übrigen Stadtteile
+2. **Ganz Augsburg, schöner:** Himmel mit Tag und Nacht, Karte mit Nachladen, restliche Jakobervorstadt, fließendes Wasser und Schwimmen, Raytracing-Spiegelungen, Fassaden aus der Nähe, weitere bekannte Bauten, Partikel und Bewegung, Pfersee und Antonsviertel, der Lech mit Jetski
+3. **Verfolgung und Kampf:** Verfolger und Polizei, Schaden am Auto, Waffen aus der Backstube, Schusswaffen, dazwischen Textilviertel und Göggingen
+4. **Mehr zu tun:** weitere Berufe, übrige Missionen und Finale, dazwischen Oberhausen und Lechhausen
+5. **Die letzten Stadtteile:** Hochzoll, Haunstetten, Stadtrand
 
 ## Order
 
-Wie „Build order“ im Spielplan, also nach Story-Nummer. Etappe 4 hängt nicht an den Etappen 2 und 3 und kann früher beginnen.
+Wie „Build order“ im Spielplan, also nach Story-Nummer. Am 2026-12-29 neu geordnet: „Ganz Augsburg“ kam von der vierten an die zweite Stelle, seitdem haben die offenen Aufgaben ab 006 neue Nummern. Was jeder Stadtteil erbt (Himmel, Nachladen, Wasser), kommt vor den Stadtteilen. Nach Etappe 2 wechseln sich Stadtteile und Spielmechanik ab.
 
 ## Stories
 
@@ -28,13 +29,28 @@ Wie „Build order“ im Spielplan, also nach Story-Nummer. Etappe 4 hängt nich
 | 003 | Die ersten drei Missionen | Integration | Complete | N/A |
 | 004 | Führerschein-Punkte und Fahrgäste | Logic | Complete | N/A |
 | 005 | Spielstand | Integration | Ready | N/A |
-| 006 | Verfolger und Polizeistreife | Integration | Ready | N/A |
-| 007 | Schaden am Auto | Integration | Ready | N/A |
-| 008 | Prügeleien und Waffen aus der Backstube | Integration | Ready | N/A |
-| 009 | Schusswaffen | Integration | Ready | N/A |
-| 010 | Weitere Berufe | Integration | Ready | N/A |
-| 011 | Tag und Nacht | Visual/Feel | Ready | N/A |
-| 012 | Übrige Missionen und Finale | Integration | Blocked | N/A |
-| 013 | Karte mit Nachladen | Integration | Ready | N/A |
-| 014 | Restliche Jakobervorstadt | Visual/Feel | Ready | N/A |
-| 015 | Alle übrigen Stadtteile | Visual/Feel | Ready | N/A |
+| 006 | Himmel, Tag und Nacht | Visual/Feel | Ready | N/A |
+| 007 | Karte mit Nachladen | Integration | Ready | N/A |
+| 008 | Restliche Jakobervorstadt | Visual/Feel | Ready | N/A |
+| 009 | Fließendes Wasser und Schwimmen | Integration | Ready | N/A |
+| 010 | Raytracing-Spiegelungen | Visual/Feel | Ready | N/A |
+| 011 | Fassaden aus der Nähe | Visual/Feel | Ready | N/A |
+| 012 | Weitere bekannte Bauten | Visual/Feel | Ready | N/A |
+| 013 | Partikel und Bewegung | Visual/Feel | Ready | N/A |
+| 014 | Pfersee und Antonsviertel | Visual/Feel | Ready | N/A |
+| 015 | Der Lech mit Jetski | Integration | Ready | N/A |
+| 016 | Verfolger und Polizeistreife | Integration | Ready | N/A |
+| 017 | Textilviertel | Visual/Feel | Ready | N/A |
+| 018 | Schaden am Auto | Integration | Ready | N/A |
+| 019 | Prügeleien und Waffen aus der Backstube | Integration | Ready | N/A |
+| 020 | Göggingen | Visual/Feel | Ready | N/A |
+| 021 | Schusswaffen | Integration | Ready | N/A |
+| 022 | Weitere Berufe | Integration | Ready | N/A |
+| 023 | Oberhausen | Visual/Feel | Ready | N/A |
+| 024 | Übrige Missionen und Finale | Integration | Blocked | N/A |
+| 025 | Lechhausen | Visual/Feel | Ready | N/A |
+| 026 | Hochzoll | Visual/Feel | Ready | N/A |
+| 027 | Haunstetten | Visual/Feel | Ready | N/A |
+| 028 | Stadtrand | Visual/Feel | Ready | N/A |
+
+Stand 2026-12-30: 006, 009 und 010 sind als Probe vorgezogen und im Kern gebaut. Sie bleiben „Ready“, bis die nicht abgehakten Kriterien erledigt sind, die Reihenfolge ändert sich dadurch nicht.

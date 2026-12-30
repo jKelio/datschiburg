@@ -1,4 +1,4 @@
-# Story 008: Prügeleien und Waffen aus der Backstube
+# Story 019: Prügeleien und Waffen aus der Backstube
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 12`
+**Requirement**: `Brief MVP feature 23`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -46,13 +46,13 @@
 - `scripts/main.gd` fängt bei jedem Mausklick die Maus. Geschlagen wird nur, wenn sie schon gefangen ist.
 - Nudelholz und Backblech kommen aus `werkzeuge/requisiten.py`.
 - Passanten liegen auf Kollisionsebene 8, sie weichen über `Passerby` selbst aus.
-- Das Ausweichen der Verfolger aus Story 006 mitnutzen.
+- Das Ausweichen der Verfolger aus Story 016 mitnutzen.
 
 ---
 
 ## Out of Scope
 
-- Story 009: Schusswaffen und Sterben
+- Story 021: Schusswaffen und Sterben
 
 ---
 
@@ -83,7 +83,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_kampf.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Bilder einer Schlägerei in `production/qa/evidence/story-008-backstuben-waffen/`
+- Bilder einer Schlägerei in `production/qa/evidence/story-019-backstuben-waffen/`
 
 **Status**: [ ] Not yet created
 
@@ -91,5 +91,5 @@
 
 ## Dependencies
 
-- Depends on: `production/epics/datschiburg/story-006-verfolger-polizei.md`
-- Unlocks: `production/epics/datschiburg/story-009-schusswaffen.md`
+- Depends on: `production/epics/datschiburg/story-016-verfolger-polizei.md`
+- Unlocks: `production/epics/datschiburg/story-021-schusswaffen.md`

@@ -1,4 +1,4 @@
-# Story 013: Karte mit Nachladen
+# Story 007: Karte mit Nachladen
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 17`
+**Requirement**: `Brief MVP feature 11`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -33,8 +33,8 @@
 - [ ] Beim Nachladen gibt es auf dem Messrechner keinen Hänger über 50 ms (Vorschlag).
 - [ ] Die Innenstadt sieht aus wie vorher: Die Bilder aller festen Standpunkte zeigen keine Unterschiede an Häusern, Straßen und Gelände.
 - [ ] Verkehr, Passanten, Ampeln und Möbel kommen und gehen mit ihren Kacheln, Straßenbahnen und Züge fahren über Kachelgrenzen.
-- [ ] Der Start dauert nicht länger als heute (19 s auf dem Messrechner).
-- [ ] Der Grafikspeicher bleibt unter 2 GB (Vorschlag, heute 1,5 GB).
+- [ ] Der Start dauert nicht länger als heute (16 s bis zum ersten Bild auf dem Messrechner).
+- [ ] Der Grafikspeicher bleibt bei 1600 × 900 unter 3 GB, ohne Raytracing unter 2 GB (Vorschlag, heute 2,3 und 1,5 GB).
 - [ ] Alle bisherigen Prüfungen bestehen.
 
 ---
@@ -42,23 +42,25 @@
 ## Implementation Notes
 
 - Die feste Karte steckt in 23 Dateien: `city`, `crowd`, `hud`, `lod2_import`, `quays`, `rails`, `signal_lamps`, `terrain`, die Shader `boden`, `markierung`, `rasen` und die Werkzeuge des Kartenbaus samt drei Prüfungen.
+- Seit 2026-12-30 kommen Himmel, Wasser und Raytracing dazu, alle drei gelten fest für die ganze Karte. `scripts/reflections.gd` sammelt beim Start sämtliche Netze ein, `scripts/lamps.gd` stellt beim Start alle Lampen auf, das Wasser liegt für das ganze Gebiet vorgerechnet in `ufer.res` (`Quays.bake`), und `strahlen.glsl` und `wasser.gdshader` kennen Ecke und Größe der Karte als feste Zahlen (`ECKE`, `SEITE`).
 - `City.AREA` muss quadratisch sein, das verlangt die Kollision des Geländes.
 - Erzeugte Dateien nie von Hand ändern, `VERSION` in `lod2_import.gd` erhöhen, wenn sich der Import ändert.
-- Vorher entscheiden, wo die Kacheln liegen: `assets/stadt` hat heute 37 MB, für ganz Augsburg grob 1 GB (Schätzung). Git LFS oder beim Nutzer erzeugen.
+- Vorher entscheiden, wo die Kacheln liegen: `assets/stadt` hat heute 37 MB, für ganz Augsburg grob 1 GB (Schätzung). Git LFS, ein eigenes Paket zum Herunterladen oder beim Nutzer erzeugen.
+- Texturen kann Godot 4.8 selbst nachladen (`rendering/textures/streaming/enabled`), das ist noch aus.
 
 ---
 
 ## Out of Scope
 
-- Story 014 und 015: neue Gebiete
+- Neue Gebiete: ab Story 008 je Stadtteil eine Aufgabe
 
 ---
 
 ## Files
 
 - `scripts/city.gd`, `scripts/terrain.gd`, `scripts/lod2_import.gd`
-- `scripts/hud.gd`, `scripts/crowd.gd`, `scripts/quays.gd`, `scripts/rails.gd`, `scripts/signal_lamps.gd`
-- `shaders/boden.gdshader`, `shaders/markierung.gdshader`, `shaders/rasen.gdshader`
+- `scripts/hud.gd`, `scripts/crowd.gd`, `scripts/quays.gd`, `scripts/water.gd`, `scripts/rails.gd`, `scripts/signal_lamps.gd`, `scripts/lamps.gd`, `scripts/reflections.gd`
+- `shaders/boden.gdshader`, `shaders/markierung.gdshader`, `shaders/rasen.gdshader`, `shaders/wasser.gdshader`, `shaders/strahlen.glsl`
 - `werkzeuge/gebiet_bauen.gd` und die übrigen Werkzeuge des Kartenbaus
 - `werkzeuge/pruefung_nachladen.gd` (neu)
 - `werkzeuge/selbsttest.gd` (Eintrag in `THEMES`)
@@ -76,7 +78,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_nachladen.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Vergleichsbilder vorher und nachher in `production/qa/evidence/story-013-karte-nachladen/`
+- Vergleichsbilder vorher und nachher in `production/qa/evidence/story-007-karte-nachladen/`
 
 **Status**: [ ] Not yet created
 
@@ -85,4 +87,4 @@
 ## Dependencies
 
 - Depends on: None
-- Unlocks: `production/epics/datschiburg/story-014-jakobervorstadt.md`
+- Unlocks: `production/epics/datschiburg/story-008-jakobervorstadt.md`, `production/epics/datschiburg/story-011-fassaden-nah.md`, `production/epics/datschiburg/story-015-lech-jetski.md`

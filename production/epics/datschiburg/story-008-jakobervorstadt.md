@@ -1,4 +1,4 @@
-# Story 014: Restliche Jakobervorstadt
+# Story 008: Restliche Jakobervorstadt
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 18`
+**Requirement**: `Brief MVP feature 12`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -45,13 +45,15 @@
 - Neues Wahrzeichen: Skript mit `FUSS`, Zeile in `WAHRZEICHEN`, Name in `City.LANDMARKS`, Umriss in `LANDMARKS` (`gebiet_bauen.gd`), Stufen in `City.STEPS`, Ansicht in `VIEWS`.
 - Nach neuen `.gml` muss `dachdaten.py` laufen.
 - Nach dem Kartenbau in `stadt.json` nachsehen, ob sich `parkplaetze` ohne Grund geändert hat.
-- Fotos von Wikimedia Commons und Panoramax, nicht aus Google Street View.
+- Fotos von Wikimedia Commons, nicht aus Google Street View. Panoramax hat hier kein einziges Bild, die Denkmallisten der Wikipedia nur 21 Häuser außerhalb des heutigen Gebiets (gezählt am 2026-12-29). Am meisten helfen eigene Fotos in `.bilder/fotos`, mit Straße und Hausnummer im Dateinamen.
+- Die Augsburger Kahnfahrt (Ost 573, Nord 716) liegt 116 m nördlich des heutigen Kartenrands und kommt mit dazu.
 
 ---
 
 ## Out of Scope
 
-- Story 015: alle weiteren Stadtteile
+- Alle weiteren Stadtteile: eigene Aufgaben ab Story 014
+- Ruderboote an der Kahnfahrt: nur vorgeschlagen, vor dem Bauen fragen
 
 ---
 
@@ -75,7 +77,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-014-jakobervorstadt/`, mit Abnahme in `production/qa/evidence/story-014-jakobervorstadt-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-008-jakobervorstadt/`, mit Abnahme in `production/qa/evidence/story-008-jakobervorstadt-evidence.md`
 
 **Status**: [ ] Not yet created
 
@@ -83,5 +85,5 @@
 
 ## Dependencies
 
-- Depends on: `production/epics/datschiburg/story-013-karte-nachladen.md`
-- Unlocks: `production/epics/datschiburg/story-015-uebrige-stadtteile.md`
+- Depends on: `production/epics/datschiburg/story-007-karte-nachladen.md`
+- Unlocks: `production/epics/datschiburg/story-014-pfersee-antonsviertel.md`, `production/epics/datschiburg/story-017-textilviertel.md`, `production/epics/datschiburg/story-020-goeggingen.md`, `production/epics/datschiburg/story-023-oberhausen.md`, `production/epics/datschiburg/story-025-lechhausen.md`, `production/epics/datschiburg/story-026-hochzoll.md`, `production/epics/datschiburg/story-027-haunstetten.md`, `production/epics/datschiburg/story-028-stadtrand.md`

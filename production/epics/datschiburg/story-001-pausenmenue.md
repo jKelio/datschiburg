@@ -88,7 +88,7 @@
 ## Dependencies
 
 - Depends on: None
-- Unlocks: `production/epics/datschiburg/story-005-spielstand.md`
+- Unlocks: `production/epics/datschiburg/story-005-spielstand.md`, `production/epics/datschiburg/story-006-himmel-tag-und-nacht.md`
 
 ---
 

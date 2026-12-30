@@ -1,4 +1,4 @@
-# Story 012: Übrige Missionen und Finale
+# Story 024: Übrige Missionen und Finale
 
 > **Epic**: Datschiburg
 > **Status**: Blocked — BLOCKED: Die Missionen zwischen Mission 3 und dem Finale sind noch nicht entworfen (`design/game-brief.md`, „Story“)
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 16`
+**Requirement**: `Brief MVP feature 28`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -40,7 +40,7 @@
 ## Implementation Notes
 
 - Zum Entsperren die Zwischenmissionen in `design/game-brief.md` beschreiben, dann den Status auf Ready setzen.
-- Solange Etappe 4 fehlt, liegt der „Stadtrand“ am Rand des heutigen Spielgebiets.
+- Solange Story 028 fehlt, liegt der „Stadtrand“ am Rand des Gebiets, das dann schon gebaut ist.
 
 ---
 
@@ -70,7 +70,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_finale.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Bilder des Finales in `production/qa/evidence/story-012-missionen-finale/`
+- Bilder des Finales in `production/qa/evidence/story-024-missionen-finale/`
 
 **Status**: [ ] Not yet created
 
@@ -78,5 +78,5 @@
 
 ## Dependencies
 
-- Depends on: `production/epics/datschiburg/story-003-erste-missionen.md`, `production/epics/datschiburg/story-006-verfolger-polizei.md`, `production/epics/datschiburg/story-009-schusswaffen.md`
+- Depends on: `production/epics/datschiburg/story-003-erste-missionen.md`, `production/epics/datschiburg/story-016-verfolger-polizei.md`, `production/epics/datschiburg/story-021-schusswaffen.md`
 - Unlocks: None

@@ -55,9 +55,9 @@
 ## Out of Scope
 
 - Story 004: Punkte und Fahrgäste, die aussteigen
-- Story 007: Schaden am Auto
-- Story 008: Kämpfe mit den Schlägern
-- Story 012: die übrigen Missionen und das Finale
+- Story 018: Schaden am Auto
+- Story 019: Kämpfe mit den Schlägern
+- Story 024: die übrigen Missionen und das Finale
 
 ---
 
@@ -103,7 +103,7 @@
 ## Dependencies
 
 - Depends on: `production/epics/datschiburg/story-002-taxi-ohne-navi.md`
-- Unlocks: `production/epics/datschiburg/story-005-spielstand.md`, `production/epics/datschiburg/story-012-missionen-finale.md`
+- Unlocks: `production/epics/datschiburg/story-005-spielstand.md`, `production/epics/datschiburg/story-024-missionen-finale.md`
 
 ---
 

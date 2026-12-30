@@ -13,7 +13,11 @@ verified-by: Leon Jäkel (nur Ziel, Geschichte, Hilfe, Folgen, Waffen, Berufe, S
 > inferred, not confirmed by the author. Where this document and the code
 > disagree, do not assume the document is the requirement.
 
-Nachtrag vom selben Tag: Was „Geplant“ heißt oder `[ ]` trägt, gibt es im Spiel noch nicht. Die Richtung ist entschieden, Einzelheiten mit *(guessed)* sind Vorschläge.
+Nachtrag vom 2026-12-30: Himmel, Wasser und Raytracing-Spiegelungen sind vorgezogen und im Kern gebaut. Ihre Features tragen trotzdem noch `[ ]`, was fehlt, steht dahinter und als offenes Kriterium in den Aufgaben 006, 009 und 010.
+
+Nachtrag vom 2026-12-29: Die Etappen sind neu geordnet, „Ganz Augsburg“ steht jetzt an zweiter Stelle, dazu kamen Wünsche zu Grafik und Wasser.
+
+Nachtrag vom 2026-12-27: Was „Geplant“ heißt oder `[ ]` trägt, gibt es im Spiel noch nicht. Die Richtung ist entschieden, Einzelheiten mit *(guessed)* sind Vorschläge.
 
 ## In your words
 Antworten auf die Rückfragen vom 2026-12-27 (angeklickte Auswahl):
@@ -39,6 +43,14 @@ Rückfragen von `/create-stories` zum Führerschein (angeklickte Auswahl):
 - Punkte verfallen durch: „Sauberes Fahren“
 - Streife: „Später nur vor Streife“
 
+Am 2026-12-29 dazugekommen:
+
+„ich würde ganz Augsburg vlt. an 2te stelle schieben, die Stadt noch etwas original getreuer nach modellieren anhand von Google Streetview und die Grafik noch etwas mit Raytracing aufpimpen sowie mit procedural gemotry, pbr textures, atmospheric scattering, gerstner waves (um das Wasser der Bäche und Flüsse um dem Ruf für das deutsche Venedig gerecht zu werden, volumetric clouds, gpu particles, emissive bloom sowie motion noch verbessern.“
+
+„Ich möchte auch, dass das Wasser fließt und ich theoretisch schwimmen und später vlt. sogar jetskis auf dem lech fahren können?“
+
+Google Street View scheidet als Vorlage aus, die Richtlinien verbieten es. Vorlage bleiben freie und eigene Fotos.
+
 **Pitch:** Sieben Tage vor dem Friedensfest verschwindet das Urrezept des Zwetschgendatschis, und du jagst ihm im Taxi, ohne Navi, quer durch die echte Augsburger Innenstadt nach. *(inferred (strong))*
 
 **Genre:** Open World in Third Person mit Missionen, Berufen, Verfolgungsjagden und Kämpfen *(inferred (strong))*
@@ -63,6 +75,8 @@ Arbeitstitel „Zwetschgenzeit“. In sieben Tagen ist Friedensfest, der Feierta
 
 ## Look and references
 - Look: realistisch; Licht, Schatten und Spiegelungen aus der Engine, Oberflächen aus freien Fotos, keine gezeichneten Linien, Menschen wirken natürlich.
+- Seit 2026-12-30 im Spiel: ein berechneter Himmel mit Wolken und fünf Tageszeiten, fließendes Wasser, abschaltbare Raytracing-Spiegelungen.
+- Geplant: eine Uhr, die von selbst läuft, plastische Fassaden aus der Nähe, Partikel und Bewegungsunschärfe. Das Wasser soll zeigen, warum Augsburg das deutsche Venedig heißt.
 - Originalgetreu heißt überall, was heute schon für die Innenstadt gilt: Gelände, Häuser, Dächer und Straßen aus amtlichen Daten und OpenStreetMap, Fassaden nach freien Fotos, wo es welche gibt, sonst geschätzt. Bekannte Bauten werden einzeln modelliert.
 - References: GTA (nur der Aufbau: Auftraggeber in der Stadt, Missionen, freies Fahren). Figuren, Geschichte, Musik und Name sind eigene.
 - View: 3D · Camera: Verfolgerkamera, zu Fuß leicht über die Schulter, im Auto schwenkt sie von selbst nach hinten.
@@ -108,21 +122,36 @@ Etappe 1, klein, aber ganz:
 - [x] Punkte auf dem Führerschein für rote Ampeln und Unfälle, ab acht geht es zu Fuß weiter. Fahrgäste geben bei grober Fahrweise weniger Trinkgeld oder steigen aus, ein Stück Datschi besänftigt sie
 - [ ] Spielstand: Missionen, Geld und Punkte bleiben nach dem Beenden erhalten *(guessed)*
 
-Etappe 2, Verfolgung und Kampf:
-- [ ] Verfolger und Polizeistreife: Lieferwagen der Backkette und Streifenwagen fahren frei statt auf festen Spuren, verfolgen das Auto des Spielers und stellen es
-- [ ] Schaden am Auto: Beulen und ein schwächerer Motor nach Unfällen, Reparatur gegen Geld
-- [ ] Prügeleien und Waffen aus der Backstube: Fäuste, Nudelholz, Backblech als Schild, Mehl gegen die Sicht, Zwetschgenmus auf der Straße, Zwetschgenschleuder
-- [ ] Schusswaffen: zielen, treffen, in Deckung gehen, Munition kaufen. Gegner und Polizei schießen zurück
-
-Etappe 3, mehr zu tun:
-- [ ] Weitere Berufe: Schmankerl ausliefern, auch zu Fuß in die Gassen, und Straßenbahn fahren, genau und pünktlich an jeder Haltestelle *(guessed)*
-- [ ] Tag und Nacht, mit dem Nachtwächter, der nach 22 Uhr 50 Cent Einlass in die Fuggerei verlangt, wie in Wirklichkeit von den Bewohnern
-- [ ] Die übrigen Missionen bis zum Finale auf dem Rathausplatz
-
-Etappe 4, ganz Augsburg:
+Etappe 2, ganz Augsburg, schöner:
+- [ ] Himmel, Tag und Nacht: berechneter Himmel mit ziehenden Wolken, eine Tageszeit, die weiterläuft, leuchtende Fenster und Laternen, dazu Grafikstufen im Pausenmenü. Der Nachtwächter verlangt nach 22 Uhr 50 Cent Einlass in die Fuggerei, wie in Wirklichkeit von den Bewohnern. Stand: Himmel, Wolken und Nachtlicht sind da. Es fehlen die laufende Uhr, Wolkenschatten, weniger Leute und Autos bei Nacht, die Tore der Fuggerei, Glocken nach Spielzeit, Grafikstufen, mehr Licht am Königsplatz und helle Fenster in den Wahrzeichen
 - [ ] Karte mit Nachladen: Gelände, Häuser, Straßen und das Leben darin laden in Kacheln rund um den Spieler, nicht mehr alles beim Start
 - [ ] Die restliche Jakobervorstadt als erster neuer Stadtteil, originalgetreu und mit dem Jakobertor
-- [ ] Alle übrigen Stadtteile Augsburgs, originalgetreu und einer nach dem anderen
+- [ ] Fließendes Wasser und Schwimmen: Bäche und Kanäle haben Strömung, Wellen und Schaum, und man kann darin schwimmen. Stand: gebaut. Zu klären ist, ob die Wellen beim Spielen störend flimmern, Tiefe und Tempo sind geschätzt
+- [ ] Raytracing-Spiegelungen: Wasser, Glas und Autolack spiegeln auch, was nicht im Bild ist, abschaltbar. Stand: gebaut, mit Taste V abschaltbar. Es fehlen der Schalter im Pausenmenü, Markierungen, Drähte, Gras und Tauben im Spiegelbild und der Versuch auf anderen Grafikkarten
+- [ ] Fassaden aus der Nähe: echte Gesimse, Fensterbänke und Dachrinnen statt glatter Wände, schärfere Oberflächen
+- [ ] Weitere bekannte Bauten als eigene Modelle: Weberhaus, Stadtmetzg, Fuggerhäuser und Staatstheater
+- [ ] Partikel und Bewegung: Gischt, Laub, Staub und Auspuff, Bewegungsunschärfe, natürlichere Bewegungen der Leute
+- [ ] Pfersee und Antonsviertel, originalgetreu
+- [ ] Der Lech mit Jetski: knapp 5 km Fluss zwischen zwei Wehren, mit Wellen, auf denen man wirklich fährt
+
+Etappe 3, Verfolgung und Kampf:
+- [ ] Verfolger und Polizeistreife: Lieferwagen der Backkette und Streifenwagen fahren frei statt auf festen Spuren, verfolgen das Auto des Spielers und stellen es
+- [ ] Textilviertel, originalgetreu
+- [ ] Schaden am Auto: Beulen und ein schwächerer Motor nach Unfällen, Reparatur gegen Geld
+- [ ] Prügeleien und Waffen aus der Backstube: Fäuste, Nudelholz, Backblech als Schild, Mehl gegen die Sicht, Zwetschgenmus auf der Straße, Zwetschgenschleuder
+- [ ] Göggingen, originalgetreu
+- [ ] Schusswaffen: zielen, treffen, in Deckung gehen, Munition kaufen. Gegner und Polizei schießen zurück
+
+Etappe 4, mehr zu tun:
+- [ ] Weitere Berufe: Schmankerl ausliefern, auch zu Fuß in die Gassen, und Straßenbahn fahren, genau und pünktlich an jeder Haltestelle *(guessed)*
+- [ ] Oberhausen, originalgetreu
+- [ ] Die übrigen Missionen bis zum Finale auf dem Rathausplatz
+- [ ] Lechhausen, originalgetreu
+
+Etappe 5, die letzten Stadtteile:
+- [ ] Hochzoll mit Hochablass und Kuhsee, originalgetreu
+- [ ] Haunstetten, originalgetreu
+- [ ] Der Stadtrand mit viel Wald und Feld wie Bergheim und Siebenbrunn
 
 ## Keep
 
@@ -145,13 +174,26 @@ Etappe 4, ganz Augsburg:
 3. Die ersten drei Missionen
 4. Punkte und Fahrgäste, die reagieren
 5. Spielstand. Ab hier ist das Spiel einmal klein und ganz da
-6. Verfolger und Polizeistreife, beide brauchen dasselbe freie Fahrverhalten
-7. Schaden am Auto
-8. Prügeleien und Waffen aus der Backstube
-9. Schusswaffen, sie bauen auf Schritt 6 und 8 auf
-10. Weitere Berufe
-11. Tag und Nacht
-12. Die übrigen Missionen bis zum Finale
-13. Karte mit Nachladen. Etappe 4 hängt nicht an den Etappen 2 und 3 und kann auch früher beginnen
-14. Die restliche Jakobervorstadt, sie schließt an die Fuggerei an, und die amtlichen Daten sind schon heruntergeladen
-15. Die übrigen Stadtteile: zuerst Antonsviertel und Pfersee (Daten größtenteils vorhanden), dann Textilviertel, Göggingen, Oberhausen, Lechhausen, Hochzoll und Haunstetten, zuletzt der Stadtrand mit viel Wald und Feld wie Bergheim und Siebenbrunn
+6. Himmel, Tag und Nacht mit Grafikstufen, zur Hälfte gebaut. Das erbt jeder Stadtteil, und die Stufen braucht jeder spätere Effekt
+7. Karte mit Nachladen, die Grundlage für alles, was außerhalb der Innenstadt liegt
+8. Die restliche Jakobervorstadt, sie schließt an die Fuggerei an, und die amtlichen Daten sind schon heruntergeladen
+9. Fließendes Wasser und Schwimmen, bis auf wenige Punkte gebaut
+10. Raytracing-Spiegelungen, bis auf wenige Punkte gebaut. Der Schalter im Menü braucht die Grafikstufen aus Schritt 6
+11. Fassaden aus der Nähe
+12. Weitere bekannte Bauten: Weberhaus, Stadtmetzg, Fuggerhäuser, Staatstheater
+13. Partikel und Bewegung
+14. Pfersee und Antonsviertel (Daten größtenteils vorhanden)
+15. Der Lech mit Jetski, er baut auf Schritt 7 und 9 auf
+16. Verfolger und Polizeistreife, beide brauchen dasselbe freie Fahrverhalten
+17. Textilviertel. Ab hier wechseln sich Stadtteile und Spielmechanik ab, damit nicht lange nur das eine dazukommt
+18. Schaden am Auto
+19. Prügeleien und Waffen aus der Backstube
+20. Göggingen
+21. Schusswaffen, sie bauen auf Schritt 16 und 19 auf
+22. Weitere Berufe
+23. Oberhausen
+24. Die übrigen Missionen bis zum Finale
+25. Lechhausen
+26. Hochzoll
+27. Haunstetten
+28. Zuletzt der Stadtrand

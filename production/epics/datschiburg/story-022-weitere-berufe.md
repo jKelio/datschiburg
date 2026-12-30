@@ -1,4 +1,4 @@
-# Story 010: Weitere Berufe
+# Story 022: Weitere Berufe
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 14`
+**Requirement**: `Brief MVP feature 26`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -75,7 +75,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_berufe.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Bilder von Lieferung und Führerstand in `production/qa/evidence/story-010-weitere-berufe/`
+- Bilder von Lieferung und Führerstand in `production/qa/evidence/story-022-weitere-berufe/`
 
 **Status**: [ ] Not yet created
 

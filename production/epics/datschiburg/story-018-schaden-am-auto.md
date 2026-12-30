@@ -1,4 +1,4 @@
-# Story 007: Schaden am Auto
+# Story 018: Schaden am Auto
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 11`
+**Requirement**: `Brief MVP feature 22`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -76,7 +76,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_schaden.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Bilder beschädigter Autos in `production/qa/evidence/story-007-schaden-am-auto/`
+- Bilder beschädigter Autos in `production/qa/evidence/story-018-schaden-am-auto/`
 
 **Status**: [ ] Not yet created
 
