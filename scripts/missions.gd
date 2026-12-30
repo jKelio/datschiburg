@@ -56,6 +56,7 @@ const TRAIN_AHEAD := 1100.0         # so weit vor dem Bahnhof setzt der gerufene
 const PRICE := 300                  # so viel kostet ein Stück Datschi außerhalb der Missionen (Cent)
 const EATS := 4.0                   # so lange isst ein Fahrgast daran (s)
 const LAP := Vector3(0, 0.67, 0.06) # dort liegt es auf seinem Schoß, bei der Größe aus figur.glb (m)
+const ON_STALL := Vector3(0.32, 0.93, 0.0)  # dort liegt das Stück der Marktfrau an ihrem Stand
 
 # Die Kiste durch die Autotür. Stellen neben der Tür als (Abstand vom Blech, Meter hinter ihrer Hinterkante), Blicke in
 # Vierteldrehungen: 0 nach vorn, 1 zum Wagen, 2 nach hinten
@@ -226,11 +227,24 @@ func setup(game: Node) -> void:
 	taxi = main.taxi
 	main.hud.show_days(DAYS)
 
+## Aus dem Spielstand: so viele Missionen sind geschafft, und vielleicht hat man ein gekauftes Stück Datschi bei sich. Gleich
+## nach setup aufrufen, Personen und Dinge stellt dann _prepare so hin. Die laufende Mission beginnt von vorn.
+## main.missions.restore(2, true)
+func restore(count: int, piece: bool) -> void:
+	done = count
+	main.hud.show_days(DAYS - done)
+	if piece and snack == null:
+		snack = _datschi()
+		main.add_child(snack)
+		snack.global_transform = _hands(main.player).orthonormalized()
+		_snack_from = snack.global_transform
+
 ## Die Leute aufstellen. Erst, wenn die Kollision der Stadt steht
 func _prepare() -> void:
 	taxi.story = self
-	examiner = _person(LOOKS.examiner)
-	taxi.booked = examiner
+	if done == 0:
+		examiner = _person(LOOKS.examiner)
+		taxi.booked = examiner
 	market_spot = _free_spot(MARKET)
 	market = _person(LOOKS.market, market_spot, MARKET_LOOK)
 	_stall = _put_up(_booth(), Vector3(1.36, 0.9, 0.6), market_spot + MARKET_LOOK, MARKET_LOOK)
@@ -242,6 +256,26 @@ func _prepare() -> void:
 	_station = Platforms.list.filter(func(s: Dictionary): return s.name == "1")[0]
 	porter_spot = _on_platform(PLATFORM, 0.5)
 	porter = _person(LOOKS.porter, porter_spot, (_station.from - _station.to).normalized())
+	if done > 0:
+		_resume()
+
+## Nach done geschafften Missionen steht alles so, wie es der Ablauf hinterlässt
+func _resume() -> void:
+	step = [Step.BAKER_WAIT, Step.STATION_WAIT, Step.DONE][done - 1]  # kein Übergang, darum nicht über _go
+	if done == 1:  # die Prüferin ist weg, die Bäckerin steigt beim nächsten Halt ein
+		baker = _person(LOOKS.baker)
+		taxi.booked = baker
+	else:  # die Bäckerin steht vor ihrem Laden, das Stück vom Tisch liegt bei der Marktfrau
+		baker = _person(LOOKS.baker, bakery_spot, Vector2.UP if done == 2 else Vector2.DOWN)
+		_piece.global_transform = _stall.global_transform * Transform3D(Basis(), ON_STALL)
+	if done == 3:  # die Kiste steht vor dem Laden, die Bäckerin schaut zu ihr
+		crate = _crate()
+		main.add_child(crate)
+		crate.global_position = _crate_spot()
+		_put_down = true
+	taxi.quest = _quest()
+	if step == Step.STATION_WAIT:
+		main.hud.show_order("Hauptbahnhof")
 
 ## Stelle auf Bahnsteig 1: Meter ab der Mitte des Bahnhofs, dann 0 bis 1 quer
 func _on_platform(metres: float, across: float) -> Vector2:
@@ -527,7 +561,7 @@ func _fetch() -> void:
 
 func _bring() -> void:
 	market.point(Crowd.flat(main.player.global_position) - market.here, HANDOVER + 0.4)
-	_give(func() -> Transform3D: return _stall.global_transform * Transform3D(Basis(), Vector3(0.32, 0.93, 0.0)), null)
+	_give(func() -> Transform3D: return _stall.global_transform * Transform3D(Basis(), ON_STALL), null)
 	_go(Step.STATION_WAIT)
 	var passed := _complete("Die Marktfrau weiß was")
 	_telling = true
@@ -858,12 +892,16 @@ func _delivered() -> void:
 	main.hud.talk(["„Zwetschgen! Und fast alle heil. Sie sind ein Schatz.“" if health > 70.0 else "„Zwetschgen! Arg gedrückt, aber für den Datschi reicht es.“",
 		"„Jetzt fehlt nur noch das Rezept.“", passed])
 
+## Hier steht die Kiste am Ende: vor dem Laden
+func _crate_spot() -> Vector3:
+	return Terrain.on(bakery_spot.x, bakery_spot.y + 0.75, 0.105)
+
 ## Daheim stellt sie die Kiste vor ihren Laden
 func _set_down() -> void:
 	var from := baker.position
 	var yaw := baker.rotation.y
 	var home := Terrain.walk(bakery_spot.x, bakery_spot.y)
-	var spot := Transform3D(Basis(), Terrain.on(bakery_spot.x, bakery_spot.y + 0.75, 0.105))
+	var spot := Transform3D(Basis(), _crate_spot())
 	var time := maxf(from.distance_to(home) / WALKS, 0.4)
 	baker.led = true
 	_start(baker, spot, [

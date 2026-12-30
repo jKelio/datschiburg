@@ -20,6 +20,7 @@ var pause_menu := PauseMenu.new()
 var taxi := Taxi.new()
 var missions := Missions.new()
 var licence := Licence.new()
+var savegame := Savegame.new()
 var daylight := Daylight.new()
 var lamps := Lamps.new()
 var reflections := Reflections.new()
@@ -76,8 +77,11 @@ func _ready() -> void:
 	missions.setup(self)
 	licence.main = self
 	add_child(licence)
+	savegame.main = self
+	add_child(savegame)  # nach Taxi, Missionen und Führerschein: Er speichert ihre Änderungen noch im selben Takt
 	add_child(sound)
 	pause_menu.sound = sound
+	pause_menu.savegame = savegame
 	add_child(pause_menu)
 	add_child(reflections)
 	reflections.setup(self, daylight)
@@ -87,6 +91,8 @@ func _ready() -> void:
 		add_child(test)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if Savegame.normal_start(OS.get_cmdline_args(), OS.get_cmdline_user_args(), get_tree().current_scene == self):
+		savegame.open(Savegame.PATH)
 
 func _spawn_car(at: Vector2, degrees: float, model: String, color: Color, plate: String) -> void:
 	var c := Car.new()

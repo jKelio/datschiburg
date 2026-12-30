@@ -45,6 +45,8 @@ Das Spiel zeichnet mit Forward+ und belegt bei 1600 × 900 rund 2,3 GB Grafikspe
 | Pausenmenü | Esc | Start |
 | Bild speichern | F12 | |
 
+Das Spiel speichert von selbst, sobald sich Missionen, Geld, Führerschein oder Fahrten ändern. Dein Standort und die Autos gehören nicht dazu. „Neues Spiel“ im Pausenmenü beginnt von vorn und hebt den alten Stand als Kopie auf. Unter Windows liegt alles in `%APPDATA%\Godot\app_userdata\Datschiburg`. Um einen alten Stand zurückzuholen, benennst du die Kopie in `spielstand.json` um.
+
 ## Was echt ist und was geschätzt
 
 Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, die man nur sieht.

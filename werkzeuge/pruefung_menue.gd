@@ -126,9 +126,9 @@ func _check_operation() -> void:
 	_home()
 	await test.ticks(10)
 	await _key(KEY_ESCAPE)
-	var buttons := [menu._resume, menu._mute, menu._quit]
+	var buttons := [menu._resume, menu._mute, menu._new, menu._quit]
 	var texts := buttons.map(func(b: Button): return b.text)
-	check("Das Menü hat Fortsetzen, Ton und Beenden", texts == ["Fortsetzen", "Ton an", "Beenden"] and buttons.all(func(b: Button): return b.is_visible_in_tree()), ", ".join(texts))
+	check("Das Menü hat Fortsetzen, Ton, Neues Spiel und Beenden", texts == ["Fortsetzen", "Ton an", "Neues Spiel", "Beenden"] and buttons.all(func(b: Button): return b.is_visible_in_tree()), ", ".join(texts))
 	await _key(KEY_ESCAPE)
 	check("„Beenden“ ist mit dem Beenden des Spiels verbunden", menu._quit.pressed.is_connected(tree.quit))
 	var asked := [0]
@@ -147,8 +147,10 @@ func _check_operation() -> void:
 		await press.call(way[5])
 		seen.append(not AudioServer.is_bus_mute(0) and menu._mute.text == "Ton an")
 		await press.call(way[3])
+		await press.call(way[3])
 		await press.call(way[5])
 		seen.append(_focus() == menu._quit and asked[0] == quits + 1)
+		await press.call(way[4])
 		await press.call(way[4])
 		await press.call(way[4])
 		await press.call(way[5])
@@ -283,7 +285,7 @@ func _check_credits() -> void:
 	await _key(KEY_ESCAPE)
 	await test.shot("pausenmenue")
 	var veiled := await _brightest(credit)
-	var covered := [menu._resume, menu._mute, menu._quit].any(func(b: Button): return b.get_global_rect().intersects(credit.get_global_rect()))
+	var covered := [menu._resume, menu._mute, menu._new, menu._quit].any(func(b: Button): return b.get_global_rect().intersects(credit.get_global_rect()))
 	check("Die Quellenangaben bleiben im Menü sichtbar", credit.is_visible_in_tree() and "OpenStreetMap" in credit.text and "Vermessungsverwaltung" in credit.text
 		and not covered and veiled > bare - 0.05, "hellster Bildpunkt ohne Menü %.2f, mit Menü %.2f" % [bare, veiled])
 	await _key(KEY_ESCAPE)
