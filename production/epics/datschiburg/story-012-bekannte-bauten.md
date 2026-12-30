@@ -37,7 +37,7 @@
 
 ## Implementation Notes
 
-- Freie Fotos auf Wikimedia Commons (gezählt am 2026-12-29): Weberhaus 31, Stadtmetzg 22, Fuggerhäuser 42, Theater 7 und vier Unterkategorien.
+- Freie Fotos auf Wikimedia Commons (gezählt am 2026-12-29): Weberhaus 31, Stadtmetzg 22, Fuggerhäuser 42, Theater 7 und vier Unterkategorien. Dazu bei Mapillary (gezählt am 2026-12-30): Staatstheater 29 Fotos von 2015 bis 2020, von vier angesehenen zeigen zwei die Fassade gut. Fuggerhäuser 6 von 2015, das angesehene ist gut. Stadtmetzg 54, auf den vier angesehenen steht sie nur am Bildrand oder schräg. Weberhaus 11 von 2017, auf den zwei angesehenen fehlt die bemalte Fassade. Zugang und Regeln: siehe Story 011.
 - Vor dem Bauen klären: Die Bemalung des Weberhauses ist aus dem 20. Jahrhundert, sie könnte geschützt sein. Und das Große Haus des Staatstheaters ist seit Jahren Baustelle (Vorschlag: ohne Gerüst zeigen).
 - Neues Wahrzeichen: Skript mit `FUSS`, Zeile in `WAHRZEICHEN`, Name in `City.LANDMARKS`, Umriss in `LANDMARKS` (`gebiet_bauen.gd`), Stufen in `City.STEPS`, Ansicht in `VIEWS`.
 

@@ -39,7 +39,7 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: Panoramax hat hier 548 Bilder (gezählt am 2026-12-29). Google Street View scheidet aus.
+- Fotos als Vorlage: Panoramax hat hier 548 Bilder (gezählt am 2026-12-29). Mapillary hat 13.481 Fotos, davon 5541 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
 
 ---
 

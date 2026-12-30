@@ -45,7 +45,7 @@
 - Neues Wahrzeichen: Skript mit `FUSS`, Zeile in `WAHRZEICHEN`, Name in `City.LANDMARKS`, Umriss in `LANDMARKS` (`gebiet_bauen.gd`), Stufen in `City.STEPS`, Ansicht in `VIEWS`.
 - Nach neuen `.gml` muss `dachdaten.py` laufen.
 - Nach dem Kartenbau in `stadt.json` nachsehen, ob sich `parkplaetze` ohne Grund geändert hat.
-- Fotos von Wikimedia Commons, nicht aus Google Street View. Panoramax hat hier kein einziges Bild, die Denkmallisten der Wikipedia nur 21 Häuser außerhalb des heutigen Gebiets (gezählt am 2026-12-29). Am meisten helfen eigene Fotos in `.bilder/fotos`, mit Straße und Hausnummer im Dateinamen.
+- Fotos von Wikimedia Commons und Mapillary, nicht aus Google Street View. Mapillary hat hier 6585 Fotos, davon 598 seit 2022. Außerhalb des heutigen Gebiets haben 298 von 577 größeren Häusern eines in ihre Richtung, in einer Stichprobe von 20 waren davon nur 5 gut zu erkennen, oft stehen Bäume und Hecken davor (gezählt am 2026-12-30). Zugang und Regeln: siehe Story 011. Panoramax hat kein einziges Bild, die Denkmallisten der Wikipedia nur 21 Häuser außerhalb des heutigen Gebiets (gezählt am 2026-12-29). Am meisten helfen weiter eigene Fotos in `.bilder/fotos`, mit Straße und Hausnummer im Dateinamen.
 - Die Augsburger Kahnfahrt (Ost 573, Nord 716) liegt 116 m nördlich des heutigen Kartenrands und kommt mit dazu.
 
 ---
