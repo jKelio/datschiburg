@@ -55,4 +55,4 @@ Wie „Build order“ im Spielplan, also nach Story-Nummer. Am 2026-12-29 neu ge
 | 029 | Haunstetten | Visual/Feel | Ready | N/A |
 | 030 | Stadtrand | Visual/Feel | Ready | N/A |
 
-Stand 2026-12-30: 006, 009 und 010 sind als Probe vorgezogen und im Kern gebaut. Sie bleiben „Ready“, bis die nicht abgehakten Kriterien erledigt sind, die Reihenfolge ändert sich dadurch nicht. In 011 sind rund 550 weitere Häuser nach Fotos dazugekommen, dieser Teil braucht 007 nicht und lässt sich vorziehen.
+Stand 2026-12-30: 006, 009 und 010 sind als Probe vorgezogen und im Kern gebaut. Sie bleiben „Ready“, bis die nicht abgehakten Kriterien erledigt sind, die Reihenfolge ändert sich dadurch nicht. In 011 sind 180 weitere Häuser nach Fotos eingetragen, höchstens rund 200 sind noch zu erwarten.

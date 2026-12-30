@@ -132,7 +132,7 @@ Etappe 2, ganz Augsburg, schöner:
 - [ ] Die restliche Jakobervorstadt als erster neuer Stadtteil, originalgetreu und mit dem Jakobertor
 - [ ] Fließendes Wasser und Schwimmen: Bäche und Kanäle haben Strömung, Wellen und Schaum, und man kann darin schwimmen. Stand: gebaut. Zu klären ist, ob die Wellen beim Spielen störend flimmern, Tiefe und Tempo sind geschätzt
 - [ ] Raytracing-Spiegelungen: Wasser, Glas und Autolack spiegeln auch, was nicht im Bild ist, abschaltbar. Stand: gebaut, mit Taste V abschaltbar. Es fehlen der Schalter im Pausenmenü, Markierungen, Drähte, Gras und Tauben im Spiegelbild und der Versuch auf anderen Grafikkarten
-- [ ] Fassaden aus der Nähe: echte Gesimse, Fensterbänke und Dachrinnen statt glatter Wände, schärfere Oberflächen, dazu rund 550 weitere Häuser im heutigen Spielgebiet nach freien Fotos
+- [ ] Fassaden aus der Nähe: echte Gesimse, Fensterbänke und Dachrinnen statt glatter Wände, schärfere Oberflächen, dazu weitere Häuser im heutigen Spielgebiet nach freien Fotos (180 am 2026-12-30 eingetragen, höchstens rund 200 weitere zu erwarten)
 - [ ] Weitere bekannte Bauten als eigene Modelle: Weberhaus, Stadtmetzg, Fuggerhäuser und Staatstheater
 - [ ] Partikel und Bewegung: Gischt, Laub, Staub und Auspuff, Bewegungsunschärfe, natürlichere Bewegungen der Leute
 - [ ] Pfersee und Antonsviertel, originalgetreu

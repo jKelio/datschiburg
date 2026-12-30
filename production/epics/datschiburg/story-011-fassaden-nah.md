@@ -33,8 +33,8 @@
 - [ ] Beim Näherkommen springt nichts sichtbar um.
 - [ ] Putz, Stein und Holz sind auch aus 2 m Abstand scharf (Vorschlag).
 - [ ] Nach Fotos beschriebene Häuser folgen weiter ihrem Foto.
-- [ ] Jedes größere Haus im heutigen Spielgebiet, dessen Fassade auf einem freien Foto gut zu erkennen ist, steht in `daten/fassaden.json`. Erwartet sind rund 550 weitere zu den 592 von heute.
-- [ ] Bei 20 zufälligen neuen Häusern stimmen Geschosse, Farben und Läden mit dem Foto überein (Vorschlag).
+- [ ] Jedes größere Haus im heutigen Spielgebiet, dessen Fassade auf einem freien Foto gut zu erkennen ist, steht in `daten/fassaden.json`. Erste Etappe vom 30.12.2026: 180 weitere, damit sind es 772. Durchgesehen sind die 900 meistgesehenen Häuser, bei 362 davon gab es ein brauchbares Foto. Die übrigen gut 900 liegen an ruhigeren Straßen, dort sind noch höchstens 200 zu erwarten, zusammen also weniger als die zuerst geschätzten 550.
+- [ ] Bei 20 zufälligen neuen Häusern stimmen Geschosse, Farben und Läden mit dem Foto überein (Vorschlag). In der ersten Etappe sind alle 180 im Spiel neben ihr Foto gelegt: Es steht überall das richtige Haus, soweit man es sieht (zehn sind vom Fotostandort aus ganz oder teilweise verdeckt), acht sind danach nachgebessert.
 - [ ] Ein Bild kostet auf dem Messrechner höchstens 1 ms mehr als vorher (Vorschlag).
 
 ---
