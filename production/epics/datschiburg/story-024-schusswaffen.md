@@ -1,4 +1,4 @@
-# Story 021: Schusswaffen
+# Story 024: Schusswaffen
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 25`
+**Requirement**: `Brief MVP feature 28`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -80,7 +80,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_schuss.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Bilder mit Fadenkreuz und Deckung in `production/qa/evidence/story-021-schusswaffen/`
+- Bilder mit Fadenkreuz und Deckung in `production/qa/evidence/story-024-schusswaffen/`
 
 **Status**: [ ] Not yet created
 
@@ -88,5 +88,5 @@
 
 ## Dependencies
 
-- Depends on: `production/epics/datschiburg/story-016-verfolger-polizei.md`, `production/epics/datschiburg/story-019-backstuben-waffen.md`
-- Unlocks: `production/epics/datschiburg/story-024-missionen-finale.md`
+- Depends on: `production/epics/datschiburg/story-019-verfolger-polizei.md`, `production/epics/datschiburg/story-022-backstuben-waffen.md`
+- Unlocks: `production/epics/datschiburg/story-027-missionen-finale.md`

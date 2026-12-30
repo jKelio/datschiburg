@@ -1,4 +1,4 @@
-# Story 025: Lechhausen
+# Story 028: Hochzoll
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 29`
+**Requirement**: `Brief MVP feature 32`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -29,7 +29,7 @@
 *From `design/game-brief.md`, „Look and references“, Features und Build order. „(Vorschlag)“ steht für Einzelheiten, die der Spielplan nicht festlegt.*
 
 - [ ] Der Stadtteil erfüllt, was Story 008 für die Jakobervorstadt verlangt.
-- [ ] Die bekanntesten Bauten sind einzeln modelliert, welche, steht vor dem Bauen im Spielplan (Vorschlag).
+- [ ] Hochablass mit Wasserwerk und Kuhsee sind da und sofort zu erkennen (Vorschlag).
 - [ ] Der Übergang zu den Nachbarn hat weder Stufe noch Lücke.
 - [ ] Startzeit und Grafikspeicher bleiben in den Grenzen von Story 007.
 - [ ] Danach ist das Spiel spielbar, `--test` meldet „alles in Ordnung“.
@@ -39,8 +39,8 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: Panoramax hat hier 440 Bilder, die Denkmallisten der Wikipedia 24 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 13.402 Fotos, davon 6096 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
-- Schließt an das Ostufer des Lechs aus Story 015 an.
+- Fotos als Vorlage: Panoramax hat hier mindestens 1000 Bilder, die Denkmallisten der Wikipedia 6 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 14.089 Fotos, davon 11.098 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
+- Hochablass bei (2840, −2748), dort beginnen die Lechkanäle der Innenstadt.
 
 ---
 
@@ -69,7 +69,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-025-lechhausen/`, mit Abnahme in `production/qa/evidence/story-025-lechhausen-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-028-hochzoll/`, mit Abnahme in `production/qa/evidence/story-028-hochzoll-evidence.md`
 
 **Status**: [ ] Not yet created
 

@@ -87,7 +87,7 @@
 ## Dependencies
 
 - Depends on: `production/epics/datschiburg/story-001-pausenmenue.md`, `production/epics/datschiburg/story-003-erste-missionen.md`, `production/epics/datschiburg/story-004-fuehrerschein-punkte.md`
-- Unlocks: `production/epics/datschiburg/story-018-schaden-am-auto.md`, `production/epics/datschiburg/story-022-weitere-berufe.md`, `production/epics/datschiburg/story-006-himmel-tag-und-nacht.md`
+- Unlocks: `production/epics/datschiburg/story-006-himmel-tag-und-nacht.md`, `production/epics/datschiburg/story-021-schaden-am-auto.md`, `production/epics/datschiburg/story-025-weitere-berufe.md`
 
 ---
 

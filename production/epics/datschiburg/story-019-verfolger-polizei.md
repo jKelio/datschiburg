@@ -1,4 +1,4 @@
-# Story 016: Verfolger und Polizeistreife
+# Story 019: Verfolger und Polizeistreife
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 20`
+**Requirement**: `Brief MVP feature 23`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -52,8 +52,8 @@
 
 ## Out of Scope
 
-- Story 018: Schaden am Auto
-- Story 021: Schüsse aus der Streife
+- Story 021: Schaden am Auto
+- Story 024: Schüsse aus der Streife
 
 ---
 
@@ -82,7 +82,7 @@
 **Story Type**: Integration
 **Required evidence**:
 - `werkzeuge/pruefung_verfolger.gd` — muss bestehen (CLAUDE.md verlangt die Prüfung auch im leichten Modus)
-- Bilder einer Verfolgung in `production/qa/evidence/story-016-verfolger-polizei/`
+- Bilder einer Verfolgung in `production/qa/evidence/story-019-verfolger-polizei/`
 
 **Status**: [ ] Not yet created
 
@@ -91,4 +91,4 @@
 ## Dependencies
 
 - Depends on: `production/epics/datschiburg/story-004-fuehrerschein-punkte.md`
-- Unlocks: `production/epics/datschiburg/story-019-backstuben-waffen.md`, `production/epics/datschiburg/story-021-schusswaffen.md`, `production/epics/datschiburg/story-024-missionen-finale.md`
+- Unlocks: `production/epics/datschiburg/story-022-backstuben-waffen.md`, `production/epics/datschiburg/story-024-schusswaffen.md`, `production/epics/datschiburg/story-027-missionen-finale.md`

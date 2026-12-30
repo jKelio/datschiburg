@@ -47,6 +47,8 @@
 - Erzeugte Dateien nie von Hand ändern, `VERSION` in `lod2_import.gd` erhöhen, wenn sich der Import ändert.
 - Vorher entscheiden, wo die Kacheln liegen: `assets/stadt` hat heute 37 MB, für ganz Augsburg grob 1 GB (Schätzung). Git LFS, ein eigenes Paket zum Herunterladen oder beim Nutzer erzeugen.
 - Texturen kann Godot 4.8 selbst nachladen (`rendering/textures/streaming/enabled`), das ist noch aus.
+- Vor dem ersten weit entfernten Gebiet OpenStreetMap über UTM32 umrechnen wie `luftbild.gps`. Die einfache Formel in `gebiet_bauen.gd` weicht mit der Entfernung immer stärker ab: am Hauptbahnhof 1,7 m, am Flughafen (Story 017) 5 bis 10 m.
+- In Story 018 fliegt man mit rund 200 km/h über die Stadt und sieht sie ganz. Grobe Kacheln für die Ferne gleich mit vorsehen.
 
 ---
 
@@ -87,4 +89,4 @@
 ## Dependencies
 
 - Depends on: None
-- Unlocks: `production/epics/datschiburg/story-008-jakobervorstadt.md`, `production/epics/datschiburg/story-011-fassaden-nah.md`, `production/epics/datschiburg/story-015-lech-jetski.md`
+- Unlocks: `production/epics/datschiburg/story-008-jakobervorstadt.md`, `production/epics/datschiburg/story-011-fassaden-nah.md`, `production/epics/datschiburg/story-015-lech-jetski.md`, `production/epics/datschiburg/story-017-flughafen.md`, `production/epics/datschiburg/story-018-fliegen.md`

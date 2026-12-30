@@ -44,7 +44,7 @@
 
 - Gerammte Verkehrsautos meldet schon `Driver.crash`. Für geparkte Autos, Bahnen und Wände fehlt eine Erkennung. Die Tempoänderung des eigenen Autos taugt dafür nicht: In scharfen Kurven ist sie so groß wie bei einem Aufprall. Es zählt nur, was der Wagen wirklich berührt.
 - `Signals` kennt je Gruppe die Haltlinien (`halts`), `_note_player` sucht die passenden schon. Anlagen weiter als `Signals.REACH` ruhen.
-- Bis es Streifen gibt, zählt jeder Verstoß. Die Frage „wird das gesehen?“ an einer einzigen Stelle beantworten, Story 016 ändert nur diese.
+- Bis es Streifen gibt, zählt jeder Verstoß. Die Frage „wird das gesehen?“ an einer einzigen Stelle beantworten, Story 019 ändert nur diese.
 - Werte als Konstanten im Skript.
 - Prüfung: Autos nur einmal anschieben, Tempo der Verkehrsautos über `Car.motion()`.
 
@@ -53,8 +53,8 @@
 ## Out of Scope
 
 - Story 005: Punkte speichern
-- Story 016: Polizei und „nur was eine Streife sieht“
-- Story 018: Beulen und Motorschaden
+- Story 019: Polizei und „nur was eine Streife sieht“
+- Story 021: Beulen und Motorschaden
 
 ---
 
@@ -94,7 +94,7 @@
 ## Dependencies
 
 - Depends on: `production/epics/datschiburg/story-002-taxi-ohne-navi.md`
-- Unlocks: `production/epics/datschiburg/story-005-spielstand.md`, `production/epics/datschiburg/story-016-verfolger-polizei.md`, `production/epics/datschiburg/story-018-schaden-am-auto.md`
+- Unlocks: `production/epics/datschiburg/story-005-spielstand.md`, `production/epics/datschiburg/story-019-verfolger-polizei.md`, `production/epics/datschiburg/story-021-schaden-am-auto.md`
 
 ---
 

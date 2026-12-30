@@ -1,4 +1,4 @@
-# Story 028: Stadtrand
+# Story 016: Lechhausen
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 32`
+**Requirement**: `Brief MVP feature 20`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -29,7 +29,7 @@
 *From `design/game-brief.md`, „Look and references“, Features und Build order. „(Vorschlag)“ steht für Einzelheiten, die der Spielplan nicht festlegt.*
 
 - [ ] Der Stadtteil erfüllt, was Story 008 für die Jakobervorstadt verlangt.
-- [ ] Wald, Feld und Dörfer wie Bergheim und Siebenbrunn sind zu erkennen, die Karte endet nirgends sichtbar (Vorschlag).
+- [ ] Die bekanntesten Bauten sind einzeln modelliert, welche, steht vor dem Bauen im Spielplan (Vorschlag).
 - [ ] Der Übergang zu den Nachbarn hat weder Stufe noch Lücke.
 - [ ] Startzeit und Grafikspeicher bleiben in den Grenzen von Story 007.
 - [ ] Danach ist das Spiel spielbar, `--test` meldet „alles in Ordnung“.
@@ -39,8 +39,9 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: noch nicht gezählt. Google Street View scheidet aus.
-- Danach ist ganz Augsburg im Spiel. Die Zahl der Bäume bestimmt hier die Rechenzeit.
+- Fotos als Vorlage: Panoramax hat hier 440 Bilder, die Denkmallisten der Wikipedia 24 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 13.402 Fotos, davon 6096 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
+- Schließt an das Ostufer des Lechs aus Story 015 an.
+- Durch Lechhausen führt der Weg zum Flughafen (Story 017): Neuburger Straße und Mühlhauser Straße (B 2) bis an den Nordrand fertig bauen.
 
 ---
 
@@ -69,7 +70,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-028-stadtrand/`, mit Abnahme in `production/qa/evidence/story-028-stadtrand-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-016-lechhausen/`, mit Abnahme in `production/qa/evidence/story-016-lechhausen-evidence.md`
 
 **Status**: [ ] Not yet created
 
@@ -78,4 +79,4 @@
 ## Dependencies
 
 - Depends on: `production/epics/datschiburg/story-008-jakobervorstadt.md`
-- Unlocks: None
+- Unlocks: `production/epics/datschiburg/story-017-flughafen.md`

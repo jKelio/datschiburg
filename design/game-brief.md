@@ -13,7 +13,7 @@ verified-by: Leon Jäkel (nur Ziel, Geschichte, Hilfe, Folgen, Waffen, Berufe, S
 > inferred, not confirmed by the author. Where this document and the code
 > disagree, do not assume the document is the requirement.
 
-Nachtrag vom 2026-12-30: Himmel, Wasser und Raytracing-Spiegelungen sind vorgezogen und im Kern gebaut. Ihre Features tragen trotzdem noch `[ ]`, was fehlt, steht dahinter und als offenes Kriterium in den Aufgaben 006, 009 und 010.
+Nachtrag vom 2026-12-30: Himmel, Wasser und Raytracing-Spiegelungen sind vorgezogen und im Kern gebaut. Ihre Features tragen trotzdem noch `[ ]`, was fehlt, steht dahinter und als offenes Kriterium in den Aufgaben 006, 009 und 010. Neu dazugekommen sind der Flughafen und das Fliegen, dafür steht Lechhausen jetzt schon in Etappe 2.
 
 Nachtrag vom 2026-12-29: Die Etappen sind neu geordnet, „Ganz Augsburg“ steht jetzt an zweiter Stelle, dazu kamen Wünsche zu Grafik und Wasser.
 
@@ -52,6 +52,8 @@ Am 2026-12-29 dazugekommen:
 Google Street View scheidet als Vorlage aus, die Richtlinien verbieten es. Vorlage bleiben freie und eigene Fotos.
 
 Am 2026-12-30 dazugekommen: „Für Bilder hab ich noch Mapillary gefunden“. Die Fotos dort sind frei (CC BY-SA) und als Vorlage erlaubt.
+
+Ebenfalls am 2026-12-30: „Nimm den Flughafen Augsburg (bei Mühlhausen, nordöstlich von Lechhausen) als eigene Aufgabe in den Spielplan auf“, mit „man kann mit dem Auto auf die Startbahn fahren“, und als zweite Aufgabe: „Kleinflugzeuge starten und landen von selbst, und ich kann in ein Flugzeug einsteigen und selbst über Augsburg fliegen.“
 
 **Pitch:** Sieben Tage vor dem Friedensfest verschwindet das Urrezept des Zwetschgendatschis, und du jagst ihm im Taxi, ohne Navi, quer durch die echte Augsburger Innenstadt nach. *(inferred (strong))*
 
@@ -135,6 +137,9 @@ Etappe 2, ganz Augsburg, schöner:
 - [ ] Partikel und Bewegung: Gischt, Laub, Staub und Auspuff, Bewegungsunschärfe, natürlichere Bewegungen der Leute
 - [ ] Pfersee und Antonsviertel, originalgetreu
 - [ ] Der Lech mit Jetski: knapp 5 km Fluss zwischen zwei Wehren, mit Wellen, auf denen man wirklich fährt
+- [ ] Lechhausen, originalgetreu
+- [ ] Flughafen Augsburg: Startbahn, Rollwege, Vorfeld, Tower, Terminal und Hallen, mit Zufahrt, Parkplatz und geparkten Kleinflugzeugen. Er ist Taxiziel, und mit dem Auto kommt man auf die Startbahn
+- [ ] Fliegen über Augsburg: Kleinflugzeuge starten und landen von selbst, in ein geparktes kann man einsteigen und selbst über die Stadt fliegen
 
 Etappe 3, Verfolgung und Kampf:
 - [ ] Verfolger und Polizeistreife: Lieferwagen der Backkette und Streifenwagen fahren frei statt auf festen Spuren, verfolgen das Auto des Spielers und stellen es
@@ -148,7 +153,6 @@ Etappe 4, mehr zu tun:
 - [ ] Weitere Berufe: Schmankerl ausliefern, auch zu Fuß in die Gassen, und Straßenbahn fahren, genau und pünktlich an jeder Haltestelle *(guessed)*
 - [ ] Oberhausen, originalgetreu
 - [ ] Die übrigen Missionen bis zum Finale auf dem Rathausplatz
-- [ ] Lechhausen, originalgetreu
 
 Etappe 5, die letzten Stadtteile:
 - [ ] Hochzoll mit Hochablass und Kuhsee, originalgetreu
@@ -159,7 +163,7 @@ Etappe 5, die letzten Stadtteile:
 
 ## Avoid
 - Comic-Stil und gezeichnete Linien
-- Echte Automarken, Firmenlogos, Vereinswappen, Anspielungen auf geschützte Spieltitel
+- Echte Auto- und Flugzeugmarken, Firmenlogos, Vereinswappen, Anspielungen auf geschützte Spieltitel
 - Figuren, die nicht erwachsen oder nicht bekleidet sind
 - Echte Firmen und lebende Personen in der Geschichte *(guessed)*
 
@@ -186,16 +190,18 @@ Etappe 5, die letzten Stadtteile:
 13. Partikel und Bewegung
 14. Pfersee und Antonsviertel (Daten größtenteils vorhanden)
 15. Der Lech mit Jetski, er baut auf Schritt 7 und 9 auf
-16. Verfolger und Polizeistreife, beide brauchen dasselbe freie Fahrverhalten
-17. Textilviertel. Ab hier wechseln sich Stadtteile und Spielmechanik ab, damit nicht lange nur das eine dazukommt
-18. Schaden am Auto
-19. Prügeleien und Waffen aus der Backstube
-20. Göggingen
-21. Schusswaffen, sie bauen auf Schritt 16 und 19 auf
-22. Weitere Berufe
-23. Oberhausen
-24. Die übrigen Missionen bis zum Finale
-25. Lechhausen
-26. Hochzoll
-27. Haunstetten
-28. Zuletzt der Stadtrand
+16. Lechhausen, es liegt am Ostufer des Lechs und auf dem Weg zum Flughafen
+17. Flughafen Augsburg, er baut auf Schritt 7 und 16 auf
+18. Fliegen über Augsburg, baut auf Schritt 17 auf. Aus der Luft sieht man auch die Stadtteile, die noch fehlen, sie brauchen eine einfache Fassung
+19. Verfolger und Polizeistreife, beide brauchen dasselbe freie Fahrverhalten
+20. Textilviertel. Ab hier wechseln sich Stadtteile und Spielmechanik ab, damit nicht lange nur das eine dazukommt
+21. Schaden am Auto
+22. Prügeleien und Waffen aus der Backstube
+23. Göggingen
+24. Schusswaffen, sie bauen auf Schritt 19 und 22 auf
+25. Weitere Berufe
+26. Oberhausen
+27. Die übrigen Missionen bis zum Finale
+28. Hochzoll
+29. Haunstetten
+30. Zuletzt der Stadtrand

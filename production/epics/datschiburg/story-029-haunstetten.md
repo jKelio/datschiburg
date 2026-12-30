@@ -1,4 +1,4 @@
-# Story 020: Göggingen
+# Story 029: Haunstetten
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 24`
+**Requirement**: `Brief MVP feature 33`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -29,7 +29,7 @@
 *From `design/game-brief.md`, „Look and references“, Features und Build order. „(Vorschlag)“ steht für Einzelheiten, die der Spielplan nicht festlegt.*
 
 - [ ] Der Stadtteil erfüllt, was Story 008 für die Jakobervorstadt verlangt.
-- [ ] Bekannte Bauten sind einzeln modelliert, etwa das Kurhaus (Vorschlag).
+- [ ] Die bekanntesten Bauten sind einzeln modelliert, welche, steht vor dem Bauen im Spielplan (Vorschlag).
 - [ ] Der Übergang zu den Nachbarn hat weder Stufe noch Lücke.
 - [ ] Startzeit und Grafikspeicher bleiben in den Grenzen von Story 007.
 - [ ] Danach ist das Spiel spielbar, `--test` meldet „alles in Ordnung“.
@@ -39,7 +39,7 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: Panoramax hat hier 138 Bilder, die Denkmallisten der Wikipedia 30 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 9380 Fotos, davon 7165 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
+- Fotos als Vorlage: Panoramax hat hier keine Bilder, die Denkmallisten der Wikipedia 18 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 5749 Fotos, alle von 2014 bis 2020, höchstens 795 von 4975 größeren Häusern haben eines in ihre Richtung (gezählt am 2026-12-30). Hier helfen eigene Fotos am meisten. Google Street View scheidet aus.
 
 ---
 
@@ -68,7 +68,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-020-goeggingen/`, mit Abnahme in `production/qa/evidence/story-020-goeggingen-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-029-haunstetten/`, mit Abnahme in `production/qa/evidence/story-029-haunstetten-evidence.md`
 
 **Status**: [ ] Not yet created
 

@@ -1,4 +1,4 @@
-# Story 027: Haunstetten
+# Story 030: Stadtrand
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 31`
+**Requirement**: `Brief MVP feature 34`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -29,7 +29,7 @@
 *From `design/game-brief.md`, „Look and references“, Features und Build order. „(Vorschlag)“ steht für Einzelheiten, die der Spielplan nicht festlegt.*
 
 - [ ] Der Stadtteil erfüllt, was Story 008 für die Jakobervorstadt verlangt.
-- [ ] Die bekanntesten Bauten sind einzeln modelliert, welche, steht vor dem Bauen im Spielplan (Vorschlag).
+- [ ] Wald, Feld und Dörfer wie Bergheim und Siebenbrunn sind zu erkennen, die Karte endet nirgends sichtbar (Vorschlag).
 - [ ] Der Übergang zu den Nachbarn hat weder Stufe noch Lücke.
 - [ ] Startzeit und Grafikspeicher bleiben in den Grenzen von Story 007.
 - [ ] Danach ist das Spiel spielbar, `--test` meldet „alles in Ordnung“.
@@ -39,7 +39,8 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: Panoramax hat hier keine Bilder, die Denkmallisten der Wikipedia 18 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 5749 Fotos, alle von 2014 bis 2020, höchstens 795 von 4975 größeren Häusern haben eines in ihre Richtung (gezählt am 2026-12-30). Hier helfen eigene Fotos am meisten. Google Street View scheidet aus.
+- Fotos als Vorlage: noch nicht gezählt. Google Street View scheidet aus.
+- Danach ist ganz Augsburg im Spiel. Die Zahl der Bäume bestimmt hier die Rechenzeit.
 
 ---
 
@@ -68,7 +69,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-027-haunstetten/`, mit Abnahme in `production/qa/evidence/story-027-haunstetten-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-030-stadtrand/`, mit Abnahme in `production/qa/evidence/story-030-stadtrand-evidence.md`
 
 **Status**: [ ] Not yet created
 

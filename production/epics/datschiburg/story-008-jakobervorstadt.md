@@ -86,4 +86,4 @@
 ## Dependencies
 
 - Depends on: `production/epics/datschiburg/story-007-karte-nachladen.md`
-- Unlocks: `production/epics/datschiburg/story-014-pfersee-antonsviertel.md`, `production/epics/datschiburg/story-017-textilviertel.md`, `production/epics/datschiburg/story-020-goeggingen.md`, `production/epics/datschiburg/story-023-oberhausen.md`, `production/epics/datschiburg/story-025-lechhausen.md`, `production/epics/datschiburg/story-026-hochzoll.md`, `production/epics/datschiburg/story-027-haunstetten.md`, `production/epics/datschiburg/story-028-stadtrand.md`
+- Unlocks: `production/epics/datschiburg/story-014-pfersee-antonsviertel.md`, `production/epics/datschiburg/story-016-lechhausen.md`, `production/epics/datschiburg/story-020-textilviertel.md`, `production/epics/datschiburg/story-023-goeggingen.md`, `production/epics/datschiburg/story-026-oberhausen.md`, `production/epics/datschiburg/story-028-hochzoll.md`, `production/epics/datschiburg/story-029-haunstetten.md`, `production/epics/datschiburg/story-030-stadtrand.md`

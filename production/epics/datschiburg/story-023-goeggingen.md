@@ -1,4 +1,4 @@
-# Story 026: Hochzoll
+# Story 023: Göggingen
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 30`
+**Requirement**: `Brief MVP feature 27`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -29,7 +29,7 @@
 *From `design/game-brief.md`, „Look and references“, Features und Build order. „(Vorschlag)“ steht für Einzelheiten, die der Spielplan nicht festlegt.*
 
 - [ ] Der Stadtteil erfüllt, was Story 008 für die Jakobervorstadt verlangt.
-- [ ] Hochablass mit Wasserwerk und Kuhsee sind da und sofort zu erkennen (Vorschlag).
+- [ ] Bekannte Bauten sind einzeln modelliert, etwa das Kurhaus (Vorschlag).
 - [ ] Der Übergang zu den Nachbarn hat weder Stufe noch Lücke.
 - [ ] Startzeit und Grafikspeicher bleiben in den Grenzen von Story 007.
 - [ ] Danach ist das Spiel spielbar, `--test` meldet „alles in Ordnung“.
@@ -39,8 +39,7 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: Panoramax hat hier mindestens 1000 Bilder, die Denkmallisten der Wikipedia 6 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 14.089 Fotos, davon 11.098 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
-- Hochablass bei (2840, −2748), dort beginnen die Lechkanäle der Innenstadt.
+- Fotos als Vorlage: Panoramax hat hier 138 Bilder, die Denkmallisten der Wikipedia 30 Baudenkmäler mit Foto (gezählt am 2026-12-29). Mapillary hat 9380 Fotos, davon 7165 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
 
 ---
 
@@ -69,7 +68,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-026-hochzoll/`, mit Abnahme in `production/qa/evidence/story-026-hochzoll-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-023-goeggingen/`, mit Abnahme in `production/qa/evidence/story-023-goeggingen-evidence.md`
 
 **Status**: [ ] Not yet created
 

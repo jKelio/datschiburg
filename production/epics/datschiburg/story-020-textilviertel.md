@@ -1,4 +1,4 @@
-# Story 023: Oberhausen
+# Story 020: Textilviertel
 
 > **Epic**: Datschiburg
 > **Status**: Ready
@@ -11,7 +11,7 @@
 ## Context
 
 **GDD**: `design/game-brief.md`
-**Requirement**: `Brief MVP feature 27`
+**Requirement**: `Brief MVP feature 24`
 
 **ADR Governing Implementation**: N/A (minimal — no ADRs)
 **ADR Decision Summary**: N/A (minimal — no ADRs)
@@ -29,7 +29,7 @@
 *From `design/game-brief.md`, „Look and references“, Features und Build order. „(Vorschlag)“ steht für Einzelheiten, die der Spielplan nicht festlegt.*
 
 - [ ] Der Stadtteil erfüllt, was Story 008 für die Jakobervorstadt verlangt.
-- [ ] Bekannte Bauten sind einzeln modelliert, etwa das Gaswerk (Vorschlag).
+- [ ] Bekannte Bauten sind einzeln modelliert, etwa der Glaspalast (Vorschlag).
 - [ ] Der Übergang zu den Nachbarn hat weder Stufe noch Lücke.
 - [ ] Startzeit und Grafikspeicher bleiben in den Grenzen von Story 007.
 - [ ] Danach ist das Spiel spielbar, `--test` meldet „alles in Ordnung“.
@@ -39,7 +39,8 @@
 ## Implementation Notes
 
 - Augsburg hat rund 147 km², das Spielgebiet heute 2,56 km². Außerhalb der 12 km², für die Daten schon vorliegen, Höhenmodell, Gebäude und Luftbild neu laden (Quellen in der README und im Kopf von `dachdaten.py`).
-- Fotos als Vorlage: Panoramax hat hier 548 Bilder (gezählt am 2026-12-29). Mapillary hat 13.481 Fotos, davon 5541 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
+- Fotos als Vorlage: Panoramax hat hier 164 Bilder (gezählt am 2026-12-29). Mapillary hat 7501 Fotos, davon 1451 seit 2022 (gezählt am 2026-12-30). Google Street View scheidet aus.
+- Schließt an das Westufer des Lechs aus Story 015 an.
 
 ---
 
@@ -68,7 +69,7 @@
 
 **Story Type**: Visual/Feel
 **Required evidence**:
-- Bilder der neuen Ansichten in `production/qa/evidence/story-023-oberhausen/`, mit Abnahme in `production/qa/evidence/story-023-oberhausen-evidence.md`
+- Bilder der neuen Ansichten in `production/qa/evidence/story-020-textilviertel/`, mit Abnahme in `production/qa/evidence/story-020-textilviertel-evidence.md`
 
 **Status**: [ ] Not yet created
 

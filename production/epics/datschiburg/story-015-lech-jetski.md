@@ -50,7 +50,7 @@
 
 ## Out of Scope
 
-- Die Stadtteile hinter den Ufern: Story 017 und 025
+- Die Stadtteile hinter den Ufern: Story 016 und 020
 - Rennen und Aufträge auf dem Wasser: stehen nicht im Spielplan
 
 ---
