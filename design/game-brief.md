@@ -122,7 +122,7 @@ Etappe 1, klein, aber ganz:
 - [x] Taxi als erster Beruf: Ein Fahrgast steigt ein, nennt ein Ziel beim Namen und zahlt bei der Ankunft. Das Ziel ist nirgends markiert, Passanten zeigen auf Nachfrage die Richtung
 - [x] Die ersten drei Missionen aus „Story“, mit Gesprächen während der Fahrt. Eine misslungene Mission lässt sich sofort wiederholen
 - [x] Punkte auf dem Führerschein für rote Ampeln und Unfälle, ab acht geht es zu Fuß weiter. Fahrgäste geben bei grober Fahrweise weniger Trinkgeld oder steigen aus, ein Stück Datschi besänftigt sie
-- [ ] Spielstand: Missionen, Geld und Punkte bleiben nach dem Beenden erhalten *(guessed)*
+- [x] Spielstand: Missionen, Geld und Punkte bleiben nach dem Beenden erhalten *(guessed)*. „Neues Spiel“ im Pausenmenü beginnt nach Rückfrage von vorn
 
 Etappe 2, ganz Augsburg, schöner:
 - [ ] Himmel, Tag und Nacht: berechneter Himmel mit ziehenden Wolken, eine Tageszeit, die weiterläuft, leuchtende Fenster und Laternen, dazu Grafikstufen im Pausenmenü. Der Nachtwächter verlangt nach 22 Uhr 50 Cent Einlass in die Fuggerei, wie in Wirklichkeit von den Bewohnern. Stand: Himmel, Wolken und Nachtlicht sind da. Es fehlen die laufende Uhr, Wolkenschatten, weniger Leute und Autos bei Nacht, die Tore der Fuggerei, Glocken nach Spielzeit, Grafikstufen, mehr Licht am Königsplatz und helle Fenster in den Wahrzeichen

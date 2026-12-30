@@ -28,7 +28,7 @@ Wie „Build order“ im Spielplan, also nach Story-Nummer. Am 2026-12-29 neu ge
 | 002 | Taxi ohne Navi | Integration | Complete | N/A |
 | 003 | Die ersten drei Missionen | Integration | Complete | N/A |
 | 004 | Führerschein-Punkte und Fahrgäste | Logic | Complete | N/A |
-| 005 | Spielstand | Integration | Ready | N/A |
+| 005 | Spielstand | Integration | Complete | N/A |
 | 006 | Himmel, Tag und Nacht | Visual/Feel | Ready | N/A |
 | 007 | Karte mit Nachladen | Integration | Ready | N/A |
 | 008 | Restliche Jakobervorstadt | Visual/Feel | Ready | N/A |

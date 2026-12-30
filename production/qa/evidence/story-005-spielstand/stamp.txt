@@ -1,0 +1,8 @@
+Reviewed-Content-Hash: scripts/savegame.gd 41c9303464cff65aadb96800f10a093036379028
+Reviewed-Content-Hash: scripts/main.gd fec2a0fc0270cf7de26d3e37801cb693dee010d9
+Reviewed-Content-Hash: scripts/missions.gd 2a5164a9adf8b64ac871d90350898717333ba70a
+Reviewed-Content-Hash: scripts/pause_menu.gd 2535377c7f98f8bdbdabf2d96c91093e35a4c67b
+Reviewed-Content-Hash: README.md 1d0735154554c26f218596e413698f26b8b13252
+Reviewed-Content-Hash: werkzeuge/pruefung_spielstand.gd 18ebe805896552f8a79101a40314e770ef27547c
+Reviewed-Content-Hash: werkzeuge/pruefung_menue.gd 8b33aa2606a967bf600330f3fab0bcb9a8183082
+Reviewed-Content-Hash: werkzeuge/selbsttest.gd 538193996766c5429f895c4cccaf17b38dd7934c
