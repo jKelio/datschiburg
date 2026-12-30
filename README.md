@@ -1,6 +1,6 @@
 # Datschiburg
 
-Open-World-Spiel, das an einem Sommernachmittag in Augsburg spielt. Bisher ist es ein Third-Person-Prototyp in Godot 4.8. Du läufst über den Rathausplatz, steigst ins Auto und fährst durch die ganze Innenstadt: vom Hauptbahnhof über Königsplatz und Staatstheater zum Dom, den Perlachberg hinunter ins Lechviertel, zur Fuggerei und hinauf nach St. Ulrich.
+Open-World-Spiel, das Ende Juli in Augsburg spielt. Bisher ist es ein Third-Person-Prototyp in Godot 4.8. Du läufst über den Rathausplatz, steigst ins Auto und fährst durch die ganze Innenstadt: vom Hauptbahnhof über Königsplatz und Staatstheater zum Dom, den Perlachberg hinunter ins Lechviertel, zur Fuggerei und hinauf nach St. Ulrich.
 
 Unterwegs triffst du auf rund 270 Leute, allein oder in Gruppen, auf Plätzen, an Haltestellen und auf den echten Fußwegen. Durch sie hindurchlaufen kann man nicht. Sie weichen dir, einander und Autos aus, warten an roten Ampeln und lassen Straßenbahnen vorbei.
 
@@ -10,7 +10,11 @@ Am Rathausplatz steht ein Taxi. Wer damit anhält, bekommt Fahrgäste, die ihr Z
 
 Am Hauptbahnhof fahren Züge nach Fahrplan ein und aus. Sie warten an Signalen, bis ihr Weg frei ist, halten am Bahnsteig und öffnen die Türen, 66 Reisende steigen ein und aus. Güterzüge fahren durch. Wer auf dem Gleis steht, wird angepfiffen, und der Zug bremst. Mitfahren kann man nicht.
 
-Pflaster, Putz, Ziegel, Laub und Kleidung haben ihre Struktur aus freien Fotos, Glas, Lack und Wasser spiegeln. Hinter den Schaufenstern liegen eingerichtete Läden, hinter den Fenstern Wohnungen, und in Autos, Straßenbahnen und Zügen sitzen Leute.
+Durch die Altstadt fließen fast fünf Kilometer Bäche und Kanäle, jeder in seine echte Richtung. Man kann hineinspringen, sich treiben lassen, gegen die Strömung schwimmen und sich an der Ufermauer wieder hochziehen.
+
+Auf Tastendruck wird es Abend, Nacht und wieder Morgen. Wolken ziehen über die Stadt, die Sonne steht wie Ende Juli, und wenn sie untergeht, gehen Laternen, Fenster, Schaufenster und Scheinwerfer an.
+
+Pflaster, Putz, Ziegel, Laub und Kleidung haben ihre Struktur aus freien Fotos, Glas, Lack und Wasser spiegeln. Kann die Grafikkarte Raytracing, zeigen Fenster, Autos und Kanäle die Häuser gegenüber, die Passanten und dich selbst, sonst nur den Himmel und was gerade im Bild ist. Hinter den Schaufenstern liegen eingerichtete Läden, hinter den Fenstern Wohnungen, und in Autos, Straßenbahnen und Zügen sitzen Leute.
 
 Zu hören sind Motoren, Straßenbahnen, Züge, Schritte, Stimmen, Brunnen und Vögel. Der Perlachturm schlägt nach der Uhr deines Rechners, Dom und St. Ulrich läuten mittags und abends.
 
@@ -20,7 +24,7 @@ Zu hören sind Motoren, Straßenbahnen, Züge, Schritte, Stimmen, Brunnen und V�
 2. Im Projektmanager auf „Importieren“ gehen und die Datei `project.godot` auswählen.
 3. Beim ersten Öffnen kurz warten, bis die Modelle importiert sind, dann F5 drücken.
 
-Das Spiel zeichnet mit Forward+ und belegt bei 1600 × 900 rund 1,5 GB Grafikspeicher. Gemessen ist es bisher nur auf einer RTX 4090, dort braucht ein Bild 3 bis 6 ms.
+Das Spiel zeichnet mit Forward+ und belegt bei 1600 × 900 rund 2,3 GB Grafikspeicher, ohne Raytracing 1,5 GB. Gemessen ist es bisher nur auf einer RTX 4090, dort braucht ein Bild 3,5 bis 6,2 ms, ohne Raytracing 0,2 bis 0,6 ms weniger.
 
 ## Steuerung
 
@@ -29,13 +33,15 @@ Das Spiel zeichnet mit Forward+ und belegt bei 1600 × 900 rund 1,5 GB Grafikspe
 | Bewegen, Gas und Bremse | WASD | linker Stick, im Auto auch Trigger |
 | Kamera | Maus | rechter Stick |
 | Rennen | Umschalt | linken Stick drücken |
-| Springen, Handbremse | Leertaste | A |
+| Springen, sich aus dem Wasser ziehen, Handbremse | Leertaste | A |
 | Ein- und Aussteigen, Zwetschgenkiste einladen, Datschi kaufen, Führerschein zurückkaufen | E | Y |
 | Nach dem Weg fragen | F | X |
 | Misslungene Mission wiederholen | N | B |
 | Hupen | H | linken Stick drücken (im Auto) |
 | Auto aufrichten, sonst zurück auf die nächste Straße | R | Zurück |
 | Ton aus und an | M | |
+| Nächste Tageszeit | T | |
+| Raytracing aus und an | V | |
 | Pausenmenü | Esc | Start |
 | Bild speichern | F12 | |
 
@@ -51,10 +57,11 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Fassaden von 592 Häusern und der Fuggerei | Farbe, Geschosse, Fensterachsen, Giebel und Erker von Fotos abgelesen; die Fotos sind von 2002 bis 2026, ein neuer Anstrich kann fehlen |
 | Fassaden aller anderen Häuser | geschätzt, die Anteile stammen aus den abgelesenen; bei 820 Häusern ist die Zahl der Geschosse aus OpenStreetMap |
 | Straßen, Plätze, Gleise, Haltestellen, Bäume, Laternen, Läden, Mauern, Stege, Kanäle | aus OpenStreetMap; Breiten sind geschätzt, wo sie dort fehlen; ob ein Baum Linde, Ahorn, Platane oder Hainbuche ist, ist ausgelost |
-| Ufer der Bäche und Kanäle | Verlauf aus OpenStreetMap, Höhen aus dem amtlichen Höhenmodell; Mauern, Abdeckplatten und Wassertiefe sind geschätzt |
+| Bäche und Kanäle | Verlauf und Fließrichtung aus OpenStreetMap, Höhen aus dem amtlichen Höhenmodell; Mauern, Abdeckplatten, Wassertiefe und Tempo der Strömung sind geschätzt |
 | Räume hinter den Fenstern, Auslagen, Ladenschilder, Plakate | erfunden: 16 Arten von Läden und acht Zimmer; welcher Laden in einem Haus ist, ist ausgelost |
 | Geschichte und ihre Leute, Bäckerei in der Barfüßerstraße, Stand am Stadtmarkt | erfunden; Friedensfest, Stadtmarkt und Zwetschgendatschi gibt es wirklich |
-| Oberflächen und Himmel | Struktur von Pflaster, Putz, Ziegeln, Rinde und so weiter aus freien Fotos anderer Orte, die Farben der Häuser wie oben; auch der Himmel ist ein Foto von anderswo |
+| Oberflächen | Struktur von Pflaster, Putz, Ziegeln, Rinde und so weiter aus freien Fotos anderer Orte, die Farben der Häuser wie oben |
+| Himmel und Nacht | Lauf der Sonne für Augsburg Ende Juli berechnet, daraus auch die Farben des Himmels; Wolken, Mond und Sterne sind erfunden; Laternen stehen wie in OpenStreetMap, wie hell sie sind und welche Fenster leuchten, ist geschätzt |
 | Dom | Baukörper aus dem amtlichen 3D-Modell; Türme, Portale, Pfeiler und Fenster von Hand nach freien Fotos |
 | Augustus-, Merkur- und Herkulesbrunnen | von Hand modelliert nach freien Fotos; alle Figuren sind bekleidet, statt der Kinderfiguren gibt es nur Delfine und Gänse |
 | Rathaus, St. Ulrich und Afra mit der evangelischen Ulrichskirche | Grundriss, Dächer und Höhen nach den amtlichen Daten, Einzelheiten nach freien Fotos; die Südseite des Rathauses ist unten ergänzt, dort fehlt ein Foto |
@@ -72,7 +79,7 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Ampeln | Standorte aus OpenStreetMap; Phasen, Haltlinien und Masten sind daraus abgeleitet, Straßenbahnen haben Vorrang |
 | Autos | acht frei erfundene Modelle und ein Taxi, alle fahrbar |
 | Passanten | erfunden, zehn Erwachsene von 26 bis 75 Jahren in wechselnder Kleidung; sie gehen auf den Fußwegen aus OpenStreetMap, zwischen Läden sind es mehr als in Wohnstraßen |
-| Geräusche | Schlagtöne von Dom, St. Ulrich und Perlachturm echt, Läutezeiten geschätzt; Motoren, Straßenbahn und Wasser berechnet, Schritte, Stimmen, Vögel, quietschende Reifen und Züge aufgenommen, die Züge an anderen Orten |
+| Geräusche | Schlagtöne von Dom, St. Ulrich und Perlachturm echt, Läutezeiten geschätzt; Motoren, Straßenbahn, Wasser und Schwimmen berechnet, Schritte, Stimmen, Vögel, quietschende Reifen und Züge aufgenommen, die Züge an anderen Orten |
 
 ## Häuser und Gelände neu erzeugen
 
@@ -94,15 +101,15 @@ foreach ($q in "augsburg", "linien", "laeden", "strassenraum", "gebaeude", "bahn
 
 | Ordner | Inhalt |
 |---|---|
-| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `traffic.gd`, `driver.gd` (Verkehr), `signals.gd`, `signal_lamps.gd` (Ampeln), `tram.gd`, `railway.gd`, `train.gd`, `departures.gd` (Züge, Fahrplan und Anzeigen), `traveller.gd`, `passerby.gd`, `walker.gd`, `figure.gd` (Aussehen der Leute), `sound.gd` (Geräusche), `hud.gd`; Stadt: `city.gd`, `daylight.gd` (Sonne und Himmel), `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `quays.gd` (Ufer), `tree_mesh.gd`, `lawn.gd` (Grashalme), `road_marks.gd` (Markierungen), `overhead.gd` (Oberleitung), `furniture.gd` (Straßenmöbel), `rails.gd`, `platforms.gd`, `catenary.gd` (Gleise, Bahnsteige und Fahrdraht der Bahn) |
-| `shaders/` | Oberflächen: Fassaden mit Räumen dahinter, Dächer, Boden, Markierungen, Wasser, Laub, Rasen, Figuren, Fahrzeuge, Möbel, Wahrzeichen, Himmel; die Fotomaterialien liest `material.gdshaderinc` |
+| `scripts/` | Spiellogik: `main.gd` (Ablauf), `player.gd`, `car.gd`, `camera_rig.gd`, `traffic.gd`, `driver.gd` (Verkehr), `signals.gd`, `signal_lamps.gd` (Ampeln), `tram.gd`, `railway.gd`, `train.gd`, `departures.gd` (Züge, Fahrplan und Anzeigen), `traveller.gd`, `passerby.gd`, `walker.gd`, `figure.gd` (Aussehen der Leute), `sound.gd` (Geräusche), `hud.gd`; Stadt: `city.gd`, `daylight.gd` (Sonne und Himmel), `terrain.gd`, `lod2_import.gd`, `barriers.gd`, `quays.gd` (Ufer), `water.gd` (Strömung), `lamps.gd` (Licht bei Nacht), `reflections.gd` (Spiegelungen mit Raytracing), `tree_mesh.gd`, `lawn.gd` (Grashalme), `road_marks.gd` (Markierungen), `overhead.gd` (Oberleitung), `furniture.gd` (Straßenmöbel), `rails.gd`, `platforms.gd`, `catenary.gd` (Gleise, Bahnsteige und Fahrdraht der Bahn) |
+| `shaders/` | Oberflächen: Fassaden mit Räumen dahinter, Dächer, Boden, Markierungen, Wasser, Laub, Rasen, Figuren, Fahrzeuge, Möbel, Wahrzeichen, Himmel; die Fotomaterialien liest `material.gdshaderinc`, die Spiegelungen rechnen `strahlen.glsl`, `strahlen_packen.glsl` und `strahlen_figur.glsl` |
 | `daten/` | bekannte Fassaden (`fassaden.json`), Abfragen für OpenStreetMap und Ablage für die amtlichen Dateien |
 | `assets/stadt/` | erzeugte Karten, Gelände, Wasser und fertige Häuser |
 | `assets/wahrzeichen/`, `assets/requisiten/`, `assets/fahrzeuge/` | Modelle als `.glb`, lassen sich in Blender weiter bearbeiten |
-| `assets/material/` | Bildsammlungen für die Shader: Oberflächen, Laub, Himmel, Räume hinter den Fenstern, Ladenschilder, Plakate, Fahrgäste |
+| `assets/material/` | Bildsammlungen für die Shader: Oberflächen, Laub, Wasser, Luft und Wolken, Räume hinter den Fenstern, Ladenschilder, Plakate, Fahrgäste |
 | `assets/baeume/`, `assets/schrift/` | Bäume als `.glb`, Schriften mit ihren Lizenztexten |
 | `assets/figur/`, `assets/ton/` | Menschen mit Animationen als `.glb` und ihre Bilder, Geräusche |
-| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, `ampeln.gd` für die Ampeln, `strassenraum.gd`, `oberleitung.gd` und `moebel.gd` für alles, was auf, über und neben der Straße ist, `gleise.py` für die Bahngleise, `dachdaten.py` für die Dächer, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft für jeden Bau ein eigenes Skript auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py`, `michael.py` und `statuen.py`), die Autos (`autos.py`, `blech.py`), die Straßenbahn (`strassenbahn.py`), die Züge (`zuege.py`, Fahrgäste `fahrgaeste.gd`), die Straßenmöbel (`moebel.py`, `requisiten.py`), die Bäume (`baeume.py`), die Menschen (`figurbilder.py`, `figuren.py`), Oberflächen und Himmel (`material.py`), Läden und Wohnungen (`laeden.py`), Plakate (`plakate.py`) und Geräusche (`toene.py`), Selbsttest |
+| `werkzeuge/` | `gebiet_bauen.gd` für Gelände und Karten, `strassennetz.gd` für die Fahrspuren, `ampeln.gd` für die Ampeln, `strassenraum.gd`, `oberleitung.gd` und `moebel.gd` für alles, was auf, über und neben der Straße ist, `gleise.py` für die Bahngleise, `dachdaten.py` für die Dächer, `luft.py` für Luft und Wolken, Python-Skripte für die Wahrzeichen (`wahrzeichen.py` ruft für jeden Bau ein eigenes Skript auf, gemeinsame Bauteile in `kirche.py`, für Blender `brunnen.py`, `michael.py` und `statuen.py`), die Autos (`autos.py`, `blech.py`), die Straßenbahn (`strassenbahn.py`), die Züge (`zuege.py`, Fahrgäste `fahrgaeste.gd`), die Straßenmöbel (`moebel.py`, `requisiten.py`), die Bäume (`baeume.py`), die Menschen (`figurbilder.py`, `figuren.py`), Oberflächen (`material.py`), Läden und Wohnungen (`laeden.py`), Plakate (`plakate.py`) und Geräusche (`toene.py`), Selbsttest |
 
 Wahrzeichen, Fahrzeuge und Straßenmöbel neu erzeugen, bei den ersten beiden einzelne mit Namen dahinter:
 
@@ -120,10 +127,12 @@ Die drei Brunnen und die Michaelsgruppe am Zeughaus entstehen in Blender (gebaut
     blender --background --factory-startup --python werkzeuge/brunnen.py -- assets/wahrzeichen
     blender --background --factory-startup --python werkzeuge/michael.py -- assets/wahrzeichen
 
-Oberflächen, Laub und Himmel fügt `python material.py` im Ordner `werkzeuge` zusammen. Fehlende Fotos lädt es selbst nach `daten/material`, rund 600 MB. Bäume und Räume entstehen vorher in Blender. Welche Quellen dafür nötig sind, steht oben in den Dateien:
+Oberflächen und Laub fügt `python material.py` im Ordner `werkzeuge` zusammen. Fehlende Fotos lädt es selbst nach `daten/material`, rund 600 MB. Bäume und Räume entstehen vorher in Blender. Welche Quellen dafür nötig sind, steht oben in den Dateien:
 
     blender --background --factory-startup --python werkzeuge/baeume.py -- kronen assets/baeume
     blender --background --factory-startup --python werkzeuge/laeden.py -- <Modelle> <Schuhe> <Schriften> daten/material/raeume
+
+Luft und Wolken für den Himmel rechnet `python luft.py ../assets/material` vor, das dauert knapp eine Minute und braucht keine Fotos.
 
 Auch die Geräusche rechnet Blender aus, weil es OGG-Dateien schreiben kann. Für Schritte, Stimmen, Vögel, quietschende Reifen und Züge gehören die Aufnahmen aus der Lizenztabelle vorher nach `daten/ton`, sonst bleiben diese Dateien, wie sie sind:
 
@@ -136,9 +145,10 @@ Selbsttest und Vergleichsbilder:
     godot --path . -- --test --bilder=.bilder
     godot --path . -- --fotos --bilder=.bilder
     godot --path . -- --fotos --autos --bilder=.bilder
+    godot --path . -- --fotos --uhr=16,23.5 --bilder=.bilder
     godot --path . -- --test --nur-figuren --bilder=.bilder
 
-Der letzte Befehl prüft nur ein Thema, zur Wahl stehen `ampeln`, `figuren`, `haeuser`, `look` (Shader, Materialien, Helligkeit), `ton`, `bahnhof`, `zuege`, `ufer`, `moritz` (auch Rotes Tor) und `zeughaus` (auch Schaezlerpalais). Mit `--audio-driver Dummy` vor `--path` bleibt das Spiel dabei stumm.
+`--uhr` macht die Bilder zu mehreren Uhrzeiten. Der letzte Befehl prüft nur ein Thema, zur Wahl stehen `ampeln`, `figuren`, `haeuser`, `look` (Shader, Materialien, Helligkeit), `himmel` (Tageszeiten und Lampen), `strahlen` (Raytracing), `wasser` (Strömung und Schwimmen), `ufer`, `ton`, `bahnhof`, `zuege`, `moritz` (auch Rotes Tor), `zeughaus` (auch Schaezlerpalais), `taxi`, `missionen`, `punkte` und `menue`. Mit `--audio-driver Dummy` vor `--path` bleibt das Spiel dabei stumm.
 
 Unter Windows dafür die Konsolen-Variante von Godot nehmen (`..._console.exe`). Hinweise für die Arbeit mit Claude Code stehen in `CLAUDE.md`.
 
@@ -162,9 +172,8 @@ Welche Köpfe, Oberteile und Hosen zusammenpassen, steht danach in `assets/figur
 | Teil | Lizenz |
 |---|---|
 | Code, Shader und Werkzeuge | MIT, siehe `LICENSE` |
-| Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten, Bäume) und berechnete Geräusche in `assets/ton` | MIT |
+| Selbst erstellte Modelle (Wahrzeichen, Fahrzeuge, Requisiten, Bäume), berechnete Geräusche in `assets/ton`, Wellen, Luft und Wolken (`wasser.png`, `luft_durch.hdr`, `luft_mehrfach.hdr`, `wolken.png` in `assets/material`) | MIT; der Himmel ist nach dem Verfahren von Sébastien Hillaire (2020) selbst programmiert |
 | Oberflächen (`assets/material/farbe.webp`, `relief.jpg`) | CC0 von Poly Haven (https://polyhaven.com): plastered_wall, cobblestone_03, rock_tile_floor, concrete_pavement, gravel_stones, gravel_floor_02, beige_wall_002, concrete_wall_008, medieval_red_brick, medieval_blocks_03, cobblestone_floor_08, weathered_planks, brown_leather; CC0 von ambientCG (https://ambientcg.com): Asphalt015, Asphalt027C, RoofingTiles004, RoofingTiles012B, Grass004, Bark001, Bark009, Fabric030, Fabric036, Fabric069, Fabric085 |
-| Himmel (`assets/material/himmel.hdr`) | kloofendal_48d_partly_cloudy_puresky von Poly Haven, CC0 |
 | Laub (`assets/material/laub.webp`, `laub_relief.webp`) | gerechnet aus LeafSet002, LeafSet004, LeafSet010 und LeafSet014 von ambientCG, CC0 |
 | Läden, Wohnungen und Auslagen (`assets/material/laeden.webp`, `wohnungen.webp`, `auslagen.webp`) | in Blender gerechnet mit 79 Modellen von Poly Haven, CC0, die Namen stehen in `werkzeuge/laeden.py`, und Schuhen von MRT und culturalibre aus dem MakeHuman-Paket shoes01, CC0 |
 | Schriften Bebas Neue, Cinzel und Doto (`assets/schrift`) | SIL Open Font License 1.1, die Texte liegen daneben |

@@ -104,7 +104,7 @@ func _check_climb() -> void:
 			for i in range(3, line.points.size() - 3, 5):
 				var edge: Vector2 = line.points[i] + City.AREA.position
 				var inland: Vector2 = line.land[i].normalized()
-				var wall: float = line.top[i] - line.level[i] + Quays.DEPTH
+				var wall: float = line.top[i] - line.level[i]
 				if absf(wall - tall) < 0.15 and best.is_empty() and Quays.depth(edge - inland * 1.2) > 1.0 and City.AREA.grow(-20.0).has_point(edge):
 					var target := edge + inland * 2.0
 					if Crowd.is_free(Terrain.on(target.x, target.y)) and Crowd.is_outside(Terrain.on(target.x, target.y)):

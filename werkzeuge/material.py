@@ -1,12 +1,13 @@
-"""Fotomaterialien und Himmel für die Shader, alles CC0 von Poly Haven und ambientCG.
+"""Fotomaterialien für die Shader, alles CC0 von Poly Haven und ambientCG.
 
-python material.py [Ordner mit den Fotos] [--nur-raeume]   im Ordner werkzeuge, danach --import. Nötig sind numpy und pillow. Lädt fehlende Fotos nach daten/material
+python material.py [Ordner mit den Fotos] [--nur-raeume] [--nur-wasser]   im Ordner werkzeuge, danach --import. Nötig sind numpy und pillow. Lädt fehlende Fotos nach daten/material
 (rund 600 MB, liegt nicht im Repo) und dauert danach etwa eine Minute.
 
-Heraus kommen assets/material/farbe.webp und relief.jpg mit je SPALTEN × ZEILEN Feldern, die Godot als Texture2DArray einliest, und himmel.hdr.
+Heraus kommen assets/material/farbe.webp und relief.jpg mit je SPALTEN × ZEILEN Feldern, die Godot als Texture2DArray einliest. Den Himmel rechnet luft.py.
   farbe.rgb   Foto geteilt durch seine mittlere Farbe, mal STUFE: Die Farbe kommt vom Haus, das Foto bringt nur die Struktur
   farbe.a     Rauheit
   relief.rg   Normale (OpenGL), relief.b  Verschattung in Fugen und Mulden
+wasser.png ist gerechnet, nicht fotografiert: rg Neigung der Wellen nach rechts und unten (0.5 = eben, 0 und 1 = 0,8 m je Meter), b ihre Höhe, a Muster des Schaums (hell bricht zuerst auf).
 Die Reihenfolge von SCHICHTEN steht noch einmal in shaders/material.gdshaderinc, dort mit der Größe einer Kachel in Metern.
 
 Liegen in daten/material/raeume Bilder aus laeden.py, macht es daraus, was hinter den Fenstern zu sehen ist (fassade.gdshader):
@@ -27,7 +28,6 @@ LAEDEN = [('MODE', 'JosefinSans', 600), ('Bäckerei', 'Lobster-Regular', 0), ('B
           ('Blumen', 'GreatVibes-Regular', 0), ('OPTIK', 'Montserrat', 600), ('Apotheke', 'Lora', 600), ('Schuhe', 'AbrilFatface-Regular', 0),
           ('UHREN · SCHMUCK', 'Cinzel', 600), ('FRISEUR', 'Oswald', 500), ('wohnen', 'Comfortaa', 600), ('Spielwaren', 'Comfortaa', 700),
           ('WEINHANDLUNG', 'Cinzel', 700), ('Reisebüro', 'Montserrat', 700), ('Antiquitäten', 'PlayfairDisplay', 500), ('Gasthaus', 'AbrilFatface-Regular', 0)]
-HIMMEL = 'kloofendal_48d_partly_cloudy_puresky'
 LAUB = ['linde', 'ahorn', 'platane', 'hainbuche', 'hecke', 'rasen']  # Schichten wie in TreeMesh.LAYERS
 # Name, Quelle, Sättigung, Anteil der großen Flecken, der entfernt wird (sonst sieht man die Wiederholung), Stärke des Reliefs
 SCHICHTEN = [
@@ -110,32 +110,6 @@ def schicht(eintrag):
     return tuple((np.clip(b, 0, 1) * 255 + 0.5).astype(np.uint8) for b in (farbe, np.dstack([r, ao])))
 
 
-def himmel():
-    """Obere Hälfte des Himmelsfotos als Radiance-Datei: Unter dem Horizont ist nichts zu sehen, das spart die Hälfte."""
-    pfad = os.path.join(QUELLEN, HIMMEL + '.hdr')
-    if not os.path.exists(pfad):
-        open(pfad, 'wb').write(netz(json.loads(netz(f'https://api.polyhaven.com/files/{HIMMEL}'))['hdri']['4k']['hdr']['url']))
-    roh = open(pfad, 'rb').read()
-    ende = roh.index(b'\n\n') + 2
-    zeile = roh.index(b'\n', ende) + 1
-    _, hoch, _, breit = roh[ende:zeile].split()
-    hoch, breit = int(hoch), int(breit)
-    lage = zeile
-    for _ in range(hoch // 2):  # jede Bildzeile: vier Kopfbytes, dann vier Farbkanäle lauflängenkodiert
-        assert roh[lage] == 2 and roh[lage + 1] == 2
-        lage += 4
-        for _ in range(4):
-            x = 0
-            while x < breit:
-                n = roh[lage]
-                if n > 128:
-                    x, lage = x + n - 128, lage + 2
-                else:
-                    x, lage = x + n, lage + 1 + n
-    with open(os.path.join(ZIEL, 'himmel.hdr'), 'wb') as f:
-        f.write(roh[:ende] + f'-Y {hoch // 2} +X {breit}\n'.encode() + roh[zeile:lage])
-
-
 def laub():
     """Bilder aus baeume.py untereinander legen. Unter den durchsichtigen Stellen geht die Farbe der Blätter weiter, sonst bekämen sie aus der Ferne dunkle Ränder."""
     ordner = os.path.join(QUELLEN, 'zweige')
@@ -193,6 +167,54 @@ def raeume():
     schild.save(os.path.join(ZIEL, 'schilder.png'), optimize=True)
 
 
+def wasser(n=512, weite=4.0, neigung=0.8):
+    """Vier Meter Wasser, an allen Kanten nahtlos: Wellen von 1 m bis 4 cm, oben spitzer als unten, dazu ein Netz aus Schaum"""
+    zufall = np.random.default_rng(1806)
+    f = np.fft.fftfreq(n, weite / n) * 2 * np.pi
+    kx, ky = np.meshgrid(f, f)
+    k = np.hypot(kx, ky)
+    k[0, 0] = 1.0
+    staerke = k ** -2.1 * np.exp(-(2 * np.pi / 1.1 / k) ** 2) * np.exp(-(k / (2 * np.pi / 0.04)) ** 2)
+    staerke[0, 0] = 0.0
+    hoehe = np.fft.fft2(zufall.standard_normal((n, n))) * staerke
+    # Wasser läuft unter den Kämmen zusammen. Dadurch werden sie spitz und die Täler breit.
+    dx, dy = (np.real(np.fft.ifft2(-1j * r / k * hoehe)) for r in (kx, ky))
+    h = np.real(np.fft.ifft2(hoehe))
+    mal = 0.30 / np.sqrt(np.mean(np.real(np.fft.ifft2(1j * kx * hoehe)) ** 2 + np.real(np.fft.ifft2(1j * ky * hoehe)) ** 2))
+    h, dx, dy = h * mal, dx * mal, dy * mal
+    zeile, spalte = np.meshgrid(np.arange(n), np.arange(n), indexing='ij')
+
+    def bei(a, x, y):  # an gebrochenen Stellen ablesen, über den Rand hinweg
+        i, j = np.floor(y).astype(int), np.floor(x).astype(int)
+        v, u = y - i, x - j
+        return ((a[i % n, j % n] * (1 - u) + a[i % n, (j + 1) % n] * u) * (1 - v) + (a[(i + 1) % n, j % n] * (1 - u) + a[(i + 1) % n, (j + 1) % n] * u) * v)
+    x, y = spalte.astype(float), zeile.astype(float)
+    for _ in range(12):  # wo lag, was jetzt hier ist?
+        x, y = spalte + 0.9 * bei(dx, x, y) * n / weite, zeile + 0.9 * bei(dy, x, y) * n / weite
+    h = bei(h, x, y)
+    spektrum = np.fft.fft2(h) * np.exp(-(k / (2 * np.pi / 0.03)) ** 2)
+    h, sx, sy = (np.real(np.fft.ifft2(spektrum * r)) for r in (1.0, 1j * kx, 1j * ky))
+
+    def netz_aus_blasen(zellen, verzerrt):  # nah an der Grenze zweier Blasen ist es hell
+        punkte = (np.stack(np.meshgrid(np.arange(zellen), np.arange(zellen), indexing='ij'), -1) + zufall.random((zellen, zellen, 2)))
+        q = np.stack([zeile * zellen / n + verzerrt * bei(h, x * 1.0, y * 1.0) * 18, spalte * zellen / n + verzerrt * bei(h, y * 1.0, x * 1.0) * 18], -1)
+        nah = np.full((2, n, n), 9.0)
+        grund = np.floor(q).astype(int)
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                z = grund + (a, b)
+                d = np.hypot(*(np.moveaxis(punkte[z[..., 0] % zellen, z[..., 1] % zellen] + (z // zellen) * zellen - q, -1, 0)))
+                nah[1] = np.where(d < nah[0], nah[0], np.minimum(nah[1], d))
+                nah[0] = np.minimum(nah[0], d)
+        return 1.0 - np.clip((nah[1] - nah[0]) / 0.55, 0, 1)
+    grob, mittel, fein = netz_aus_blasen(9, 1.0), netz_aus_blasen(23, 0.8), netz_aus_blasen(58, 0.5)
+    schaum = grob ** 1.5 * (0.45 + 0.55 * mittel) * 0.75 + mittel ** 2 * 0.15 + fein * 0.10
+    schaum = np.argsort(np.argsort(schaum, axis=None)).reshape(n, n) / (n * n - 1.0)  # gleich verteilt: Anteil 0,3 deckt genau 30 %
+    aus = np.stack([0.5 + 0.5 * sx / neigung, 0.5 + 0.5 * sy / neigung, 0.5 + h / 0.10, schaum], -1)
+    print(f'Wasser: Wellen von {h.min() * 100:.1f} bis {h.max() * 100:.1f} cm, Neigung im Mittel {np.sqrt(np.mean(sx ** 2 + sy ** 2)):.2f}, abgeschnitten {np.mean((np.abs(sx) > neigung) | (np.abs(sy) > neigung)):.2%}')
+    Image.fromarray((np.clip(aus, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(os.path.join(ZIEL, 'wasser.png'), optimize=True)
+
+
 def main():
     global QUELLEN
     if len(sys.argv) > 1 and sys.argv[1][0] != '-':
@@ -204,14 +226,16 @@ def main():
         return raeume()
     if '--nur-laub' in sys.argv:
         return laub()
+    if '--nur-wasser' in sys.argv:
+        return wasser()
     with ThreadPoolExecutor(6) as werker:
         felder = list(werker.map(schicht, SCHICHTEN))
     bogen = [np.concatenate([np.concatenate([felder[z * SPALTEN + s][i] for s in range(SPALTEN)], axis=1) for z in range(ZEILEN)]) for i in (0, 1)]
     Image.fromarray(bogen[0], 'RGBA').save(os.path.join(ZIEL, 'farbe.webp'), quality=88, method=4, alpha_quality=70, exact=True)
     Image.fromarray(bogen[1], 'RGB').save(os.path.join(ZIEL, 'relief.jpg'), quality=82, subsampling=0)
-    himmel()
     laub()
     raeume()
+    wasser()
     for datei in sorted(os.listdir(ZIEL)):
         print(datei, os.path.getsize(os.path.join(ZIEL, datei)) // 1024, 'KB')
 

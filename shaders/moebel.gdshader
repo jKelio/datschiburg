@@ -2,6 +2,8 @@
 // in moebel.py und requisiten.py als #RRGGBBNN geschrieben. Ohne Nummer ist sie lackiertes Metall.
 shader_type spatial;
 #include "material.gdshaderinc"
+#include "spiegel.gdshaderinc"
+global uniform vec4 stadtlicht; // Tageslicht (Nachmittag = 1), Lampen (Nacht = 1), siehe daylight.gd
 uniform sampler2DArray plakate : source_color, filter_linear_mipmap_anisotropic, repeat_disable; // plakate.webp
 varying vec3 ort;        // im Modell
 varying vec3 hin;        // Normale im Modell
@@ -86,7 +88,7 @@ void fragment() {
 		s = stoff(q, GEWEBE, qx, qy);
 		c *= 0.66 * s.farbe * (0.92 + 0.12 * rauschen(q * 1.7));
 		glanz = 0.25;
-		if (hin.y < -0.2) licht = c * 0.55; // von unten scheint die Sonne durch
+		if (hin.y < -0.2) licht = c * 0.55 * stadtlicht.x; // von unten scheint die Sonne durch
 	} else if (art == PAPIER) { // Nr. 0 bis 14 Plakate, an jeder Säule in anderer Reihenfolge, 15 der Aushang
 		float nr = floor(UV2.x + 0.5);
 		if (nr < 14.5) nr = mod(nr + floor(los * 15.0), 15.0);
@@ -100,7 +102,7 @@ void fragment() {
 		s.rau = mix(0.85, 0.42, metall * 2.0);
 		glanz = 0.3;
 	} else if (art == LAMPE) {
-		licht = vec3(0.16, 0.155, 0.14);
+		licht = vec3(0.16, 0.155, 0.14) * stadtlicht.x + vec3(1.0, 0.70, 0.40) * 9.0 * stadtlicht.y;
 		s.rau = 0.25;
 	} else if (art == ERDE) {
 		s = stoff(q, KIES, qx, qy);
@@ -121,6 +123,7 @@ void fragment() {
 	METALLIC = metall;
 	ROUGHNESS = s.rau;
 	SPECULAR = glanz;
+	RADIANCE = spiegelbild(SCREEN_UV, CAMERA_POSITION_WORLD);
 	AO = s.ao;
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = licht;

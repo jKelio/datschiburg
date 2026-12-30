@@ -2,6 +2,8 @@
 // Hinter den Scheiben ist nichts gebaut: Der Blickstrahl läuft im Shader weiter und trifft Sitze, Fahrgäste und die Fenster gegenüber.
 shader_type spatial;
 #include "material.gdshaderinc"
+#include "spiegel.gdshaderinc"
+global uniform vec4 stadtlicht; // Tageslicht (Nachmittag = 1), Lampen (Nacht = 1), siehe daylight.gd
 instance uniform vec3 lack : source_color = vec3(1.0); // Farbe der weißen Flächen, nicht bei allen Wagen
 // x, y = Türen links und rechts, 0 zu bis 1 offen; z = Drehung der Räder; w = Licht, Vorzeichen: Ende des Wagens, 1 vorn, -1 hinten,
 // Betrag: 1 weiß, 2 rot
@@ -257,10 +259,15 @@ void fragment() {
 		if (distance(ton, vec3(0.133, 0.188, 0.239)) < 0.02) { c = GLAS; glatt = 0.05; glanz = GLASGLANZ; } // GLAS aus zuege.py
 	}
 	ALBEDO = mix(c, vec3(0.004), glas);
-	EMISSION = innen * glas + glut;
+	EMISSION = innen * glas * (0.35 + 0.65 * stadtlicht.x + 2.0 * stadtlicht.y) + glut;
 	METALLIC = metall;
 	ROUGHNESS = mix(glatt, 0.04, glas);
 	SPECULAR = mix(glanz, GLASGLANZ, glas);
+	RADIANCE = spiegelbild(SCREEN_UV, CAMERA_POSITION_WORLD);
+	if (spiegelt(CAMERA_POSITION_WORLD) && glas < 0.5 && klar > 0.0) { // Der Klarlack von Godot kennt nur den Himmel
+		ROUGHNESS = mix(glatt, 0.10, klar);
+		klar = 0.0;
+	}
 	CLEARCOAT = klar * (1.0 - glas);
 	CLEARCOAT_ROUGHNESS = 0.10;
 }

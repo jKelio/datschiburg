@@ -14,7 +14,9 @@
 // reicht, wird genauso gerechnet und erst in light() vom Sonnenlicht abgezogen, das Himmelslicht bleibt.
 shader_type spatial;
 #include "material.gdshaderinc"
-global uniform vec3 sonne; // Richtung zur Sonne
+#include "spiegel.gdshaderinc"
+global uniform vec3 sonne; // Richtung zur Sonne, nachts zum Mond
+global uniform vec4 stadtlicht; // Tageslicht (Nachmittag = 1), Lampen (Nacht = 1), Anteil der Fenster und der Läden, in denen Licht brennt
 global uniform sampler2DArray raum_laeden : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2DArray raum_wohnungen : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2DArray raum_auslagen : source_color, filter_linear_mipmap_anisotropic, repeat_disable; // Farbe mal Deckung, Deckung
@@ -23,7 +25,8 @@ const float GESCHOSS = 3.25;
 const float LAIBUNG = 0.17; // so tief sitzt das Fenster in der Wand
 const vec3 LADEN = vec3(7.0, 5.5, 3.2); // Breite, Tiefe, Höhe wie in laeden.py
 const vec3 WOHNUNG = vec3(4.2, 4.5, 2.6);
-const float LICHT_LADEN = 0.24, LICHT_WARE = 0.30, LICHT_ZIMMER = 0.10; // Helligkeit hinter dem Glas
+const float LICHT_LADEN = 0.24, LICHT_WARE = 0.30, LICHT_ZIMMER = 0.10; // Helligkeit hinter dem Glas am Nachmittag
+const vec3 WARM = vec3(1.0, 0.72, 0.42);
 varying flat int typ;
 varying flat int achsen;
 varying flat int geschosse; // 0 = unbekannt
@@ -176,13 +179,13 @@ Flaeche aus_der_ferne(vec3 wand, float hoehe, vec2 h, float tief, vec3 farbe, ve
 }
 
 // Ein ganzes Fenster: Laibung, Rahmen, Glas, Vorhang und Zimmer. zimmer = (Bild, Höhe der Fenstermitte über dem Boden, Helligkeit)
-// stoffe = mittlere Helligkeit aller Vorhänge des Hauses, an = Anteil des Fensters am Bildpunkt
-void fenster(inout Flaeche f, vec2 p, vec2 h, bool bogen, int art, vec3 wand, vec3 rahmen, float wohn, float stoffe, float zuf, vec3 zimmer, float an, Blick b) {
+// lampe = Licht im Zimmer, stoffe = mittlere Helligkeit aller Vorhänge des Hauses, an = Anteil des Fensters am Bildpunkt
+void fenster(inout Flaeche f, vec2 p, vec2 h, bool bogen, int art, vec3 wand, vec3 rahmen, float wohn, float stoffe, float zuf, vec3 zimmer, vec3 lampe, float an, Blick b) {
 	if (an <= 0.0) { return; }
 	Flaeche m = f;
 	if (b.fern > 0.0) {
 		float glas = (1.0 - (art > 0 ? 0.155 : 0.10) / h.x) * (1.0 - (art == 3 ? 0.13 : 0.10) / h.y);
-		m = aus_der_ferne(wand, f.hoehe, h, LAIBUNG, mix(rahmen, GLAS + vec3(1.0, 0.97, 0.90) * stoffe, glas), vec3(0.060, 0.057, 0.055) * glas, glas, mix(0.42, 0.045, glas), b);
+		m = aus_der_ferne(wand, f.hoehe, h, LAIBUNG, mix(rahmen, GLAS + vec3(1.0, 0.97, 0.90) * stoffe, glas), (vec3(0.054, 0.052, 0.050) * stadtlicht.x + vec3(0.49, 0.475, 0.46) * lampe) * glas, glas, mix(0.42, 0.045, glas), b);
 		if (b.fern >= 1.0) { f = ueber(f, m, an); return; }
 	}
 	vec2 q = p - b.sicht * LAIBUNG;
@@ -200,8 +203,8 @@ void fenster(inout Flaeche f, vec2 p, vec2 h, bool bogen, int art, vec3 wand, ve
 		vec4 stoff_v = vorhang(k, h, wohn, zuf, b);
 		vec2 s = vec2((q.x + (zuf - 0.5) * 1.4) * (zuf > 0.5 ? -1.0 : 1.0), q.y + zimmer.y);
 		vec3 o = zimmerwand(s, zuf > 0.5 ? b.sicht * vec2(-1.0, 1.0) : b.sicht, WOHNUNG);
-		vec3 bild = textureGrad(raum_wohnungen, vec3(o.xy, zimmer.x), b.px * o.z / WOHNUNG.xz, b.py * o.z / WOHNUNG.xz).rgb * zimmer.z;
-		Flaeche s0 = Flaeche(GLAS + stoff_v.rgb * stoff_v.a * 0.8, bild * (1.0 - stoff_v.a), vec3(0.0, 0.0, 1.0), 1.0, f.hoehe, besonnt(k, LAIBUNG + 0.07, h, bogen, b), 1.0, 0.045);
+		vec3 bild = textureGrad(raum_wohnungen, vec3(o.xy, zimmer.x), b.px * o.z / WOHNUNG.xz, b.py * o.z / WOHNUNG.xz).rgb * (zimmer.z * stadtlicht.x + lampe);
+		Flaeche s0 = Flaeche(GLAS + stoff_v.rgb * stoff_v.a * 0.8, bild * (1.0 - stoff_v.a) + stoff_v.rgb * stoff_v.a * lampe * 0.32, vec3(0.0, 0.0, 1.0), 1.0, f.hoehe, besonnt(k, LAIBUNG + 0.07, h, bogen, b), 1.0, 0.045);
 		g = ueber(g, s0, smoothstep(-b.fw, b.fw, d));
 	}
 	f = ueber(f, ueber(g, m, b.fern), an);
@@ -216,14 +219,21 @@ void rollladen(inout Flaeche f, vec2 p, vec2 h, float unten, Blick b) {
 	f = ueber(f, Flaeche(vec3(0.55, 0.54, 0.51) * mix(0.92, mix(0.45, 1.0, smoothstep(0.0, 0.14, x)), fein), vec3(0.0), vec3(0.0, (x - 0.45) * 0.8 * fein, 1.0), 0.0, f.hoehe, besonnt(q, T, h, false, b), 0.85, 0.6), smoothstep(-b.fw, b.fw, q.y - unten));
 }
 
+// Hinter welchem Fenster brennt Licht? los = Zufallswert, anteil = so viele, gross = Fenster je Bildpunkt: Decken mehrere einen
+// einzigen, zählt nur noch der Durchschnitt
+float brennt(float los, float anteil, float gross) { return mix(step(1.0 - anteil, los), anteil, smoothstep(0.45, 1.1, gross)); }
+vec3 lampenfarbe(float los) { return mix(WARM, vec3(1.0, 0.86, 0.68), fract(los * 53.0)) * (0.65 + 0.7 * fract(los * 17.0)); }
+// Licht im Laden und in der Auslage. Tagsüber brennen alle Lampen, fallen aber kaum auf.
+vec3 ladenlicht(float los) { return vec3(0.42 * stadtlicht.x) + mix(vec3(0.28), vec3(1.0, 0.86, 0.68) * 5.0, stadtlicht.y) * step(1.0 - stadtlicht.w, fract(los * 37.0)); }
+
 // Schaufenster mit Ladentür. p = Meter ab der Mitte des Feldes und ab dem Gehweg, h = halbe Breite und Höhe, mitte = Lage der Ladenmitte,
 // breit = Breite des Ladens, tuer = 0 keine, sonst links (-1) oder rechts (1)
-void schaufenster(inout Flaeche f, vec2 p, vec2 h, float mitte, float breit, int laden, float tuer, vec3 rahmen, vec3 wand, float zuf, float an, Blick b) {
+void schaufenster(inout Flaeche f, vec2 p, vec2 h, float mitte, float breit, int laden, vec3 licht, float tuer, vec3 rahmen, vec3 wand, float zuf, float an, Blick b) {
 	const float T = 0.14;
 	if (an <= 0.0) { return; }
 	Flaeche m = f;
 	if (b.fern > 0.0) {
-		m = aus_der_ferne(wand, f.hoehe, h, T, rahmen * 0.13 + wand * 0.05 + vec3(0.050, 0.046, 0.042), vec3(0.095, 0.090, 0.084), 0.76, 0.12, b);
+		m = aus_der_ferne(wand, f.hoehe, h, T, rahmen * 0.13 + wand * 0.05 + vec3(0.050, 0.046, 0.042), vec3(0.095, 0.090, 0.084) * licht, 0.76, 0.12, b);
 		if (b.fern >= 1.0) { f = ueber(f, m, an); return; }
 	}
 	vec2 p0 = p - vec2(0.0, h.y), q = p0 - b.sicht * T;
@@ -257,7 +267,7 @@ void schaufenster(inout Flaeche f, vec2 p, vec2 h, float mitte, float breit, int
 		// Durch das Glas: Laden, davor das Podest und die Auslage
 		vec2 mal = vec2(LADEN.x / breit, 1.0);
 		vec3 o = zimmerwand(vec2(q.x - mitte, y) * mal, b.sicht * mal, LADEN);
-		vec3 bild = textureGrad(raum_laeden, vec3(o.xy, float(laden)), b.px * o.z * mal / LADEN.xz, b.py * o.z * mal / LADEN.xz).rgb * LICHT_LADEN * (0.8 + 0.5 * zuf);
+		vec3 bild = textureGrad(raum_laeden, vec3(o.xy, float(laden)), b.px * o.z * mal / LADEN.xz, b.py * o.z * mal / LADEN.xz).rgb * LICHT_LADEN * (0.8 + 0.5 * zuf) * licht;
 		vec3 matt = vec3(0.0);
 		float sonne_g = 0.0;
 		if (!in_tuer) {
@@ -266,7 +276,7 @@ void schaufenster(inout Flaeche f, vec2 p, vec2 h, float mitte, float breit, int
 			vec3 brett = PODEST[(laden * 7) % 4];
 			float t = b.sicht.y > 0.001 ? (y - 0.30) / b.sicht.y : 99.0; // Tiefe, in der der Blick auf das Podest trifft
 			if (t < 1.1) {
-				bild = brett * LICHT_WARE * (0.75 + 0.25 * smoothstep(0.0, 0.5, abs(t - 0.55)));
+				bild = brett * licht * LICHT_WARE * (0.75 + 0.25 * smoothstep(0.0, 0.5, abs(t - 0.55)));
 				matt = brett * 0.55;
 				sonne_g = besonnt(q - b.sicht * t, T + t, h, false, b);
 			}
@@ -275,7 +285,7 @@ void schaufenster(inout Flaeche f, vec2 p, vec2 h, float mitte, float breit, int
 			if (t > 0.45 && abs(w.x) < 1.65 && w.y < 2.2 && w.y > 0.0) {
 				float seite = fract(zuf * 13.0) > 0.5 ? -1.0 : 1.0;
 				vec4 ware = textureGrad(raum_auslagen, vec3(0.5 + seite * w.x / 3.3, 1.0 - w.y / 2.2, float(laden)), b.px / (klein * vec2(3.3, 2.2)), b.py / (klein * vec2(3.3, 2.2)));
-				bild = mix(bild, vec3(0.0), ware.a) + ware.rgb * LICHT_WARE;
+				bild = mix(bild, vec3(0.0), ware.a) + ware.rgb * licht * LICHT_WARE;
 				matt = matt * (1.0 - ware.a) + ware.rgb * 0.55;
 				sonne_g = mix(sonne_g, besonnt(q - b.sicht * 0.55, T + 0.55, h, false, b), ware.a);
 			}
@@ -304,7 +314,7 @@ void haustuer(inout Flaeche f, vec2 p, vec2 h, vec3 farbe, vec3 wand, float an, 
 		g = Flaeche(farbe, vec3(0.0), vec3(0.0, 0.0, 1.0), 0.0, f.hoehe, sonne_q, 0.75, 0.45);
 		if (y > h.y * 2.0 - 0.42) { // Oberlicht
 			float d = min(e - 0.05, y - h.y * 2.0 + 0.36);
-			g = ueber(g, Flaeche(GLAS * 1.5, vec3(0.03, 0.026, 0.02), vec3(0.0, 0.0, 1.0), 1.0, f.hoehe, sonne_q, 1.0, 0.05), smoothstep(-b.fw, b.fw, d));
+			g = ueber(g, Flaeche(GLAS * 1.5, vec3(0.03, 0.026, 0.02) * stadtlicht.x + WARM * 0.45 * stadtlicht.y, vec3(0.0, 0.0, 1.0), 1.0, f.hoehe, sonne_q, 1.0, 0.05), smoothstep(-b.fw, b.fw, d));
 		} else {
 			float oben = h.y * 2.0 - 0.42;
 			// drei Füllungen übereinander, zwei nebeneinander
@@ -332,7 +342,7 @@ void arkade(inout Flaeche f, vec2 p, float w, float pitch, float feld, vec3 wand
 	if (an <= 0.0) { return; }
 	Flaeche g, fern = f;
 	if (b.fern > 0.0) {
-		fern = aus_der_ferne(wand, f.hoehe, h, T, wand * 0.36 + vec3(0.03), vec3(0.016, 0.015, 0.013), 0.25, 0.6, b);
+		fern = aus_der_ferne(wand, f.hoehe, h, T, wand * 0.36 + vec3(0.03), vec3(0.016, 0.015, 0.013) * stadtlicht.x + vec3(0.15, 0.115, 0.075) * stadtlicht.y, 0.25, 0.6, b);
 		fern.ao = 0.45;
 		if (b.fern >= 1.0) { f = ueber(f, fern, an); return; }
 	}
@@ -354,7 +364,7 @@ void arkade(inout Flaeche f, vec2 p, float w, float pitch, float feld, vec3 wand
 		} else if (t == decke) {
 			g = Flaeche(wand * 0.95, vec3(0.0), vec3(0.0, -1.0, 0.0), 0.0, f.hoehe, 0.0, ao, 0.95);
 			float lampe = 1.0 - smoothstep(0.10, 0.12 + b.fw, length(vec2(mod(r.x + pitch * 0.5, pitch) - pitch * 0.5, t - 2.0)));
-			g.glut = vec3(1.0, 0.86, 0.62) * 0.9 * lampe;
+			g.glut = vec3(1.0, 0.86, 0.62) * (0.9 + 5.0 * stadtlicht.y) * lampe;
 		} else {
 			g = Flaeche(wand * 0.92, vec3(0.0), vec3(0.0, 0.0, 1.0), 0.0, f.hoehe, hell, ao, 0.95);
 			float n = floor(r.x / pitch + 0.5), nr = feld + n;
@@ -362,8 +372,12 @@ void arkade(inout Flaeche f, vec2 p, float w, float pitch, float feld, vec3 wand
 			hinten.licht.z = 0.0;
 			int l = (laden + int(floor(nr * 0.5)) * 5 + 160) % 16;
 			vec2 mass = vec2(pitch * 0.5 - 0.28, 1.52), ort = r - vec2(n * pitch, 0.02);
-			schaufenster(g, ort, mass, mod(nr, 2.0) < 0.5 ? pitch * 0.5 : -pitch * 0.5, pitch * 2.0, l, mod(nr, 2.0) < 0.5 ? 0.0 : 1.0, vec3(0.05), wand * 0.8, zufall(vec2(nr, haus * 97.0)), 1.0 - smoothstep(-b.fw, b.fw, offen(ort - vec2(0.0, mass.y), mass, false)), hinten);
+			schaufenster(g, ort, mass, mod(nr, 2.0) < 0.5 ? pitch * 0.5 : -pitch * 0.5, pitch * 2.0, l, ladenlicht(zufall(vec2(floor(nr * 0.5), haus * 61.0))), mod(nr, 2.0) < 0.5 ? 0.0 : 1.0, vec3(0.05), wand * 0.8, zufall(vec2(nr, haus * 97.0)), 1.0 - smoothstep(-b.fw, b.fw, offen(ort - vec2(0.0, mass.y), mass, false)), hinten);
 			g.farbe *= mix(0.55, 1.0, max(g.glas * 0.6, hell));
+		}
+		if (stadtlicht.y > 0.0) { // abends leuchtet in jedem Feld eine Lampe an der Decke
+			vec3 zur = vec3(r.x - (floor(r.x / pitch + 0.5)) * pitch, r.y - DECKE + 0.3, t - 2.0);
+			g.glut += g.farbe * WARM * stadtlicht.y * 0.9 / (0.6 + dot(zur, zur) * 0.45) * (1.0 - 0.9 * g.glas);
 		}
 	}
 	f = ueber(f, ueber(g, fern, b.fern), an);
@@ -501,12 +515,16 @@ void fragment() {
 					vec3 rahmen = ist(8) ? srgb(vec3(0.36, 0.28, 0.23)) : (typ == 3 ? vec3(0.62, 0.62, 0.60) : vec3(0.74, 0.73, 0.69));
 					float wohn = zufall(vec2(floor(sp / 2.0) + 17.0, st) + floor(haus * 713.0));
 					bool buero = typ == 3 && haus > 0.6;
-					float licht_an = zuf > (buero ? 0.8 : 0.965) ? 4.0 : 1.0;
-					vec3 zimmer = vec3(buero ? 4.0 : mod(floor(wohn * 97.0), 8.0), m.y - eg - st * gesch - 0.12, LICHT_ZIMMER * (0.6 + 0.8 * fract(zuf * 7.0)) * licht_an);
+					// Zwei Fenster nebeneinander gehören meist zum selben Zimmer. In Büros brennt auch tagsüber Licht, abends seltener.
+					float zusammen = floor((sp + step(0.5, haus)) / 2.0);
+					float los = fract(zuf * 5.0) < 0.75 ? zufall(vec2(zusammen + 41.0, st) + floor(haus * 619.0)) : fract(zuf * 91.0);
+					float hell_an = brennt(los, buero ? mix(0.2, stadtlicht.z * 0.55, stadtlicht.y) : stadtlicht.z, max(punkt.x / pitch, punkt.y / gesch));
+					vec3 lampe = hell_an * mix(vec3(0.34), lampenfarbe(los) * (buero ? vec3(1.3, 1.6, 2.1) : vec3(1.7)), stadtlicht.y);
+					vec3 zimmer = vec3(buero ? 4.0 : mod(floor(wohn * 97.0), 8.0), m.y - eg - st * gesch - 0.12, LICHT_ZIMMER * (0.6 + 0.8 * fract(zuf * 7.0)));
 					int art = giebel ? 1 : (typ == 3 ? 1 : (fract(haus * 23.0) < 0.45 ? 2 : (fract(haus * 23.0) < 0.75 ? 3 : 1)));
 					float an = raster(p, h, zelle, punkt);
 					if (bogen) { an = mix(bogenfeld(p, h.x, -h.y, h.y, fw), an * 0.93, fern); }
-					fenster(f, p, h, bogen, art, glatt, rahmen, buero ? wohn * 0.3 + (wohn > 0.8 ? 0.55 : 0.0) : wohn, typ != 3 ? 0.165 : (buero ? 0.065 : 0.22), zuf, zimmer, an, b);
+					fenster(f, p, h, bogen, art, glatt, rahmen, buero ? wohn * 0.3 + (wohn > 0.8 ? 0.55 : 0.0) : wohn, typ != 3 ? 0.165 : (buero ? 0.065 : 0.22), zuf, zimmer, lampe, an, b);
 					if (fern < 1.0 && typ == 3 && !buero && fract(zuf * 31.0) < 0.35) { rollladen(f, p, h, h.y * (1.0 - 2.0 * fract(zuf * 57.0)), b); }
 				}
 			}
@@ -541,7 +559,7 @@ void fragment() {
 				float tuer = nr == (fract(los * 7.0) < 0.5 ? 0.0 : felder - 1.0) ? (fract(los * 19.0) < 0.5 ? -1.0 : 1.0) : 0.0;
 				vec2 mass = vec2(pitch * 0.5 - 0.30, 1.59);
 				float an = raster(p - vec2(0.0, mass.y), mass, vec2(pitch, EINZELN), punkt);
-				schaufenster(f, p, mass, felder < 1.5 ? 0.0 : (nr < 0.5 ? pitch * 0.5 : -pitch * 0.5), pitch * 2.0, l, pitch > 2.3 ? tuer : 0.0, rahmen, glatt * 0.9, zuf, an, b);
+				schaufenster(f, p, mass, felder < 1.5 ? 0.0 : (nr < 0.5 ? pitch * 0.5 : -pitch * 0.5), pitch * 2.0, l, ladenlicht(los), pitch > 2.3 ? tuer : 0.0, rahmen, glatt * 0.9, zuf, an, b);
 				// Schild: gestrichenes Brett oder einzelne Buchstaben auf dem Putz
 				vec2 t = vec2(u - (paar * 2.0 + felder * 0.5) * pitch, v - 3.60);
 				float breit = min(felder * pitch - 0.5, 6.4), zug = min(breit - 0.2, 3.9);
@@ -556,7 +574,7 @@ void fragment() {
 				vec3 lack = mit_brett ? (dot(brett, vec3(0.3, 0.6, 0.1)) > 0.12 ? vec3(0.05, 0.045, 0.045) : vec3(0.72, 0.66, 0.50)) : (dot(glatt, vec3(0.3, 0.6, 0.1)) > 0.16 ? vec3(0.06, 0.055, 0.05) : vec3(0.74, 0.70, 0.60));
 				f.sonne *= 1.0 - 0.85 * b.licht.z * schriftzug(t + b.licht.xy * dick, zug, l, b);
 				float schrift = schriftzug(t, zug, l, b);
-				f = ueber(f, Flaeche(lack, vec3(0.0), vec3(0.0, 0.0, 1.0), 0.0, f.hoehe, 1.0, 1.0, 0.4), schrift);
+				f = ueber(f, Flaeche(lack, mit_brett || fract(los * 91.0) < 0.4 ? vec3(0.0) : vec3(1.0, 0.88, 0.70) * 1.3 * stadtlicht.y, vec3(0.0, 0.0, 1.0), 0.0, f.hoehe, 1.0, 1.0, 0.4), schrift);
 			} else if (ist(16) && L > 7.0 && pitch > 2.0 && abs(sp - floor(n * 0.5)) < 0.5) {
 				// Hofeinfahrt: Korbbogen mit zweiflügeligem Holztor
 				float w = min(1.35, pitch * 0.5 - 0.22), oben = min(3.15, eg - 0.55);
@@ -585,7 +603,7 @@ void fragment() {
 				f.hoehe = max(f.hoehe, 0.03 * bogenfeld(p, w + 0.21, unten - 0.11, oben + 0.21, fk));
 				vec2 h = vec2(w, (oben - unten) * 0.5), q = p - vec2(0.0, (oben + unten) * 0.5);
 				float an = mix(bogenfeld(q, h.x, -h.y, h.y, fw), raster(q, h, vec2(pitch, EINZELN), punkt) * 0.9, fern);
-				fenster(f, q, h, true, 2, glatt, ist(8) ? srgb(vec3(0.30, 0.25, 0.22)) : vec3(0.70, 0.69, 0.65), 0.1, 0.0, zuf, vec3(mod(floor(zuf * 77.0), 8.0), (oben + unten) * 0.5, LICHT_ZIMMER), an, b);
+				fenster(f, q, h, true, 2, glatt, ist(8) ? srgb(vec3(0.30, 0.25, 0.22)) : vec3(0.70, 0.69, 0.65), 0.1, 0.0, zuf, vec3(mod(floor(zuf * 77.0), 8.0), (oben + unten) * 0.5, LICHT_ZIMMER), brennt(fract(zuf * 61.0), stadtlicht.z * stadtlicht.y, punkt.x / pitch) * lampenfarbe(zuf) * 1.7, an, b);
 			} else if (abs(sp - (ist(16) ? 0.0 : floor(n * 0.5))) < 0.5 && (L > 3.4 || fract(haus * 17.0 + L * 3.7) < 0.4)) {
 				vec2 h = vec2(0.56, 1.20), q = p - vec2(0.0, 1.24);
 				f.farbe = mix(f.farbe, hell, raster(q, h + 0.16, vec2(EINZELN), punkt));
@@ -608,7 +626,7 @@ void fragment() {
 				f.hoehe = max(f.hoehe, 0.025 * kasten(q, h + (typ == 6 ? 0.03 : 0.12), fk));
 				f.sonne *= 1.0 - 0.9 * raster(q + vec2(0.0, h.y + 0.17), vec2(h.x + 0.14, 0.035), vec2(pitch, EINZELN), punkt);
 				float wohn = 0.24 + 0.75 * zufall(vec2(sp, 23.0) + floor(haus * 419.0)); // unten hängt immer etwas vor dem Fenster
-				fenster(f, q, h, false, typ == 3 ? 1 : (fract(haus * 23.0) < 0.75 && fract(haus * 23.0) > 0.45 ? 3 : 1), glatt, ist(8) ? srgb(vec3(0.36, 0.28, 0.23)) : vec3(0.72, 0.71, 0.67), wohn, 0.21, zuf, vec3(mod(floor(zuf * 77.0), 8.0), min(eg * 0.54, H - 1.25) - 0.25, LICHT_ZIMMER), raster(q, h, vec2(pitch, EINZELN), punkt), b);
+				fenster(f, q, h, false, typ == 3 ? 1 : (fract(haus * 23.0) < 0.75 && fract(haus * 23.0) > 0.45 ? 3 : 1), glatt, ist(8) ? srgb(vec3(0.36, 0.28, 0.23)) : vec3(0.72, 0.71, 0.67), wohn, 0.21, zuf, vec3(mod(floor(zuf * 77.0), 8.0), min(eg * 0.54, H - 1.25) - 0.25, LICHT_ZIMMER), brennt(fract(zuf * 61.0), stadtlicht.z * stadtlicht.y, punkt.x / pitch) * lampenfarbe(zuf) * 1.7, raster(q, h, vec2(pitch, EINZELN), punkt), b);
 			}
 		}
 		if (typ == 5 && L > 3.5 && H > 6.0) {
@@ -644,7 +662,7 @@ void fragment() {
 		}
 	}
 	// Scheiben hängen nie ganz gerade im Rahmen und sind nicht ganz plan
-	vec3 schief = vec3((vec2(zufall(scheibe + haus * 31.0), zufall(scheibe + haus * 57.0 + 3.0)) - 0.5) * 0.035 + (vec2(rauschen(UV * 1.9 + haus * 9.0), rauschen(UV * 1.6 + 5.0)) - 0.5) * 0.02, 1.0);
+	vec3 schief = vec3((vec2(zufall(scheibe + haus * 31.0), zufall(scheibe + haus * 57.0 + 3.0)) - 0.5) * 0.035 + (vec2(rauschen(UV * 1.9 + haus * 9.0), rauschen(UV * 1.6 + 5.0)) - 0.5) * 0.006, 1.0);
 	vec3 n = normalize(mix(f.n, schief, f.glas));
 	n_sonne = normalize((VIEW_MATRIX * vec4(kippen(n, 1.0, nw, entlang, hinauf), 0.0)).xyz);
 	n = normalize(mix(vec3(0.0, 0.0, 1.0), n, smoothstep(0.2, 0.6, n.z))); // seitliche Normalen verträgt die Umgebungsverschattung nicht, sie sieht nur eine glatte Wand
@@ -654,10 +672,12 @@ void fragment() {
 	ALBEDO = f.farbe;
 	EMISSION = f.glut * (1.0 - schraeg);
 	ROUGHNESS = f.rau;
-	// In der Himmelskarte steht am Horizont heller Dunst. In Wirklichkeit spiegeln sich dort die Häuser gegenüber, erst darüber der Himmel.
-	vec3 spiegel = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n_wand), 0.0)).xyz;
-	float giebel = 0.26 + 0.20 * zufall(vec2(floor(atan(spiegel.x, spiegel.z) * 7.0), floor(haus * 50.0)));
-	float himmel = smoothstep(giebel - 0.02, giebel + 0.02, spiegel.y);
+	RADIANCE = spiegelbild(SCREEN_UV, CAMERA_POSITION_WORLD);
+	// Ohne Strahlen: In der Himmelskarte steht am Horizont heller Dunst. In Wirklichkeit spiegeln sich dort die Häuser gegenüber, erst
+	// darüber der Himmel.
+	vec3 blick = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n_wand), 0.0)).xyz;
+	float giebel = 0.26 + 0.20 * zufall(vec2(floor(atan(blick.x, blick.z) * 7.0), floor(haus * 50.0)));
+	float himmel = spiegelt(CAMERA_POSITION_WORLD) ? 1.0 : smoothstep(giebel - 0.02, giebel + 0.02, blick.y);
 	SPECULAR = mix(0.35, GLASGLANZ * mix(0.42, 1.0, himmel), f.glas);
 	AO = f.ao;
 	AO_LIGHT_AFFECT = 0.15;

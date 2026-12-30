@@ -126,6 +126,9 @@ func _far_houses(test: Node) -> void:
 	test.main.add_child(camera)
 	camera.make_current()
 	test.main.hud.visible = false
+	test.main.daylight.drift_to(0.0)
+	for i in 40:  # so lange braucht Godot für das neue Umgebungslicht
+		await tree.process_frame
 	tree.paused = true
 	var off := PackedFloat32Array()  # Unterschied je Bildfeld, nur wo es einen gibt
 	var light := PackedFloat32Array()

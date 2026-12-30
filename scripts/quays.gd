@@ -6,14 +6,16 @@ class_name Quays
 
 const FILE := "res://assets/stadt/ufer.res"  # Wasserspiegel, in den Metadaten die übrigen Ergebnisse
 const UNDER := 1.45  # so weit neben der Kante liegt das Bett noch unter dem Land, sonst ragt eine Zelle des Rasters vor die Mauer
-const DEPTH := 0.3   # Tiefe des Wassers wie in gebiet_bauen.gd
+const SHALLOW := 0.7   # Tiefe des Wassers in Metern, schmale Läufe sind flacher als breite. In OpenStreetMap fehlt sie, sie ist geschätzt.
+const DEEPEST := 1.9
+const SPEED := 1.0    # m/s in der Mitte eines drei Meter breiten Kanals, ebenfalls geschätzt
 const REACH := 4.5   # so weit vom Ufer wird das Land geglättet
 const TILE := 8      # Kantenlänge der Felder, in denen nach Ufern gesucht wird
 const METRE := 31.875  # so viele Stufen der Karte sind ein Meter
 
-static var lines: Array[Dictionary] = []   # je Ufer: points (u, v), land (Richtung zum Land), top (Höhe des Landes), bank (1 = Böschung), level (Wasserstand)
-static var mouths: Array[Dictionary] = []  # hier fließt ein Kanal unter die Straße: at (Mitte), out (Richtung hinein), wide, level, top
-static var surface := ArrayMesh.new()      # Wasserspiegel, genau dort, wo der Boden ausgespart ist
+static var lines: Array[Dictionary] = []   # je Ufer: points (u, v), land (Richtung zum Land), top (Höhe des Landes), bank (1 = Böschung), level (Wasserstand), foot (Höhe des Betts)
+static var mouths: Array[Dictionary] = []  # hier fließt ein Kanal unter die Straße: at (Mitte), out (Richtung hinein), wide, level, top, foot
+static var surface := ArrayMesh.new()      # Wasserspiegel, genau dort, wo der Boden ausgespart ist. UV = Strömung (Ost, Süd) in m/s, UV2 = Tiefe in Metern, Anteil Schaum
 static var shore := PackedByteArray()      # Zelle des Geländerasters -> 1, wo es ein Bett gibt
 static var _map := PackedByteArray()       # Abstand zum Ufer je Bildpunkt wie in boden_belag.png, aber ohne Brunnenbecken
 static var _side := 0
@@ -42,8 +44,9 @@ static func load_data(near: PackedFloat32Array, width: int) -> Array[PackedFloat
 		bed[spots[i]] = heights[i].y
 	return [land, bed]
 
-## Uferlinien suchen und mit allem, was daraus folgt, ablegen. ground: boden_belag.png, net: wasser.res mit den Wasserständen
-static func bake(near: PackedFloat32Array, width: int, ground: Image, net: Mesh) -> void:
+## Uferlinien suchen und mit allem, was daraus folgt, ablegen. ground: boden_belag.png, net: wasser.res mit den Wasserständen,
+## streams: die Wasserläufe in Fließrichtung, auch die überdeckten Strecken
+static func bake(near: PackedFloat32Array, width: int, ground: Image, net: Mesh, streams: Array[PackedVector2Array]) -> void:
 	ground.convert(Image.FORMAT_RG8)
 	_source = ground.get_data()
 	_side = ground.get_width()
@@ -81,6 +84,7 @@ static func bake(near: PackedFloat32Array, width: int, ground: Image, net: Mesh)
 	for line in _trace():  # die Enden sind jetzt gerade abgeschnitten
 		_survey(line, level, near, width)
 	_source = PackedByteArray()
+	_measure(streams, level, width)
 	var grids := _shape(near, width, level)
 	var spots := PackedInt32Array()
 	var heights := PackedVector2Array()  # Land und Bett
@@ -91,7 +95,7 @@ static func bake(near: PackedFloat32Array, width: int, ground: Image, net: Mesh)
 	surface.set_meta("ufer", {seite = _side, karte = _map.compress(FileAccess.COMPRESSION_ZSTD), zellen = shore.compress(FileAccess.COMPRESSION_ZSTD),
 			linien = lines, enden = mouths, felder = PackedVector2Array(_tiles.keys()), punkte = spots, hoehen = heights})
 	ResourceSaver.save(surface, FILE, ResourceSaver.FLAG_COMPRESS)
-	print("         %d Ufer, %d Stirnwände" % [lines.size(), mouths.size()])
+	print("         %d Ufer, %d Stirnwände, Strömung an %d Stellen" % [lines.size(), mouths.size(), _runs.size()])
 
 ## Karte für boden.gdshader und rasen.gdshader
 static func texture() -> ImageTexture:
@@ -311,6 +315,78 @@ static func _cut(p: Vector2, out: Vector2, level: Dictionary, width: int) -> voi
 				var i := y * _side + x
 				_map[i] = mini(_map[i], clampi(roundi(127.5 - along * METRE), 2, 255))  # null hieße für boden.gdshader: Wasser hier ist ein Brunnenbecken
 
+# ---------------------------------------------------------------- Strömung
+
+const AROUND := 9.0  # so weit prägt ein Lauf das Wasser ringsum. Weiter weg steht es, etwa in einem Teich.
+static var _runs: Array[Dictionary] = []  # alle zwei Meter entlang der Läufe: at (u, v), way, wide, fall (Gefälle), pace
+static var _near_runs := {}  # Feld von AROUND Metern -> Nummern
+
+## Tempo aus Breite und Gefälle: Durch eine enge Stelle muss dasselbe Wasser schneller hindurch
+static func _measure(streams: Array[PackedVector2Array], level: Dictionary, width: int) -> void:
+	for stream in streams:
+		var first := _runs.size()
+		for i in stream.size() - 1:
+			var way := stream[i].direction_to(stream[i + 1])
+			var parts := maxi(roundi(stream[i].distance_to(stream[i + 1]) / 2.0), 1)
+			for k in parts:
+				var at := stream[i].lerp(stream[i + 1], (k + 0.5) / parts) - City.AREA.position
+				if at.x < 4.0 or at.y < 4.0 or at.x > City.AREA.size.x - 4.0 or at.y > City.AREA.size.y - 4.0:
+					continue
+				var run := {at = at, way = way, wide = NAN, fall = 0.0}
+				if water(at.x, at.y) > 0.2:
+					run.wide = _across(at, way).z
+					var up := _level_at(at - way * 2.0, level, width)
+					var down := _level_at(at + way * 2.0, level, width)
+					run.fall = 0.0 if is_nan(up) or is_nan(down) else clampf((up - down) / 4.0, 0.0, 0.25)
+				_runs.append(run)
+		for i in range(first, _runs.size()):  # entlang des Laufs mitteln, denn das Wasser reagiert träge
+			var wide := 0.0
+			var fall := 0.0
+			var weight := 0.0
+			for k in range(maxi(i - 3, first), mini(i + 4, _runs.size())):
+				if not is_nan(_runs[k].wide):
+					var w := 1.0 / (1.0 + absf(k - i))
+					wide += _runs[k].wide * w
+					fall += _runs[k].fall * w
+					weight += w
+			_runs[i].smooth = wide / weight if weight > 0.0 else 3.0
+			_runs[i].slope = fall / weight if weight > 0.0 else 0.0
+	for i in _runs.size():
+		_near_runs.get_or_add(Vector2i((_runs[i].at / AROUND).floor()), []).append(i)
+
+## Wasser an einer Ecke des Rasters: Strömung in m/s, Tiefe, Anteil Schaum
+static func _current(p: Vector2) -> Vector4:
+	var way := Vector2.ZERO
+	var wide := 0.0
+	var fall := 0.0
+	var weight := 0.0
+	var close := INF
+	var tile := Vector2i((p / AROUND).floor())
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			for i: int in _near_runs.get(tile + Vector2i(x, y), []):
+				var far: float = p.distance_to(_runs[i].at)
+				if far > AROUND:
+					continue
+				var w := 1.0 / pow(far * far + 1.0, 2.0)
+				close = minf(close, far)
+				way += _runs[i].way * w
+				wide += _runs[i].smooth * w
+				fall += _runs[i].slope * w
+				weight += w
+	if weight == 0.0:  # Teiche und Becken stehen und werden vom Ufer zur Mitte hin tiefer
+		return Vector4(0.0, 0.0, 0.35 + 0.36 * clampf(water(p.x, p.y), 0.0, 4.0), 0.0)
+	wide /= weight
+	fall /= weight
+	var rough := smoothstep(0.045, 0.13, fall)
+	var bank := water(p.x, p.y)
+	var pace := SPEED * pow(3.0 / clampf(wide, 1.6, 14.0), 0.6) * (1.0 + 9.0 * fall) * lerpf(0.4, 1.0, smoothstep(-0.2, 1.0, bank)) * smoothstep(AROUND, AROUND * 0.6, close)
+	way = way.normalized()
+	var inward := Vector2(water(p.x + 0.7, p.y) - water(p.x - 0.7, p.y), water(p.x, p.y + 0.7) - water(p.x, p.y - 0.7)).normalized()
+	if bank < 0.9 and way.dot(inward) < 0.0 and not mouths.any(func(m): return p.distance_to(m.at) < m.wide):  # an der Mauer entlang, nicht hinein
+		way = (way - inward * way.dot(inward) * smoothstep(0.9, 0.2, bank)).normalized()
+	return Vector4(way.x * pace, way.y * pace, clampf((0.45 + 0.35 * wide) * (1.0 - 0.45 * rough), SHALLOW, DEEPEST), rough)
+
 # ---------------------------------------------------------------- Höhen
 
 ## Eine Uferlinie begradigen und an jedem Punkt Wasserstand und Höhe des Landes bestimmen
@@ -416,6 +492,11 @@ static func _shape(near: PackedFloat32Array, width: int, level: Dictionary) -> A
 		for i in line.points.size():
 			line.top[i] = Terrain._between(land, width, line.points[i].x, line.points[i].y)
 	var bed := land.duplicate()
+	var currents := {}  # Punkt des Geländerasters -> Strömung, Tiefe, Schaum
+	var current := func(node: int) -> Vector4:
+		if not currents.has(node):
+			currents[node] = _current(Vector2(node % width, node / width))
+		return currents[node]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
@@ -438,15 +519,24 @@ static func _shape(near: PackedFloat32Array, width: int, level: Dictionary) -> A
 						if not number.has(node):
 							number[node] = number.size()
 							var m := int(place[node])
+							var runs: Vector4 = current.call(node)
+							tool.set_uv(Vector2(runs.x, runs.y))
+							tool.set_uv2(Vector2(runs.z, runs.w))
 							tool.add_vertex(Vector3(x + k.x + City.AREA.position.x, lerpf(stand[m], stand[m + 1], place[node] - m) if away[node] < INF else level.get(node, stand_here), y + k.y + City.AREA.position.y))
 						corners.append(number[node])
 					for k: int in [0, 1, 2, 0, 2, 3]:
 						tool.add_index(corners[k])
 				if d > -UNDER:
-					bed[at] = minf(land[at], stand_here - DEPTH)
+					bed[at] = minf(land[at], stand_here - current.call(at).z)
 					for cell: int in [0, 1, width, width + 1]:
 						shore[maxi(at - cell, 0)] = 1
 	surface = tool.commit()
+	for line in lines:
+		line.foot = PackedFloat32Array()
+		for i in line.points.size():
+			line.foot.append(line.level[i] - _current(line.points[i]).z)
+	for mouth in mouths:
+		mouth.foot = mouth.level - _current(mouth.at).z
 	return [land, bed]
 
 ## Über einem überdeckten Kanal zeigt das Höhenmodell oft noch den Graben. Er wird von Seite zu Seite zugeschüttet und geglättet.
@@ -490,8 +580,8 @@ static func _fill(land: PackedFloat32Array, near: PackedFloat32Array, away: Pack
 
 const FACE := Color("958c7e")
 const WET := Color("5f6350")  # dicht über dem Wasser ist der Stein dunkel und grün
-const BAND := 0.62            # so weit über dem Fuß der Mauer
-const FOOT := 0.5             # so tief steht sie unter dem Wasserspiegel
+const BAND := 0.12            # so weit über dem Wasserspiegel
+const FOOT := 0.4             # so tief steht sie im Bett
 
 static func build(city: City) -> void:
 	var cells := {}  # Feld -> {mauer: SurfaceTool, faces: Kollision}
@@ -567,14 +657,15 @@ static func _wall(cells: Dictionary, line: Dictionary) -> void:
 			var q: Vector2 = CAP[k + 1]
 			var normal := (side * (p.y - q.y) + Vector3.UP * (q.x - p.x)).normalized()
 			_quad(cell.mauer, [a + out_a * p.x + Vector3.UP * p.y, b + out_b * p.x + Vector3.UP * p.y, b + out_b * q.x + Vector3.UP * q.y, a + out_a * q.x + Vector3.UP * q.y], normal, STONE)
-		var foot_a := Vector3(a.x, line.level[i] - FOOT, a.z)
-		var foot_b := Vector3(b.x, line.level[i + 1] - FOOT, b.z)
+		var foot_a := Vector3(a.x, line.foot[i] - FOOT, a.z)
+		var foot_b := Vector3(b.x, line.foot[i + 1] - FOOT, b.z)
 		cell.faces.append_array([foot_a, foot_b, b, foot_a, b, a])
 		if _at_mouth((points[i] + points[i + 1]) / 2.0, Vector2(side.x, side.z), minf(line.top[i], line.top[i + 1])):
 			continue
-		var wet := Vector3.UP * BAND
-		_quad(cell.mauer, [foot_a, foot_b, foot_b + wet, foot_a + wet], -side, WET)
-		_quad(cell.mauer, [foot_a + wet, foot_b + wet, b, a], -side, FACE)
+		var wet_a := Vector3(a.x, line.level[i] + BAND, a.z)
+		var wet_b := Vector3(b.x, line.level[i + 1] + BAND, b.z)
+		_quad(cell.mauer, [foot_a, foot_b, wet_b, wet_a], -side, WET)
+		_quad(cell.mauer, [wet_a, wet_b, b, a], -side, FACE)
 
 ## Liegt dieses Stück der Mauer auf der Stirnwand eines Kanals? Dann merkt sie sich, wie hoch das Land hier ist.
 static func _at_mouth(p: Vector2, out: Vector2, top: float) -> bool:
@@ -589,15 +680,17 @@ static func _at_mouth(p: Vector2, out: Vector2, top: float) -> bool:
 static func _mouth(cells: Dictionary, mouth: Dictionary) -> void:
 	const DEEP := 1.3
 	const DARK := Color("211e1a")
+	const IRON := Color("3a3733")
 	const PARTS := 8
 	var ahead := Vector3(mouth.out.x, 0, mouth.out.y)
 	var side := Vector3(-ahead.z, 0, ahead.x)
-	var foot := Vector3(mouth.at.x + City.AREA.position.x, mouth.level - FOOT, mouth.at.y + City.AREA.position.y)
+	var foot := Vector3(mouth.at.x + City.AREA.position.x, mouth.foot - FOOT, mouth.at.y + City.AREA.position.y)
 	var tall: float = mouth.top - foot.y
+	var under: float = mouth.level - foot.y  # so weit steht sie unter Wasser
 	var wide: float = mouth.wide / 2.0 + 0.15
 	var gap := maxf(wide - 0.45, 0.4)
-	var high := minf(tall - 0.27, FOOT + 1.2)  # Scheitel der Öffnung
-	var rise := clampf((high - FOOT - 0.4) * 0.6, 0.0, gap * 0.35)
+	var high := minf(tall - 0.27, under + 1.2)  # Scheitel der Öffnung
+	var rise := clampf((high - under - 0.4) * 0.6, 0.0, gap * 0.35)
 	var tool: SurfaceTool = _cell(cells, foot).mauer
 	var edge := func(x: float) -> Vector3:  # Oberkante: Dort liegen die Platten
 		var p: Vector2 = mouth.at + Vector2(side.x, side.z) * x
@@ -605,7 +698,7 @@ static func _mouth(cells: Dictionary, mouth: Dictionary) -> void:
 	for hand: float in [-1.0, 1.0]:
 		var inner := foot + side * hand * gap
 		var outer := foot + side * hand * wide
-		var wet := Vector3.UP * BAND
+		var wet := Vector3.UP * (under + BAND)
 		_quad(tool, [inner, outer, outer + wet, inner + wet], -ahead, WET)
 		_quad(tool, [inner + wet, outer + wet, edge.call(hand * wide), edge.call(hand * gap)], -ahead, FACE)
 		var jamb := foot + side * hand * gap
@@ -618,6 +711,16 @@ static func _mouth(cells: Dictionary, mouth: Dictionary) -> void:
 		_quad(tool, [a, b, edge.call(gap * y), edge.call(gap * x)], -ahead, FACE)
 		_quad(tool, [a, b, b + ahead * DEEP, a + ahead * DEEP], Vector3.DOWN, DARK)
 		_quad(tool, [Vector3(a.x, foot.y, a.z) + ahead * DEEP, Vector3(b.x, foot.y, b.z) + ahead * DEEP, b + ahead * DEEP, a + ahead * DEEP], -ahead, Color("080706"))
+	# Rechen: Er hält Treibgut und Schwimmer auf
+	var bars := maxi(roundi(gap * 2.0 / 0.17), 3)
+	for k in range(1, bars):
+		var x := lerpf(-1.0, 1.0, float(k) / bars)
+		var low := foot + side * gap * x - ahead * 0.06
+		var up := Vector3.UP * (high - rise * x * x + 0.05)
+		for face: Array in [[-ahead, side], [-side, -ahead], [side, ahead]]:
+			var out: Vector3 = face[0] * 0.018
+			var wide_by: Vector3 = face[1] * 0.018
+			_quad(tool, [low + out - wide_by, low + out + wide_by, low + out + wide_by + up, low + out - wide_by + up], face[0], IRON)
 
 static func _quad(tool: SurfaceTool, corners: Array, normal: Vector3, color: Color) -> void:
 	var turned: bool = (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0  # Godot: Vorderseite im Uhrzeigersinn

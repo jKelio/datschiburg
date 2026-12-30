@@ -42,7 +42,10 @@ static var _queues := {}   # Kreuzung -> wer davor wartet oder gleich ankommt
 
 static var people: Array[ArrayMesh] = []  # wer am Steuer sitzt
 
-var limit := MOST  # im Selbsttest auch einmal weniger
+var limit := MOST:  # im Selbsttest auch einmal weniger. Gilt sofort, gezählt wird sonst nur einmal in der Sekunde
+	set(most):
+		limit = most
+		_wanted = mini(_wanted, most)
 var rng := RandomNumberGenerator.new()
 var _beat := 0
 var _last := Vector3.INF

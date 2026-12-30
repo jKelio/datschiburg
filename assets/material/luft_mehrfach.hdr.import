@@ -2,22 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnmhn372crcex"
-path.bptc="res://.godot/imported/himmel.hdr-a49866437780ade65e00c6d6cd9e853e.bptc.ctex"
+uid="uid://doklpeyvihi01"
+path="res://.godot/imported/luft_mehrfach.hdr-54c07e4829751da1d780fa9c20a585e7.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/material/himmel.hdr"
-dest_files=["res://.godot/imported/himmel.hdr-a49866437780ade65e00c6d6cd9e853e.bptc.ctex"]
+source_file="res://assets/material/luft_mehrfach.hdr"
+dest_files=["res://.godot/imported/luft_mehrfach.hdr-54c07e4829751da1d780fa9c20a585e7.ctex"]
 
 [params]
 
-compress/mode=2
-compress/high_quality=true
+compress/mode=0
+compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

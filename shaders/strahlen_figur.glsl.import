@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://sbsfpn5v2bns"
+path="res://.godot/imported/strahlen_figur.glsl-a49142f648605322798410bb29a54b6d.res"
+
+[deps]
+
+source_file="res://shaders/strahlen_figur.glsl"
+dest_files=["res://.godot/imported/strahlen_figur.glsl-a49142f648605322798410bb29a54b6d.res"]
+
+[params]
+

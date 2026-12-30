@@ -80,6 +80,7 @@ const REST := 0.16  # Länge der ausgefederten Aufhängung
 const FAR := 70.0  # so weit sieht man durch die Scheiben
 const SEATED := 0.96  # so groß sitzen alle im Wagen, sonst ragt der Größte durchs Dach
 const DOOR_ANGLE := deg_to_rad(68.0)  # so weit geht eine Tür auf
+const DRAUGHT := 0.62  # so tief liegt es schwimmend im Wasser
 static var GRAVITY: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 var model := "kompakt"
@@ -104,6 +105,7 @@ signal jolted(blow: float, was: float)
 const CALM := 0.8          # darunter ist ein Stoß vorbei
 var jolt := 0.0            # so viel Tempoänderung hat sich in den letzten Takten gesammelt
 var blow := 0.0            # größter Wert des laufenden Stoßes, 0 zwischen zwei Stößen
+var afloat := false        # treibt im Wasser
 var seized := false        # der Führerschein ist weg: Der Wagen bremst bis zum Stand, Gas hilft nicht mehr
 var _before := Vector3.ZERO
 var _wheels: Array[VehicleWheel3D] = []
@@ -281,6 +283,7 @@ func _feel() -> void:
 
 func _physics_process(delta: float) -> void:
 	_feel()
+	_float()
 	var v := forward_speed()
 	if not driven or held:
 		braking = driven
@@ -320,6 +323,22 @@ func _physics_process(delta: float) -> void:
 	_show_lights()
 	if is_tipped() and linear_velocity.length() < 1.5 or Input.is_action_just_pressed("aufrichten"):
 		_stand_up()
+
+## Im Wasser schwimmt es auf und treibt mit der Strömung: Auftrieb und Reibung an vier Stellen unter dem Blech
+func _float() -> void:
+	afloat = false
+	if Quays.depth(Crowd.flat(global_position)) < -3.0:
+		return
+	for x: float in [-0.4, 0.4]:
+		for z: float in [-0.38, 0.38]:
+			var spot := to_global(Vector3(size.x * x, 0.0, size.z * z))
+			var here := Water.at(Crowd.flat(spot))
+			var deep := here.x - spot.y
+			if deep > 0.0:
+				afloat = true
+				var off := spot - global_position
+				var drag := (Vector3(here.y, 0, here.z) - linear_velocity - angular_velocity.cross(off)) * Vector3(0.9, 2.4, 0.9)
+				apply_force((Vector3.UP * 9.8 * minf(deep / DRAUGHT, 1.8) + drag) * mass / 4.0, off)
 
 ## Liegt es auf der Seite oder auf dem Dach?
 func is_tipped() -> bool:

@@ -59,7 +59,7 @@ vec3 beule(vec3 ort, vec3 n, float h) {
 vec3 entfaerben(vec3 c, float m) { return mix(c, vec3(dot(c, vec3(0.30, 0.59, 0.11))), m); }
 
 const vec3 GLAS = vec3(0.017, 0.020, 0.024); // Fensterglas: dunkler Raum dahinter, die Spiegelung kommt von der Engine
-const float GLASGLANZ = 0.72; // SPECULAR für zwei Glasflächen, also 8 %
+const float GLASGLANZ = 0.86; // SPECULAR für die Flächen einer Doppelscheibe, zusammen 12 %
 
 vec3 wellen(vec2 p, float zeit) { // Normale einer Wasserfläche im Weltraum
 	vec2 g = vec2(0.0);

@@ -3,7 +3,8 @@ extends Node
 ## Vergleichsbilder von festen Standpunkten: godot --path . -- --fotos
 ## Bilder von anderen Stellen: --fotos --blick=Ost,Höhe,Nord,Ost,Höhe,Nord (Kamera, dann Ziel, mehrere mit ; trennen)
 ## Alle Automodelle auf zwei Bögen: --fotos --autos
-## Prüfungen und Bögen zu einem Thema aus THEMES: --test --nur-ampeln, --fotos --figuren
+## Andere Uhrzeiten, jede Ansicht zu jeder davon: --fotos --uhr=16,20.1,21.35,23.5
+## Prüfungen und Bögen zu einem Thema aus THEMES: --test --nur-ampeln (auch mehrere nacheinander), --fotos --figuren
 ## Bilder landen in user://test (oder im Ordner hinter --bilder=).
 
 const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), beide Höhen ab dem Boden unter der Kamera
@@ -40,7 +41,7 @@ const VIEWS := {  # Kamera (Ost, Höhe, Nord), Blickziel (Ost, Höhe, Nord), bei
 }
 
 ## Jedes Thema hat eine eigene Datei pruefung_<Thema>.gd mit run(test), auf Wunsch auch mit sheets(test, camera)
-const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "menue", "taxi", "missionen", "punkte"]
+const THEMES := ["ampeln", "figuren", "haeuser", "look", "ton", "bahnhof", "moritz", "zeughaus", "zuege", "ufer", "wasser", "himmel", "strahlen", "menue", "taxi", "missionen", "punkte"]
 
 var main: Node
 var folder := "user://test"
@@ -61,9 +62,12 @@ func _ready() -> void:
 func _photos() -> void:
 	var only := ""
 	var views := VIEWS.duplicate()
+	var hours := PackedFloat64Array([16.0])
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--nur="):
 			only = a.trim_prefix("--nur=")
+		elif a.begins_with("--uhr="):
+			hours = a.trim_prefix("--uhr=").split_floats(",")
 		elif a.begins_with("--blick="):
 			views.clear()
 			for text in a.trim_prefix("--blick=").split(";"):
@@ -92,8 +96,16 @@ func _photos() -> void:
 		Passerby.viewer = rig.camera.global_position
 		main.set_process(false)  # sonst rückt main.gd die Passanten wieder zur Spielfigur
 		await ticks(20)
-		await shot(id)
-		print("Bild %-18s %s" % [id, await _frame_time()])
+		for hour in hours:
+			var file := id if hours.size() == 1 else "%s_%04d" % [id, roundi(hour * 100.0)]
+			if hour != main.daylight.hour:
+				main.daylight.hour = hour
+				main.daylight.goal = hour
+				main.daylight.show_time(hour)
+				for i in 30:  # so lange braucht das Umgebungslicht
+					await get_tree().process_frame
+			await shot(file)
+			print("Bild %-18s %s" % [file, await _frame_time()])
 	await ticks(3)
 	get_tree().quit()
 
@@ -158,12 +170,13 @@ func _run() -> void:
 		print("ERGEBNIS: %d Fehler" % failed)
 		get_tree().quit(failed)
 		return
-	for theme: String in THEMES:
-		if "--nur-" + theme in OS.get_cmdline_user_args():
-			await _theme(theme).run(self)
-			print("ERGEBNIS: %d Fehler" % failed)
-			get_tree().quit(failed)
-			return
+	var some := THEMES.filter(func(theme: String): return "--nur-" + theme in OS.get_cmdline_user_args())
+	for theme: String in some:
+		await _theme(theme).run(self)
+	if some:
+		print("ERGEBNIS: %d Fehler" % failed)
+		get_tree().quit(failed)
+		return
 	check("Figur steht auf dem Boden", player.is_on_floor() and absf(_above_ground(player)) < 0.1, "%.2f m" % _above_ground(player))
 	check("Häuser geladen", main.city.houses > 8000, "%d Gebäude" % main.city.houses)
 	var sources: Label = main.hud.get_node("Quellen")
@@ -245,6 +258,12 @@ func _run() -> void:
 	main._rescue()
 	await ticks(20)
 	check("Zurück auf die Straße", player.is_on_floor() and player.position.distance_to(main.hud.street_near(player.position)) < 1.0)
+	var street: Vector3 = player.position
+	player.position = Terrain.on(-580, -590, 0.1)  # die nächste benannte Stelle liegt hier hinter der Wand am Kartenrand
+	main._rescue()
+	await ticks(45)
+	check("Am Kartenrand kommt man dabei nicht hinter die Wand", player.is_on_floor() and City.AREA.grow(-4.0).has_point(Crowd.flat(player.position)), "steht bei %s" % player.position.round())
+	player.position = street
 	var moving: Array = main.trams.map(func(t: Tram): return t.offset)
 	await ticks(180)
 	var rolled: int = range(moving.size()).filter(func(i): return absf(main.trams[i].offset - moving[i]) > 1.0).size()

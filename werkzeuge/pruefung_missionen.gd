@@ -363,6 +363,7 @@ func _datschi() -> bool:
 		and "Lechviertel" in _said() and main.hud._order.text == "Auftrag: Bäckerei im Lechviertel", "%s, Taxi %s" % [main.hud._order.text, Taxi.State.keys()[taxi.state]])
 	await _drive_to(Missions.BAKERY, Missions.BAKERY_REACH - 2.0)
 	await drive._wait(func(): return story.step == Missions.Step.FETCH, 30.0)
+	await drive._wait(func(): return taxi.state == Taxi.State.ALIGHTING, 10.0)  # fährt gerade eine Bahn vorbei, wartet sie die ab
 	await test.ticks(60)
 	var early: bool = taxi.state == Taxi.State.ALIGHTING
 	await _get_out()  # man steigt aus, während sie noch aussteigt

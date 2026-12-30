@@ -216,6 +216,7 @@ func _check_car_lights() -> void:
 	var camera := Camera3D.new()
 	main.add_child(camera)
 	camera.make_current()
+	await test.ticks(40)  # bis dahin steht das erste Spiegelbild, siehe Reflections._settling
 	var seen := []
 	for model in ["kompakt", "taxi"]:
 		var car: Car = main.cars.filter(func(c: Car): return c.model == model)[0]
@@ -226,7 +227,7 @@ func _check_car_lights() -> void:
 		await test.ticks(2)  # kurz nach dem Start schreibt ihm die Physik sonst noch einmal die alte Lage zurück
 		for rear in [true, false]:
 			_pose(car, camera, 0.0 if rear else PI)
-			await test.ticks(3)
+			await test.ticks(16)  # Reflections sieht nur alle 0,2 s nach, was sich spiegelt
 			var off := await _picture(car, 0, false)
 			var left := Vector2i.ZERO
 			for i in 40:  # bis er leuchtet

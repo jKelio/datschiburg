@@ -170,12 +170,7 @@ static func build(city: City) -> void:
 		plane.subdivide_depth = int(side.size.y / FAR_STEP) - 1
 		var c := side.get_center()
 		_ground(city, plane, mat, Vector3(c.x, 0, c.y), AABB(Vector3(-side.size.x / 2, -60, -side.size.y / 2), Vector3(side.size.x, 120, side.size.y)))
-	var water := MeshInstance3D.new()
-	water.mesh = Quays.surface
-	water.material_override = ShaderMaterial.new()
-	water.material_override.shader = load("res://shaders/wasser.gdshader")
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	city.add_child(water)
+	Water.build(city)
 	body = StaticBody3D.new()
 	var ground := CollisionShape3D.new()
 	var shape := HeightMapShape3D.new()  # quadratisch, sonst macht Jolt ein Netz aus Millionen Dreiecken daraus

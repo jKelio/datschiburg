@@ -107,9 +107,15 @@ func _nearest(p: Vector2) -> int:
 			best = i
 	return best
 
+## Nächste benannte Stelle, an der man auch stehen kann: Am Kartenrand liegen einige hinter der unsichtbaren Wand, dort
+## fiele man aus der Welt
 func street_near(at: Vector3) -> Vector3:
-	var p := _spots[_nearest(Vector2(at.x, at.z))]
-	return Terrain.on(p.x, p.y)
+	var p := Vector2(at.x, at.z)
+	var best := Vector2.INF
+	for spot in _spots:
+		if City.AREA.grow(-10.0).has_point(spot) and p.distance_squared_to(spot) < p.distance_squared_to(best):
+			best = spot
+	return Terrain.on(best.x, best.y)
 
 func place_at(p: Vector2) -> String:
 	var i := _nearest(p)

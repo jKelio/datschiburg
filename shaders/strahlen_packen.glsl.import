@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c1bnvmybfmk0s"
+path="res://.godot/imported/strahlen_packen.glsl-7e18f9a4228b927f821af5f282122a43.res"
+
+[deps]
+
+source_file="res://shaders/strahlen_packen.glsl"
+dest_files=["res://.godot/imported/strahlen_packen.glsl-7e18f9a4228b927f821af5f282122a43.res"]
+
+[params]
+

@@ -65,6 +65,9 @@ var sounds := {}   # Name -> Ton
 var rpm := 0.0     # gedachte Drehzahl des eigenen Motors
 var gear := 0
 var _kinds := {}   # Name ohne Nummer -> alle Fassungen
+var _wet := false  # die Spielfigur ist im Wasser
+var _climbs := false
+var _stroke := 0.0
 var _all: Array[Node] = []
 var _beat := 0
 var _ear := Vector2.ZERO
@@ -237,6 +240,7 @@ func _physics_process(delta: float) -> void:
 		9: _choose_places()
 		11: _tell_time()
 		2, 10: _warn(delta * 8.0)
+	_own_strokes(delta)
 	_own_steps(delta)
 	_own_car(delta)
 	_steps_around(delta)
@@ -304,8 +308,31 @@ func surface(at: Vector3) -> String:
 		return "wiese"
 	return "kies" if Crowd._pixel(Crowd._wet, p, 2, 0) > 127 else "stein"
 
+## Eintauchen, Schwimmzüge und das Wasser, das beim Hochziehen von der Kleidung läuft
+func _own_strokes(delta: float) -> void:
+	var who: Player = main.player
+	var wet := who.active and (who.swimming or who.climbing)
+	if wet and not _wet:
+		_once("platsch", lerpf(-16.0, -4.0, clampf(who.plunge / 9.0, 0.0, 1.0)), randf_range(0.92, 1.06))
+		_stroke = 0.0
+	elif who.climbing and not _climbs:
+		_once("schwimmen", -8.0, randf_range(0.85, 0.95))
+	_wet = wet
+	_climbs = who.climbing
+	if not who.swimming:
+		return
+	var here := Water.flow(Crowd.flat(who.global_position))
+	var pace := (Crowd.flat(who.velocity) - here).length()
+	_stroke += delta * (0.35 + 0.45 * pace)
+	if _stroke >= 1.0:
+		_stroke -= 1.0
+		_once("schwimmen", -20.0 + minf(pace * 5.0, 9.0), randf_range(0.92, 1.1))
+
 func _own_steps(delta: float) -> void:
 	var who: Player = main.player
+	if who.swimming or who.climbing:
+		_aloft = 0.0
+		return
 	var fast := Crowd.flat(who.velocity).length()
 	var gait := -1
 	if who.active and fast >= 0.3:

@@ -325,6 +325,33 @@ def bach(z, n):
     return x
 
 
+def platsch(z, wucht):
+    """Jemand fällt ins Wasser: dumpfer Schlag, die aufreißende Oberfläche, dann blubbert es und die Tropfen fallen zurück"""
+    n = int((1.1 + .7 * wucht) * RATE)
+    t = np.arange(n) / RATE
+    x = rauschen(z, n, (40, -20), (90, -2), (170, 0), (420, -8), (1200, -26), (9000, -60)) * np.minimum(t / .004, 1) * np.exp(-t / (.07 + .05 * wucht)) * 1.5
+    x += rauschen(z, n, (200, -30), (700, -7), (1800, 0), (4200, -2), (9000, -10), (16000, -24)) * np.minimum(t / .02, 1) * np.exp(-t / (.13 + .12 * wucht))
+    blubb = np.zeros(n)
+    blasen(z, blubb, 230, 220, 1500, .9)
+    x += blubb * np.clip((t - .05) / .1, 0, 1) * np.exp(-np.maximum(t - .15, 0) / (.22 + .2 * wucht))
+    tropfen = np.zeros(n)
+    blasen(z, tropfen, 150, 1500, 6500, 1.1)
+    x += tropfen * np.clip((t - .2) / .15, 0, 1) * np.exp(-np.maximum(t - .4, 0) / (.2 + .15 * wucht)) * .8
+    return raender(x, 1, 180)
+
+
+def schwimmzug(z):
+    """Ein Zug mit den Armen: das Wasser rauscht auf und gluckst"""
+    n = int(1.05 * RATE)
+    t = np.arange(n) / RATE
+    x = rauschen(z, n, (90, -24), (260, -6), (600, 0), (1500, -4), (3600, -12), (9000, -30)) * np.sin(np.pi * np.clip(t / .75, 0, 1)) ** 1.6
+    x += rauschen(z, n, (900, -26), (2200, -4), (4500, 0), (9000, -10), (16000, -26)) * np.clip((t - .1) / .08, 0, 1) * np.exp(-np.maximum(t - .18, 0) / .13) * .35
+    blubb = np.zeros(n)
+    blasen(z, blubb, 60, 260, 1300, .9)
+    x += blubb * np.sin(np.pi * np.clip((t - .15) / .8, 0, 1))
+    return raender(x, 30, 160)
+
+
 def stadt(z, n):
     """Ferner Verkehr, links und rechts verschieden, dazwischen ziehen einzelne Autos in der Ferne vorbei"""
     form = ((20, -24), (45, -6), (90, 0), (200, -4), (420, -9), (900, -14), (2000, -24), (5000, -40), (20000, -70))
@@ -575,6 +602,8 @@ TOENE = {
     'bahn': lambda: (schleife('bahn_motor', bahn_motor, 3), schleife('bahn_rollen', bahn_rollen, 4), einzeln('bahn_glocke', bahn_glocke(zufall('glocke')))),
     'brunnen': lambda: schleife('brunnen', brunnen, 11, 96),
     'bach': lambda: schleife('bach', bach, 13, 80),
+    'platsch': lambda: [einzeln('platsch_%d' % (i + 1), platsch(zufall('platsch%d' % i), w), -18) for i, w in enumerate((.5, 1.))],
+    'schwimmen': lambda: [einzeln('schwimmen_%d' % i, schwimmzug(zufall('schwimmen%d' % i)), -24) for i in (1, 2, 3, 4)],
     'stadt': lambda: schleife('stadt', stadt, 40, 96),
     'tauben': lambda: [einzeln('tauben_%d' % i, fluegel(zufall('tauben%d' % i))) for i in (1, 2)],
     'perlach': lambda: (einzeln('perlach_viertel', glocke(zufall('viertel'), PERLACH_VIERTEL, 620, 6), kbit=96),

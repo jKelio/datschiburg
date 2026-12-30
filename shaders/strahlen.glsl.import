@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dfrlino46500q"
+path="res://.godot/imported/strahlen.glsl-e4c0f24963e7ba4a85e82ef424e7bf4b.res"
+
+[deps]
+
+source_file="res://shaders/strahlen.glsl"
+dest_files=["res://.godot/imported/strahlen.glsl-e4c0f24963e7ba4a85e82ef424e7bf4b.res"]
+
+[params]
+

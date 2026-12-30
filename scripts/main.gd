@@ -20,6 +20,9 @@ var pause_menu := PauseMenu.new()
 var taxi := Taxi.new()
 var missions := Missions.new()
 var licence := Licence.new()
+var daylight := Daylight.new()
+var lamps := Lamps.new()
+var reflections := Reflections.new()
 
 func _ready() -> void:
 	_environment()
@@ -52,6 +55,10 @@ func _ready() -> void:
 	add_child(traffic)
 	traffic.setup()
 	near.append_array(Traffic.cars)
+	add_child(lamps)
+	lamps.setup(city, daylight)
+	lamps.traffic = Traffic.cars
+	lamps.own = func(): return car
 	add_child(railway)
 	railway.setup()
 	var on_rails: Array[Node3D] = [player]
@@ -72,6 +79,8 @@ func _ready() -> void:
 	add_child(sound)
 	pause_menu.sound = sound
 	add_child(pause_menu)
+	add_child(reflections)
+	reflections.setup(self, daylight)
 	if "--test" in OS.get_cmdline_user_args() or "--fotos" in OS.get_cmdline_user_args():
 		var test := Node.new()
 		test.set_script(load("res://werkzeuge/selbsttest.gd"))
@@ -153,7 +162,8 @@ func _people() -> void:
 	crowd.setup(city.data)
 
 func _environment() -> void:
-	Daylight.setup(self)
+	add_child(daylight)
+	daylight.setup()
 
 func _process(_delta: float) -> void:
 	Passerby.viewer = car.global_position if car else player.global_position
@@ -171,6 +181,8 @@ func _process(_delta: float) -> void:
 		hint = licence.hint() if licence.is_revoked() else "[E] Einsteigen"
 	elif car != null and car.linear_velocity.length() < 1.0 and not car.held:
 		hint = "[E] Aussteigen"
+	elif car == null and player.wet and not player.landing().is_empty():
+		hint = "[Leertaste] Hochziehen"
 	if taxi.can_ask():
 		hint += ("    " if hint else "") + "[F] Nach dem Weg fragen"
 	if missions.step == Missions.Step.FAILED:
@@ -193,6 +205,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		missions.restart()
 	elif event.is_action_pressed("aufrichten"):
 		_rescue()
+	elif event.is_action_pressed("tageszeit"):
+		hud.note(daylight.next())
+	elif event.is_action_pressed("strahlen"):
+		reflections.turn(not reflections.shown)
+		hud.note("Spiegelungen mit Raytracing" if reflections.shown else "Spiegelungen ohne Raytracing" if reflections.active else "Raytracing kann diese Grafikkarte nicht")
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_F12:
@@ -211,6 +228,8 @@ func _nearest_car() -> Car:
 	return best
 
 func toggle_car() -> void:
+	if player.active and (player.swimming or player.climbing):
+		return
 	if car == null:
 		car = null if licence.is_revoked() else _nearest_car()
 		if car == null:
@@ -249,7 +268,7 @@ func _rescue() -> void:
 	if car == null:
 		player.global_position = hud.street_near(player.global_position) + Vector3.UP * 0.1
 		player.velocity = Vector3.ZERO
-	elif not car.is_tipped() and car.linear_velocity.length() < 1.0:
+	elif not car.is_tipped() and (car.linear_velocity.length() < 1.0 or car.afloat):
 		put_on_road(car, Crowd.flat(car.global_position))
 
 ## Ein Auto auf die nächste freie Stelle einer Fahrspur stellen, in Fahrtrichtung. Nur dort passt es sicher hin: Die nächste

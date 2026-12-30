@@ -36,7 +36,8 @@ const BOUNCE := 0.6  # so viel vom Auf und Ab bleibt bei den kürzeren Schritten
 ## vorn und mit der achten sinken die Hände aufs Lenkrad, im Stand rückt mit der siebten das Becken zurück über die Füße.
 const UPRIGHT := {Idle = [6.0, 12.0, -3.0, 0.8, 10.0, 0.0, 2.7], Idle_Talking = [6.0, 11.0, -2.0, 0.8, 4.0, 0.0, 2.7], Walk = [5.0, 7.0, 2.0, 0.0, 9.0], Walk_Formal = [4.0, 5.0, 3.0, 0.0, 6.0],
 	Jog_Fwd = [6.0, 9.0, 3.0, 0.0, 4.0], Sprint = [5.0, 8.0, 5.0, 0.0, 0.0], Jump = [0.0, 0.0, 0.0, 0.0, 0.0], Driving = [3.0, 3.0, -5.0, 0.0, 0.0, 55.0, 0.0, 6.0],
-	Sitting_Idle = [0.0, 0.0, 0.0, 0.0, 0.0], Sitting_Enter = [0.0, 0.0, 0.0, 0.0, 0.0], Sitting_Exit = [0.0, 0.0, 0.0, 0.0, 0.0]}
+	Sitting_Idle = [0.0, 0.0, 0.0, 0.0, 0.0], Sitting_Enter = [0.0, 0.0, 0.0, 0.0, 0.0], Sitting_Exit = [0.0, 0.0, 0.0, 0.0, 0.0],
+	Swim_Fwd = [0.0, 0.0, 0.0, 0.0, 0.0], Swim_Idle = [0.0, 0.0, 0.0, 0.0, 0.0], Push = [0.0, 0.0, 0.0, 0.0, 0.0], Crouch_Idle = [0.0, 0.0, 0.0, 0.0, 0.0]}  # beim Schwimmen liegt der Ursprung auf dem Wasserspiegel
 const LEGS := ["thigh", "calf", "foot", "ball"]
 const REACH := AABB(Vector3(-1.0, -0.3, -1.0), Vector3(2.0, 2.6, 2.0))  # so weit reicht jede Bewegung. Ohne feste Hülle rechnet Godot sie je Netz und Bild aus allen Knochen aus
 const HIPS := 0.917  # Höhe des Beckens in figur.glb, danach richtet sich die Länge der Schritte

@@ -3,6 +3,8 @@
 // (#RRGGBBNN), dort steht in UV die Lage auf dem Dach in Metern. Möbel und alles Bewegte zeichnen moebel.gdshader und fahrzeug.gdshader.
 shader_type spatial;
 #include "material.gdshaderinc"
+#include "spiegel.gdshaderinc"
+global uniform vec4 stadtlicht; // Tageslicht (Nachmittag = 1), Lampen (Nacht = 1), siehe daylight.gd
 varying vec3 welt;
 varying flat vec3 ton; // Farbe einer Ecke, gleich im ganzen Dreieck
 varying flat int art;
@@ -39,7 +41,7 @@ void fragment() {
 	} else if (art == OBERLICHT) { // Drahtglas zwischen Sprossen, von unten scheint der Himmel durch
 		float breit = max(length(ux), length(uy));
 		float sprosse = 1.0 - smoothstep(0.025, 0.03 + breit, min(abs(fract(UV.x + 0.5) - 0.5), abs(UV.y - 1.1)));
-		if (n.y < 0.0) licht = mix(vec3(0.50, 0.55, 0.56), vec3(0.05), sprosse) * (0.75 + 0.35 * rauschen(UV * vec2(1.0, 2.3)));
+		if (n.y < 0.0) licht = mix(vec3(0.50, 0.55, 0.56), vec3(0.05), sprosse) * (0.75 + 0.35 * rauschen(UV * vec2(1.0, 2.3))) * stadtlicht.x;
 		c = mix(vec3(0.045, 0.058, 0.060) * (0.8 + 0.7 * rauschen(UV * vec2(1.3, 2.9))), c * 0.6, sprosse);
 		s.rau = mix(0.22, 0.6, sprosse);
 		glanz = mix(GLASGLANZ, 0.35, sprosse);
@@ -93,6 +95,7 @@ void fragment() {
 	METALLIC = metall;
 	ROUGHNESS = s.rau;
 	SPECULAR = glanz;
+	RADIANCE = spiegelbild(SCREEN_UV, CAMERA_POSITION_WORLD);
 	AO = s.ao;
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = licht;

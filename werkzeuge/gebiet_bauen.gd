@@ -49,7 +49,7 @@ const PARKING := ["residential", "living_street", "unclassified", "tertiary", "s
 const CARS := 130    # so viele Autos parken höchstens am Straßenrand
 const CLIMB := 0.85  # so hoch kommt man mit einem Schritt oder Sprung
 const BED := 0.5     # so weit liegt das Wasser von Bächen und Kanälen mindestens unter dem Ufer
-const DEPTH := 0.3   # so tief ist es
+const DEPTH := 0.3   # so tief liegt das Gelände darunter, das echte Bett gräbt erst quays.gd
 const SUNK := 0.13   # so weit liegt das Gelände unter dem Schotterbett der Bahn, das rails.gd darüberlegt
 
 class Shape:
@@ -92,7 +92,8 @@ func _initialize() -> void:
 	_clock = Time.get_ticks_msec()
 	if "--nur-ufer" in OS.get_cmdline_user_args():
 		var near: Image = load(OUT + "gelaende.res")
-		Quays.bake(near.get_data().to_float32_array(), near.get_width(), (load(OUT + "boden_belag.png") as Texture2D).get_image(), load(OUT + "wasser.res"))
+		_read_osm()
+		Quays.bake(near.get_data().to_float32_array(), near.get_width(), (load(OUT + "boden_belag.png") as Texture2D).get_image(), load(OUT + "wasser.res"), _flows())
 		_step("Ufer gebaut")
 		quit()
 		return
@@ -660,7 +661,7 @@ func _terrain() -> void:
 	_seam(far, side)
 	var near := Image.create_from_data(SPAN, SPAN, false, Image.FORMAT_RF, _rounded(_h).to_byte_array())
 	ResourceSaver.save(near, OUT + "gelaende.res", ResourceSaver.FLAG_COMPRESS)
-	Quays.bake(near.get_data().to_float32_array(), SPAN, Image.create_from_data(_side / 2, _side / 2, false, Image.FORMAT_RGBA8, _surface), _water_mesh())
+	Quays.bake(near.get_data().to_float32_array(), SPAN, Image.create_from_data(_side / 2, _side / 2, false, Image.FORMAT_RGBA8, _surface), _water_mesh(), _flows())
 	ResourceSaver.save(Image.create_from_data(side, side, false, Image.FORMAT_RF, _rounded(far).to_byte_array()), OUT + "gelaende_fern.res", ResourceSaver.FLAG_COMPRESS)
 
 ## Umland mit einem Punkt alle zehn Meter. Im Spielgebiet und auf seinem Rand gelten die genauen Höhen, dort sind auch
@@ -930,6 +931,14 @@ func _canals() -> void:
 				var beside := at + y * SPAN + x
 				if not _level.has(beside):
 					_h[beside] = maxf(_h[beside], _level[at] + 0.25)
+
+## Wasserläufe in Fließrichtung, so sind sie in OpenStreetMap gezeichnet. Auch die überdeckten: Sie zeigen, wohin es an den Öffnungen geht.
+func _flows() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for way in _ways:
+		if way.tags.get("waterway") in ["stream", "canal", "river", "ditch"]:
+			out.append(way.line)
+	return out
 
 ## Wasserstände als ebenes Netz über allen Rasterzellen, die an einen Bach grenzen. Daraus und aus der Bodenkarte macht quays.gd die Ufer.
 func _water_mesh() -> Mesh:

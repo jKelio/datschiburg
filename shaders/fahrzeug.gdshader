@@ -3,7 +3,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "material.gdshaderinc"
+#include "spiegel.gdshaderinc"
 #include "tuer.gdshaderinc"
+global uniform vec4 stadtlicht; // Tageslicht (Nachmittag = 1), Lampen (Nacht = 1), siehe daylight.gd
 uniform vec3 lack : source_color = vec3(1.0);
 uniform float metallic = 0.0; // 1 = Metalliclack, schräg gesehen dunkler
 uniform vec3 innenseite = vec3(0.030, 0.030, 0.032); // Türverkleidung, in der Bahn die Wände
@@ -120,14 +122,15 @@ void fragment() {
 	METALLIC = metall;
 	ROUGHNESS = glatt;
 	SPECULAR = glanz;
+	RADIANCE = spiegelbild(SCREEN_UV, CAMERA_POSITION_WORLD);
 	CLEARCOAT = klar;
 	CLEARCOAT_ROUGHNESS = 0.04;
 	AO = innenraum ? min(ao, 0.45) : ao;
 	AO_LIGHT_AFFECT = 0.0;
-	if (innenraum || !vorn) EMISSION = art == LEUCHTE ? vec3(1.5, 1.48, 1.42) : c * raumlicht;
+	if (innenraum || !vorn) EMISSION = art == LEUCHTE ? vec3(1.5, 1.48, 1.42) * (1.0 + stadtlicht.y) : c * raumlicht * (1.0 + 1.6 * stadtlicht.y);
 	if (leuchten.x + leuchten.y + leuchten.z > 0.0 && vorn) {
 		bool blinker = art == BLINKER || art == DUNKELROT && leuchten.w < 0.0;
-		float an = float(art == ROT) * mod(leuchten.z, 2.0) + float(art == LICHT) * step(1.5, leuchten.z)
+		float an = float(art == ROT) * max(mod(leuchten.z, 2.0), 0.30 * stadtlicht.y * step(1.5, leuchten.z)) + float(art == LICHT) * step(1.5, leuchten.z) * (1.0 + 1.5 * stadtlicht.y)
 			+ float(blinker) * (ort.x < 0.0 ? leuchten.x : leuchten.y) * step(fract(TIME * 1.5 + leuchten.w), 0.5);
 		if (an > 0.0) { // hinter dem geriffelten Glas ist jede Zelle in der Mitte am hellsten
 			vec2 zelle = abs(fract(q / vec2(0.022, 0.007)) - 0.5);

@@ -192,7 +192,7 @@ func _see_braking(car: Car) -> void:
 		_braked_from = INF  # gemeldet, bis man die Bremse loslässt
 		offence.emit("bremsen")
 
-## Wird der Verstoß gesehen? Bis es Streifen gibt, immer. story-006 ändert nur diese Stelle
+## Wird der Verstoß gesehen? Bis es Streifen gibt, immer. Die Aufgabe „Verfolger und Polizeistreife“ ändert nur diese Stelle
 func _is_seen() -> bool:
 	return true
 
