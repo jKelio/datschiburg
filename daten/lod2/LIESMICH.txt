@@ -50,8 +50,9 @@ bogen             Rundbögen im Erdgeschoss
 rundbogenfenster  Rundbogenfenster in den Obergeschossen
 lisenen_ab        Wände, die höher sind als so viele Meter, bekommen Wandstreifen statt Fenster
 bild              Foto, von dem abgelesen wurde: Dateiname auf Wikimedia Commons oder "panoramax:" und die
-                  Kennung der Aufnahme (https://api.panoramax.xyz/api/pictures/KENNUNG/sd.jpg). Die 14 Einträge
-                  ohne Bild am Rathausplatz haben noch die Farben aus der ersten Fassung des Spiels
+                  Kennung der Aufnahme (https://api.panoramax.xyz/api/pictures/KENNUNG/sd.jpg) oder "mapillary:" und
+                  ihre Nummer (https://www.mapillary.com/app/?pKey=NUMMER). Die 14 Einträge ohne Bild am
+                  Rathausplatz haben noch die Farben aus der ersten Fassung des Spiels
 
 Unter "gebiete" stehen Siedlungen mit einheitlichen Häusern. Statt "ort" haben sie einen "umriss"
 aus Punkten [Ost, Nord], sonst gelten dieselben Felder. Ein eigener Eintrag für ein Haus geht vor.

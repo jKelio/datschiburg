@@ -56,7 +56,7 @@ Das Spielgebiet misst 1,6 × 1,6 km. Rundherum stehen noch 900 m weit Häuser, d
 | Gelände | echt, aus dem amtlichen Höhenmodell mit einem Messpunkt je Meter; Baugruben sind zugeschüttet, Kanalbetten nachgezogen |
 | Häuser | Grundriss, Höhe und Dachform echt, 11.854 amtliche Gebäude |
 | Dächer | Farbe, Deckung, Gauben und Kamine von 2.452 der 2.506 größeren Häuser im amtlichen Luftbild vom 23. Mai 2026 vermessen; kleine Gauben fehlen zum Teil |
-| Fassaden von 592 Häusern und der Fuggerei | Farbe, Geschosse, Fensterachsen, Giebel und Erker von Fotos abgelesen; die Fotos sind von 2002 bis 2026, ein neuer Anstrich kann fehlen |
+| Fassaden von 772 Häusern und der Fuggerei | Farbe, Geschosse, Fensterachsen, Giebel und Erker von Fotos abgelesen; die Fotos sind von 2002 bis 2026, ein neuer Anstrich kann fehlen |
 | Fassaden aller anderen Häuser | geschätzt, die Anteile stammen aus den abgelesenen; bei 820 Häusern ist die Zahl der Geschosse aus OpenStreetMap |
 | Straßen, Plätze, Gleise, Haltestellen, Bäume, Laternen, Läden, Mauern, Stege, Kanäle | aus OpenStreetMap; Breiten sind geschätzt, wo sie dort fehlen; ob ein Baum Linde, Ahorn, Platane oder Hainbuche ist, ist ausgelost |
 | Bäche und Kanäle | Verlauf und Fließrichtung aus OpenStreetMap, Höhen aus dem amtlichen Höhenmodell; Mauern, Abdeckplatten, Wassertiefe und Tempo der Strömung sind geschätzt |
@@ -183,7 +183,7 @@ Welche Köpfe, Oberteile und Hosen zusammenpassen, steht danach in `assets/figur
 | Kartendaten in `assets/stadt` | © OpenStreetMap-Mitwirkende, ODbL 1.0 (https://www.openstreetmap.org/copyright) |
 | Häuser (`assets/stadt/haeuser`), Baukörper von Dom (`werkzeuge/daten/dom.json`), Rathaus, Perlachturm mit St. Peter, beiden Ulrichskirchen, Zeughaus, Schaezlerpalais, Hauptbahnhof, St. Moritz und Rotem Tor (je ein Skript in `werkzeuge` und ein Modell in `assets/wahrzeichen`), Gelände (`gelaende*.res`, `wasser.res`, `ufer.res`) und Höhe der Gleise (`gleise.json`) aus 3D-Gebäudemodell LoD2, Oberflächenmodell DOM20 und Geländemodell DGM1 | Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), für das Spiel verändert |
 | Dächer (`assets/stadt/daecher.json`, `werkzeuge/daten/gauben_*`) aus Luftbild DOP20 und Oberflächenmodell DOM20, Geschosse, Deckung und Putz teils aus OpenStreetMap | Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, für das Spiel verändert; © OpenStreetMap-Mitwirkende, ODbL 1.0 |
-| Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos auf Wikimedia Commons und Panoramax (CC BY-SA 4.0), welches Foto es war, steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
+| Farben und Bauart in `daten/fassaden.json` | abgelesen von freien Fotos auf Wikimedia Commons, Panoramax und [Mapillary](https://www.mapillary.com) (die letzten beiden CC BY-SA 4.0), welches Foto es war, steht im Feld `bild`; die Fotos selbst sind nicht enthalten |
 | Menschen (`assets/figur`, außer `figur.glb`) und ihre Bilder in den Zügen (`assets/material/fahrgaeste.webp`) | gebaut aus Daten von MakeHuman (MakeHuman-Team, MRT, Namuhekam, spamrakuen), CC0, siehe `assets/figur/LIZENZ-MakeHuman-CC0.txt` |
 | Skelett und Animationen (`assets/figur/figur.glb`), Körper der Brunnenfiguren und der Michaelsgruppe | Universal Animation Library von Quaternius, CC0 |
 | Schritte (`assets/ton/schritt_*`) | Impact Sounds von Kenney, CC0 (https://kenney.nl/assets/impact-sounds), daraus footstep_concrete, grass, snow und wood |
